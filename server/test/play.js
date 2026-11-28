@@ -370,9 +370,12 @@ async function math() {
   assert.strictEqual(payout(50000, 5, -30), 0);
   // chips lost by a seat nobody paid for are not paid out to the winners
   assert.strictEqual(gainOf(6, [6, -6], 0, 100), 60, 'no ghost keeps the gain');
-  assert.deepStrictEqual([6, 2].map(c => gainOf(c, [6, 2], 4, 100)), [30, 10], 'a ghost loss comes off the gains');
-  assert.strictEqual(gainOf(3, [3, 2], 8, 100), 0, 'more than all the gains pays nothing');
-  assert.strictEqual(gainOf(-4, [6, -4], 5, 100), -40, 'a loss is never cut');
+  // the seats of a real match sum to zero, the seat that could not be charged included (the ghost is minus its chips)
+  assert.deepStrictEqual([6, -2].map(c => gainOf(c, [6, -2], 4, 100)), [20, -20], 'a ghost loss comes off the gains');
+  assert.deepStrictEqual([6, 2].map(c => gainOf(c, [6, 2], 8, 100)), [0, 0], 'a ghost that lost what the others won pays nothing');
+  assert.deepStrictEqual([6, -4].map(c => gainOf(c, [6, -4], 2, 100)), [40, -40], 'a loss is never cut');
+  assert.deepStrictEqual([5, 3, -4].map(c => gainOf(c, [5, 3, -4], 4, 100)), [25, 15, -40], 'the winners share the cut');
+  assert.strictEqual([5, 3, -4].reduce((n, c) => n + gainOf(c, [5, 3, -4], 4, 100), 0), 0, 'and the charged seats together are paid no more than they lost');
   assert.deepStrictEqual([100, 500, 2500, 10000, 50000, 3000, 70, 20, 0].map(feeFor), [5, 25, 125, 700, 4000, 125, 3, 1, 0], 'the fee of the highest public stake at or below, 5 % under 100');
   // whole matches between computer players: nobody ends below what is held, and the chips only move around
   let least = 0;
@@ -6330,6 +6333,27 @@ async function fee() {
   assert.deepStrictEqual(seatsOf(xj.code).filter(x => !x.fake).map(x => x.player).sort(), [a.id, c.id].sort(), 'no match row for the replaced seat');
   console.log('fee: a seat that cannot cover held and fee is replaced and pays nothing; exact cover pays');
   for (const x of [xa, xb, xc]) x.ws.close();
+
+  // a seat emptied after sitting plays on uncharged, and what it lost is nobody's to win: the charged seats are paid no more than they put in
+  [a, b, c] = [await mk(), await mk(), await mk()];
+  const [ya, yj] = await open(a, { stake: 100 });
+  const yb = await sit(yj.code, b);
+  const yc = await sit(yj.code, c);
+  sql('UPDATE players SET chips = 0 WHERE id = ' + who(b));
+  const poor = yb.next(m => m.t === 'error');
+  const fins3 = [played(Object.assign(ya, { seat: yj.seat })), played(yc)];
+  ya.send({ t: 'start' });
+  assert.strictEqual((await poor).k, 'poor');
+  await within(Promise.all(fins3), 180000, 'match end');
+  await sleep(1000);
+  const m3 = matchOf(yj.code);
+  const seats3 = seatsOf(yj.code);
+  assert.strictEqual(seats3.length, 2, 'only the charged seats have a row');
+  assert.deepStrictEqual(paid(b, m3), [], 'the empty seat pays nothing');
+  assert(seats3.reduce((n, x) => n + x.net, 0) <= -feeFor(100) * seats3.length, 'paid out no more than was charged: ' + seats3.map(x => x.net));
+  for (const x of seats3) assert.strictEqual(x.net, moved({ id: x.player }, m3), 'and the log says the same');
+  for (const x of [ya, yb, yc]) x.ws.close();
+  console.log('fee: a seat that could not be charged does not mint chips for the others');
 
   // a public table: the fee of the stake, from the human and from all three computer players
   // the earlier tables are still being played to the end by their computer players, and a payout landing on a bank set here would
