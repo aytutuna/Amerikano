@@ -57,10 +57,10 @@ export function strongFor(ladder, stake, buy) {
   return key ? Number(ladder[key]) || 0 : 0;
 }
 
-// Why an account may not sit at a table with this stake, or null. Guests take the 100 and 500 tables and no friend table with a stake.
+// Why an account may not sit at a table with this stake, or null. Guests take the public 100 and 500 tables and no friend table at all.
 export function barred(p, stake, pub) {
+  if (!signedIn(p) && !(pub && stake > 0 && stake <= 500)) return { k: 'guest' };
   if (!stake) return null;
-  if (!signedIn(p) && !(pub && stake <= 500)) return { k: 'guest' };
   const need = GATES[tier(stake)] || 1;
   if (p.level < need) return { k: 'level', need: need };
   if (!pub && p.pub_games < FRIEND_GAMES) return { k: 'games', need: FRIEND_GAMES };

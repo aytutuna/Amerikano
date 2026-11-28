@@ -1,4 +1,4 @@
-import { verify, denied, who, json, fail } from './account.js';
+import { verify, denied, who, json, fail, signedIn } from './account.js';
 import { rel } from './social.js';
 import { clean, mask, contact, scrub, trade } from './filter.js';
 import { agesOf, adultOf, hidden } from './age.js';
@@ -22,6 +22,7 @@ export function noteTrade(db, player, where, text) {
 const hub = env => env.HUB.get(env.HUB.idFromName('h'));
 
 async function send(env, ctx, p, request) {
+  if (!signedIn(p)) return fail('guest', 403);
   let b = {};
   try { b = await request.json(); } catch (e) { /* no body */ }
   if (!ID.test(b.to)) return fail('id');
@@ -50,6 +51,7 @@ async function send(env, ctx, p, request) {
 
 // the newest page, or the one before message `before`; the first page counts as read
 async function thread(env, p, id, url) {
+  if (!signedIn(p)) return fail('guest', 403);
   if (!ID.test(id) || await rel(env.DB, p.id, id) !== 'friend') return fail('nodm', 403);
   const q = await who(env.DB, id);
   const ages = await agesOf(env.DB);

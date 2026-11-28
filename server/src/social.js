@@ -1,5 +1,5 @@
 import { look } from './persona.js';
-import { verify, denied, who, worn, isVip, json, fail, levelAt } from './account.js';
+import { verify, denied, who, worn, isVip, json, fail, levelAt, signedIn } from './account.js';
 import { setting } from './admin.js';
 import { notHeld, onHold } from './friend.js';
 
@@ -21,16 +21,22 @@ export function personaWeek(db, id, n, xp) {
   return db.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, week_won = CASE WHEN week = ?1 THEN week_won + ?2 ELSE ?2 END, week_xp = CASE WHEN week = ?1 THEN week_xp + ?3 ELSE ?3 END, week = ?1 WHERE id = ?4').bind(week(), n, xp, id).run();
 }
 
-// how a stands to b: block (a blocked b), blocked (b blocked a), friend, sent (a asked), got (b asked), none
+// how a stands to b: block (a blocked b), blocked (b blocked a), friend, sent (a asked), got (b asked), none; a guest on either side has no friends
 export async function rel(db, a, b) {
   const { results } = await db.prepare('SELECT a, state FROM friends WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)').bind(a, b).all();
   const has = (mine, s) => results.some(r => (r.a === a) === mine && r.state === s);
   if (has(true, 'block')) return 'block';
   if (has(false, 'block')) return 'blocked';
+  if (!results.length || await guests(db, a, b)) return 'none';
   if (results.some(r => r.state === 'friend')) return 'friend';
   if (has(false, 'req')) return 'got';
   if (has(true, 'req')) return 'sent';
   return 'none';
+}
+
+// whether either of two accounts is a guest; a computer player has no row in players and counts as signed in
+async function guests(db, a, b) {
+  return !!await db.prepare('SELECT 1 FROM players WHERE id IN (?1, ?2) AND apple IS NULL AND google IS NULL').bind(a, b).first();
 }
 
 // everyone who blocked this player or was blocked by them
@@ -72,7 +78,8 @@ async function befriend(db, p, id) {
   // a computer player declines 4 in 10 requests some time between ten minutes and three days later and leaves the rest unanswered
   const decide = q.persona && Math.random() < 0.4 ? Date.now() + 600000 + Math.floor(Math.random() * (3 * DAY - 600000)) : null;
   await db.prepare("INSERT OR IGNORE INTO friends (a, b, state, decide) VALUES (?, ?, 'req', ?)").bind(p.id, id, decide).run();
-  return 'req';
+  // a guest has no friends yet: the request waits for the day they sign in and looks like any other, but nothing is rung
+  return !q.persona && !signedIn(q) ? 'hold' : 'req';
 }
 
 // removes a friendship or a request in either direction, which also declines and cancels
@@ -93,8 +100,8 @@ async function block(db, p, id) {
 
 async function friends(env, p) {
   const { results } = await env.DB.prepare(
-    'SELECT f.a, f.state, q.id, q.name_seed, q.avatar, q.level FROM friends f JOIN (SELECT id, name_seed, avatar, level FROM players UNION ALL SELECT id, name_seed, avatar, level FROM personas) q ON q.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END WHERE f.a = ?1 OR f.b = ?1'
-  ).bind(p.id).all();
+    'SELECT f.a, f.state, q.id, q.name_seed, q.avatar, q.level FROM friends f JOIN (SELECT id, name_seed, avatar, level, apple IS NULL AND google IS NULL AS guest FROM players UNION ALL SELECT id, name_seed, avatar, level, 0 FROM personas) q ON q.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END WHERE (f.a = ?1 OR f.b = ?1) AND (q.guest = 0 OR f.state = ?2)'
+  ).bind(p.id, 'block').all();
   const out = { friends: [], incoming: [], outgoing: [], blocked: [] };
   for (const r of results) {
     const mine = r.a === p.id;
@@ -208,8 +215,10 @@ export async function social(request, env, ctx) {
   const [, , what, arg] = new URL(request.url).pathname.split('/');
   const m = request.method;
   if (what === 'top' && m === 'GET') return top(db, p);
-  if (what === 'friends' && m === 'GET') return friends(env, p);
   if (what === 'player' && m === 'GET') return profile(db, p, arg);
+  // a guest may block, so only the friend routes are closed to them
+  if (!signedIn(p) && what !== 'block') return fail('guest', 403);
+  if (what === 'friends' && m === 'GET') return friends(env, p);
   let err = null;
   if (what === 'friend' && m === 'POST') {
     let id;
@@ -219,7 +228,7 @@ export async function social(request, env, ctx) {
     if (r instanceof Response) err = r;
     // the hub knows whether the other player's app is open, and only an app that is closed gets a push
     // and it runs after the answer, so the answer takes the same time whoever the other player is
-    else if (r) ctx.waitUntil(env.HUB.get(env.HUB.idFromName('h')).ring(p.id, id, r === 'req' ? 'req' : 'accept', { seed: p.name_seed }).catch(() => {}));
+    else if (r && r !== 'hold') ctx.waitUntil(env.HUB.get(env.HUB.idFromName('h')).ring(p.id, id, r === 'req' ? 'req' : 'accept', { seed: p.name_seed }).catch(() => {}));
   } else if ((what === 'friend' || what === 'block') && ID.test(arg) && (m === 'DELETE' || what === 'block' && m === 'POST')) {
     if (what === 'friend') await unfriend(db, p, arg);
     else if (m === 'POST') err = await block(db, p, arg);

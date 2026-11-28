@@ -74,15 +74,23 @@ async function call(method, path, acc, body, origin, extra) {
   return { status: r.status, body: await r.json().catch(() => null), headers: r.headers };
 }
 
+// a guest: no Apple or Google identity behind the key
 async function guest() {
   const r = await call('POST', '/api/guest', null, { born: BORN });
   assert.strictEqual(r.status, 200, 'guest ' + r.status);
   return Object.assign(r.body, { auth: r.body.id + '.' + r.body.secret });
 }
 
+// an account with an Apple identity, which is what friends, messages and invites need; no bonus is paid, as when the test makes it by hand
+async function member() {
+  const a = await guest();
+  sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + a.id + "'");
+  return a;
+}
+
 // friend tables with a stake are for accounts with an Apple identity and 10 public matches; this gives each of these both
 function link(...accs) {
-  sql("UPDATE players SET apple = 'test-' || id, pub_games = 10 WHERE apple IS NULL AND id IN (" + accs.map(a => "'" + a.id + "'").join(', ') + ')');
+  sql("UPDATE players SET apple = coalesce(apple, 'test-' || id), pub_games = 10 WHERE id IN (" + accs.map(a => "'" + a.id + "'").join(', ') + ')');
   return accs[0];
 }
 
@@ -254,8 +262,8 @@ async function friends() {
   const fin = [];
   const o = { finish: c => { if (!fin.includes(c)) fin.push(c); if (fin.length === 2) done.res(); } };
 
-  const accA = await guest();
-  const accB = await guest();
+  const accA = await member();
+  const accB = await member();
   link(accA, accB);
   sql("UPDATE players SET xp = 95 WHERE id = '" + accA.id + "'");
   const a = client('/ws/new', 'https://amerikano.pages.dev');
@@ -417,7 +425,9 @@ async function math() {
   assert.strictEqual(slips(false), 0, 'a sharp table never slips');
   assert(slips(true) > 0, 'one relaxed seat does');
   const p = (level, apple) => ({ level: level, apple: apple ? 'x' : null });
-  assert.strictEqual(barred(p(1, false), 0, false), null, 'a table for nothing is open to anyone');
+  assert.deepStrictEqual(barred(p(1, false), 0, false), { k: 'guest' }, 'a guest never sits at a friend table, with or without a stake');
+  assert.strictEqual(barred(p(1, true), 0, false), null, 'a table for nothing is open to a signed-in account of any level');
+  assert.strictEqual(barred(Object.assign(p(1, false), { google: 'x', apple: null }), 0, false), null, 'a Google account counts as signed in');
   assert.deepStrictEqual(barred(p(1, true), 500, true), { k: 'level', need: 4 });
   assert.strictEqual(barred(p(4, true), 500, true), null);
   assert.deepStrictEqual(barred(p(30, false), 100, false), { k: 'guest' }, 'a guest never plays a friend table with a stake');
@@ -637,7 +647,7 @@ async function forfeit() {
 }
 
 async function lobby() {
-  const acc = await guest();
+  const acc = await member();
   const a = client('/ws/new');
   await a.ready;
   a.send({ t: 'create', auth: acc.auth, players: 3, games: 3 });
@@ -1356,8 +1366,8 @@ const who = acc => "'" + acc.id + "'";
 
 // two humans in a private room; begin() starts it
 async function pair(n, games, accs, stake = 100) {
-  const accA = accs ? accs[0] : await guest();
-  const accB = accs ? accs[1] : await guest();
+  const accA = accs ? accs[0] : await member();
+  const accB = accs ? accs[1] : await member();
   if (stake) link(accA, accB);
   const a = client('/ws/new');
   await a.ready;
@@ -1380,8 +1390,69 @@ async function begin(g) {
   return Promise.race([Promise.all([sa, sb]), no]);
 }
 
+// What a guest cannot do on the social side, what stays open to it, and what happens to rows a guest had before.
+async function guests() {
+  const g = await guest();
+  const [m, n] = [await member(), await member()];
+  const gone = k => (k.status === 403 ? k.body.error : k.status);
+
+  // friend tables: none for a guest, one for nothing is open to any signed-in account
+  const make = async (acc, stake) => {
+    const c = client('/ws/new');
+    await c.ready;
+    const r = c.next(m => m.t === 'joined' || m.t === 'error');
+    c.send({ t: 'create', auth: acc.auth, players: 3, games: 3, stake: stake });
+    const x = await r;
+    c.ws.close();
+    return x;
+  };
+  assert.strictEqual((await make(g, 0)).k, 'guest', 'a guest cannot make a table for nothing');
+  assert.strictEqual((await make(m, 0)).t, 'joined', 'a new signed-in account can, with no level and no public matches');
+  assert.strictEqual((await make(m, 10)).k, 'games', 'a stake still has its gates');
+  console.log('guests: no friend table, not even for nothing');
+
+  // the friend routes are closed to a guest
+  assert.strictEqual(gone(await call('GET', '/api/friends', g)), 'guest');
+  assert.strictEqual(gone(await call('POST', '/api/friend', g, { id: m.id })), 'guest');
+  assert.strictEqual(gone(await call('DELETE', '/api/friend/' + m.id, g)), 'guest');
+  assert.strictEqual(gone(await call('POST', '/api/dm', g, { to: m.id, text: 'hi' })), 'guest');
+  assert.strictEqual(gone(await call('GET', '/api/dm/' + m.id, g)), 'guest');
+  // and what is meant for safety or for looking stays open
+  assert.strictEqual((await call('POST', '/api/block/' + m.id, g)).status, 200, 'a guest can block');
+  assert.strictEqual((await call('DELETE', '/api/block/' + m.id, g)).status, 200);
+  assert.strictEqual((await call('POST', '/api/report', g, { pid: m.id, ctx: 'profile', text: 'rude' })).status, 200, 'and report');
+  assert.strictEqual((await call('GET', '/api/top', g)).status, 200);
+  assert.strictEqual((await call('GET', '/api/player/' + m.id, g)).body.rel, 'none');
+  console.log('guests: the friend routes are closed, blocking, reporting and the boards are not');
+
+  // a friend who writes to a guest is told no, and nothing is rung
+  const rows = sql("SELECT count(*) AS n FROM push_log WHERE target = '" + g.id + "'");
+  sql("INSERT INTO friends (a, b, state) VALUES ('" + m.id + "', '" + g.id + "', 'friend'), ('" + g.id + "', '" + m.id + "', 'friend')");
+  const dm = await call('POST', '/api/dm', m, { to: g.id, text: 'hello' });
+  assert.deepStrictEqual([dm.status, dm.body.error], [403, 'nodm'], 'an old friendship does not reach a guest');
+  assert.strictEqual((await call('GET', '/api/dm/' + g.id, m)).status, 403);
+  assert.strictEqual((await call('GET', '/api/player/' + g.id, m)).body.rel, 'none', 'the guest is a stranger');
+  assert.deepStrictEqual((await call('GET', '/api/friends', m)).body.friends, [], 'and is not in the list');
+  assert.deepStrictEqual(sql("SELECT count(*) AS n FROM push_log WHERE target = '" + g.id + "'"), rows, 'no push goes to a guest');
+
+  // a request to a guest gets the answer any request gets, and waits
+  const same = await call('POST', '/api/friend', m, { id: n.id });
+  sql("DELETE FROM friends WHERE a IN ('" + m.id + "', '" + g.id + "') AND state = 'friend'");
+  const ask = await call('POST', '/api/friend', m, { id: g.id });
+  assert.deepStrictEqual([ask.status, ask.body], [same.status, same.body], 'the sender cannot tell');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM friends WHERE a = '" + m.id + "' AND b = '" + g.id + "' AND state = 'req'")[0].n, 1);
+  assert.deepStrictEqual((await call('GET', '/api/friends', m)).body.outgoing.map(x => x.id), [n.id], 'it is not listed while the guest is one');
+  assert.deepStrictEqual(sql("SELECT count(*) AS n FROM push_log WHERE target = '" + g.id + "'"), rows);
+
+  // the day the guest signs in the rows are there
+  sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + g.id + "'");
+  assert.deepStrictEqual((await call('GET', '/api/friends', g)).body.incoming.map(x => x.id), [m.id], 'the request is waiting');
+  assert.strictEqual((await call('GET', '/api/player/' + g.id, m)).body.rel, 'sent');
+  console.log('guests: nothing reaches a guest, and what was kept for it is there once it signs in');
+}
+
 async function friendRules() {
-  const [a, b, c, d] = [await guest(), await guest(), await guest(), await guest()];
+  const [a, b, c, d] = [await member(), await member(), await member(), await member()];
   const list = async acc => (await call('GET', '/api/friends', acc)).body;
   const ids = xs => xs.map(x => x.id);
   const rows = (x, y) => sql('SELECT count(*) AS n FROM friends WHERE (a = ' + who(x) + ' AND b = ' + who(y) + ') OR (a = ' + who(y) + ' AND b = ' + who(x) + ')')[0].n;
@@ -1620,7 +1691,7 @@ async function tongues() {
   await befriend(g.accA, g.accB);
   const dm = (from, to) => call('POST', '/api/dm', from, { to: to.id, text: 'siktir git' });
   assert.strictEqual((await dm(g.accA, g.accB)).body.message.text, '****** git');
-  const c = await guest();
+  const c = await member();
   await befriend(g.accA, c);
   assert.strictEqual((await dm(g.accA, c)).body.message.text, 'siktir git', 'two English players share no Turkish list');
   g.a.ws.close();
@@ -1678,8 +1749,8 @@ async function gifts() {
 
 async function invites() {
   const g = await pair(3, 3);
-  const f = link(await guest());
-  const n = await guest();
+  const f = link(await member());
+  const n = await member();
   await call('POST', '/api/friend', g.accA, { id: f.id });
   await call('POST', '/api/friend', f, { id: g.accA.id });
   const hf = await hub(f);
@@ -1731,7 +1802,7 @@ async function personas() {
   // a pool that is there already, so a fresh database does not make the first fills slow
   sql('WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 15) INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created) ' +
     "SELECT lower(hex(randomblob(16))), 500 + i, '1,1,1,0', 4, 400, 8, 2, 100000, " + Date.now() + ', NULL, 0, 2 FROM n');
-  const acc = level(4, await guest());
+  const acc = level(4, await member());
   const h = await hub(acc);
   const t0 = Date.now();
   const s = h.next(m => m.t === 'seated');
@@ -1798,7 +1869,7 @@ async function personas() {
 
   // profile, friend request and the lists look the same as for a real player
   const pid = others[0].pid;
-  const real = (await call('GET', '/api/player/' + (await guest()).id, acc)).body;
+  const real = (await call('GET', '/api/player/' + (await member()).id, acc)).body;
   const pr = await call('GET', '/api/player/' + pid, acc);
   assert.strictEqual(pr.status, 200);
   assert.deepStrictEqual(Object.keys(pr.body).sort(), Object.keys(real).sort());
@@ -2161,7 +2232,7 @@ async function rematchPersona() {
 
 // requests to computer players: some are declined after a while, the rest never answered, and they never accept
 async function computerFriends() {
-  const me = await guest();
+  const me = await member();
   const human = await guest();
   sql("DELETE FROM personas WHERE created = 7");
   sql('WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60) INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created) ' +
@@ -2577,7 +2648,7 @@ async function openRoom() {
 }
 
 async function fixes() {
-  const [a, b] = [await guest(), await guest()];
+  const [a, b] = [await member(), await member()];
   await call('POST', '/api/friend', a, { id: b.id });
   await call('POST', '/api/friend', b, { id: a.id });
   const [h] = await hello({ auth: a.auth, at: 'training' }, m => m.t === 'hub');
@@ -2680,7 +2751,7 @@ async function pace() {
 
 // friend tables: 3 to 5 players, any stake in tens (0 moves no chips), guests only for nothing
 async function friendTables() {
-  const host = level(30, link(await guest()));
+  const host = level(30, link(await member()));
   const visitor = level(4, await guest());
   const made = async (acc, o) => {
     const c = client('/ws/new');
@@ -2708,9 +2779,9 @@ async function friendTables() {
   (await allowed(host, { players: 3, games: 3, stake: 500 })).ws.close();
   console.log('friend tables: 3 to 5 players, stakes in tens from 0, nothing else');
 
-  // a guest sits at a table for nothing, never at one with a stake
+  // a guest sits at no friend table, with a stake or without
   await refused(visitor, { players: 3, games: 3, stake: 10 }, 'guest');
-  (await allowed(visitor, { players: 3, games: 3 })).ws.close();
+  await refused(visitor, { players: 3, games: 3 }, 'guest');
   const [paid, pc] = await made(host, { players: 5, games: 5, stake: 500 });
   const g1 = client('/ws/' + paid.code);
   await g1.ready;
@@ -2721,14 +2792,14 @@ async function friendTables() {
   const g2 = client('/ws/' + free.code);
   await g2.ready;
   g2.send({ t: 'join', auth: visitor.auth });
-  assert.strictEqual((await g2.next(m => m.t === 'joined' || m.t === 'error')).t, 'joined', 'but can join one for nothing');
-  console.log('friend tables: a guest is refused a stake, plays for nothing');
+  assert.strictEqual((await g2.next(m => m.t === 'joined' || m.t === 'error')).k, 'guest', 'nor join one for nothing');
+  console.log('friend tables: a guest is refused with a stake and without');
   for (const c of [g1, g2, fc]) c.ws.close();
 
   // the table stays a friend table when it is opened to others: a guest is not seated through quick play or the hub
   const hv = await hub(visitor);
   const hg = await hub(await guest());
-  const hs = await hub(level(4, link(await guest())));
+  const hs = await hub(level(4, link(await member())));
   const open = pc.next(m => m.t === 'room' && m.finding === 4);
   pc.send({ t: 'start' });
   await open;
@@ -2746,7 +2817,7 @@ async function friendTables() {
   for (const x of [pc, hv, hg, hs]) x.ws.close();
 
   // for nothing: no chips move, no xp, no tokens, even with a computer player in the third seat
-  const [a, b] = [link(await guest()), await guest()];
+  const [a, b] = [link(await member()), await member()];
   const ca = client('/ws/new');
   await ca.ready;
   ca.send({ t: 'create', auth: a.auth, players: 3, games: 3, stake: 0 });
@@ -2863,7 +2934,7 @@ async function regions() {
   assert.strictEqual((await call('GET', '/api/me', tr)).body.region, 'ap');
   assert.strictEqual((await call('POST', '/api/region', { id: tr.id, secret: '0'.repeat(64) }, { region: 'am' })).status, 401);
   assert.strictEqual((await from('US', 'NA')).region, 'am');
-  assert.strictEqual((await call('GET', '/api/me', await guest())).body.region, 'eu', 'no country means Europe');
+  assert.strictEqual((await call('GET', '/api/me', await member())).body.region, 'eu', 'no country means Europe');
   console.log('regions: set from the country on the first call, changed by the player');
 
   // quick play never crosses regions and a public list shows its own region only
@@ -4158,7 +4229,7 @@ async function minors() {
   setBorn(g.accB, BORN);
 
   // direct messages: stored as typed, hidden on the way out, in both directions
-  const [a, b] = [await guest(), await guest()];
+  const [a, b] = [await member(), await member()];
   await befriend(a, b);
   setBorn(b, bornAge(15));
   const dm = (from, to, body) => call('POST', '/api/dm', from, Object.assign({ to: to.id, text: raw }, body));
@@ -4188,10 +4259,10 @@ async function minors() {
   console.log('minors: direct messages stored as typed and hidden both ways');
 
   // chip packs and ads follow the same decision
-  const adult = await guest();
-  const kid = await guest();
+  const adult = await member();
+  const kid = await member();
   setBorn(kid, bornAge(15));
-  const none = await guest();
+  const none = await member();
   setBorn(none, null);
   const chips = async acc => (await shopOf(acc)).chips;
   const ads = async acc => (await call('GET', '/api/me', acc)).body.ads;
@@ -4208,14 +4279,14 @@ async function minors() {
   console.log('minors: no chip packs and no personalised ads below the adult age or without a date');
 
   // the list a parent can read: this account's purchases only
-  const mate = await guest();
+  const mate = await member();
   assert.strictEqual((await call('GET', '/api/purchases')).status, 401);
   assert.strictEqual((await hook(event('NON_RENEWING_PURCHASE', mate, PACK(80), 'minor-2'))).status, 200);
   const list = (await call('GET', '/api/purchases', kid)).body.purchases;
   assert.deepStrictEqual(list.map(x => [x.product, x.refunded]), [[PACK(500), false]], 'only its own');
   assert(list[0].at > 0);
   assert.strictEqual((await call('GET', '/api/purchases', mate)).body.purchases.length, 1);
-  assert.deepStrictEqual((await call('GET', '/api/purchases', await guest())).body, { purchases: [] });
+  assert.deepStrictEqual((await call('GET', '/api/purchases', await member())).body, { purchases: [] });
   console.log('parents: the purchases list holds the account\'s own rows');
 }
 
@@ -4249,7 +4320,7 @@ async function cap() {
 }
 
 async function dms() {
-  const [a, b, c] = [await guest(), await guest(), await guest()];
+  const [a, b, c] = [await member(), await member(), await member()];
   const dm = (from, to, text) => call('POST', '/api/dm', from, { to: to.id, text: text });
   const thread = (me, other, q) => call('GET', '/api/dm/' + other.id + (q || ''), me);
   assert.strictEqual((await call('POST', '/api/dm', null, { to: b.id, text: 'hi' })).status, 401);
@@ -4723,8 +4794,8 @@ async function push() {
   const seen = [];
 
   // registering, refreshing and removing a device
-  const a = await guest();
-  const b = await guest();
+  const a = await member();
+  const b = await member();
   assert.strictEqual((await call('POST', '/api/device', null, { kind: 'fcm', token: fcmTok(), lang: 'en', tz: 0 })).status, 401);
   for (const bad of [{ kind: 'web', token: fcmTok() }, { kind: 'apns', token: 'xyz' }, { kind: 'apns', token: fcmTok() }, { kind: 'fcm', token: 'a/b' + 'x'.repeat(30) },
     { kind: 'fcm', token: fcmTok(), tz: 900 }, { kind: 'fcm', token: fcmTok(), tz: 1.5 }, { kind: 'fcm', token: 5 }]) {
@@ -4755,7 +4826,7 @@ async function push() {
   assert.strictEqual(devs(b).length, 0);
   assert.strictEqual((await call('DELETE', '/api/device', a, { token: t1.toUpperCase() })).status, 200);
   assert.strictEqual(devs(a).length, 0);
-  const many = await guest();
+  const many = await member();
   for (let i = 0; i < 12; i++) await reg(many, 'fcm', fcmTok());
   assert.strictEqual(devs(many).length, 10, 'a player keeps at most 10 devices');
   console.log('push: devices registered, refreshed, moved, removed and capped');
@@ -4772,7 +4843,7 @@ async function push() {
 
   // an invite pushes only to a friend whose app is closed
   const g = await pair(3, 3);
-  const [f1, f2, fo, fx, fb] = [await guest(), await guest(), await guest(), await guest(), await guest()];
+  const [f1, f2, fo, fx, fb] = [await member(), await member(), await member(), await member(), await member()];
   link(f1, f2, fo, fx, fb);
   for (const x of [f1, f2, fo, fb]) await befriend(g.accA, x);
   const k1 = hexTok();
@@ -4838,7 +4909,7 @@ async function push() {
   ho.ws.close();
 
   const g2 = await pair(3, 3);
-  const [fp, fm2] = [await guest(), await guest()];
+  const [fp, fm2] = [await member(), await member()];
   for (const x of [fp, fm2, fb]) await befriend(g2.accA, x);
   await reg(fp, 'apns', hexTok(), 'en', noonTz());
   await reg(fm2, 'apns', hexTok(), 'en', noonTz());
@@ -4861,7 +4932,7 @@ async function push() {
   console.log('push: invites go to offline friends only, once per pair, in the device language');
 
   // friend requests and accepts
-  const [x, y, z] = [await guest(), await guest(), await guest()];
+  const [x, y, z] = [await member(), await member(), await member()];
   const ky = fcmTok();
   const kx = hexTok();
   await reg(y, 'fcm', ky, 'tr', 0);
@@ -4906,13 +4977,13 @@ async function push() {
   hz.ws.close();
   await sleep(200);
   await call('POST', '/api/push', z, { friend: false });
-  await call('POST', '/api/friend', await guest(), { id: z.id });
+  await call('POST', '/api/friend', await member(), { id: z.id });
   await sleep(400);
   assert.strictEqual(f.apns.length, 0, 'the friend switch stops requests when the app is closed');
   console.log('push: friend requests and accepts, once a day per pair, blocks, open app, switch');
 
   // a message pushes to a friend whose app is closed, once per ten minutes
-  const [m1, m2] = [await guest(), await guest()];
+  const [m1, m2] = [await member(), await member()];
   await befriend(m1, m2);
   const km = fcmTok();
   await reg(m2, 'fcm', km, 'tr', noonTz());
@@ -4950,10 +5021,10 @@ async function push() {
 
   // senders: sandbox fallback, dropped tokens, failures that change nothing
   const nudge = async acc => {
-    await call('POST', '/api/friend', await guest(), { id: acc.id });
+    await call('POST', '/api/friend', await member(), { id: acc.id });
     await sleep(700);
   };
-  const s = await guest();
+  const s = await member();
   const ks = hexTok();
   await reg(s, 'apns', ks, 'en', 0);
   f.rules[ks] = { apns: [400, 'BadDeviceToken'] };
@@ -4963,31 +5034,31 @@ async function push() {
   f.clear();
   await nudge(s);
   assert.deepStrictEqual([to(f.apns, ks).length, to(f.sandbox, ks).length], [0, 1], 'a remembered sandbox device goes straight there');
-  const bad = await guest();
+  const bad = await member();
   const kb = hexTok();
   await reg(bad, 'apns', kb, 'en', 0);
   f.rules[kb] = { apns: [400, 'BadDeviceToken'], sandbox: [400, 'BadDeviceToken'] };
   f.clear();
   await nudge(bad);
   assert.deepStrictEqual([to(f.apns, kb).length, to(f.sandbox, kb).length, devs(bad).length], [1, 1, 0], 'a token neither side knows is dropped');
-  const gone = await guest();
+  const gone = await member();
   const kg = hexTok();
   await reg(gone, 'apns', kg, 'en', 0);
   f.rules[kg] = { apns: [410, 'Unregistered'] };
   f.clear();
   await nudge(gone);
   assert.deepStrictEqual([to(f.apns, kg).length, to(f.sandbox, kg).length, devs(gone).length], [1, 0, 0], '410 drops the device');
-  const keep = await guest();
+  const keep = await member();
   const ke = hexTok();
   await reg(keep, 'apns', ke, 'en', 0);
   f.rules[ke] = { apns: [500, 'InternalServerError'] };
-  assert.strictEqual((await call('POST', '/api/friend', await guest(), { id: keep.id })).status, 200);
+  assert.strictEqual((await call('POST', '/api/friend', await member(), { id: keep.id })).status, 200);
   await sleep(700);
   assert.strictEqual(devs(keep).length, 1, 'a server error keeps the device and fails nothing');
   const badToken = [400, 'INVALID_ARGUMENT', 'INVALID_ARGUMENT', 'The registration token is not a valid FCM registration token'];
   for (const [rule, label] of [[[404, 'UNREGISTERED'], 'UNREGISTERED'], [[400, 'UNREGISTERED'], 'UNREGISTERED on a 400'], [badToken, 'INVALID_ARGUMENT for the token'],
     [[403, 'SENDER_ID_MISMATCH', 'PERMISSION_DENIED'], 'SENDER_ID_MISMATCH']]) {
-    const w = await guest();
+    const w = await member();
     const kw = fcmTok();
     await reg(w, 'fcm', kw, 'en', 0);
     f.rules[kw] = { fcm: rule };
@@ -4995,7 +5066,7 @@ async function push() {
     assert.strictEqual(devs(w).length, 0, 'FCM ' + label + ' drops the device');
   }
   for (const rule of [[500], [404], [400],[400, 'INVALID_ARGUMENT', 'INVALID_ARGUMENT', 'Invalid JSON payload'], [403], [403, 'PERMISSION_DENIED', 'PERMISSION_DENIED']]) {
-    const fk = await guest();
+    const fk = await member();
     const kk = fcmTok();
     await reg(fk, 'fcm', kk, 'en', 0);
     f.rules[kk] = { fcm: rule };
@@ -5006,7 +5077,7 @@ async function push() {
   const jwts = list => new Set(list.filter(m => m.headers).map(m => m.headers.authorization)).size;
   assert.strictEqual(jwts(seen), 1, 'one APNs JWT serves every push');
   const via = async rule => {
-    const acc = await guest();
+    const acc = await member();
     const k = hexTok();
     await reg(acc, 'apns', k, 'en', 0);
     if (rule) f.rules[k] = { apns: rule };
@@ -5023,7 +5094,7 @@ async function push() {
   console.log('push: sandbox fallback, 410 and UNREGISTERED drop the device, server errors change nothing');
 
   // the OAuth exchange: signed with the service account, reused until it expires or is refused
-  const o1 = await guest();
+  const o1 = await member();
   const ko1 = fcmTok();
   await reg(o1, 'fcm', ko1, 'en', 0);
   f.revoke = true;
@@ -5054,7 +5125,7 @@ async function push() {
   const evening = tzAt(now, 18);
   const noon = tzAt(now, 12);
   sql('DELETE FROM devices');
-  const [d1, d2, d3, n1, n2, n3, n4, d4, n5] = [await guest(), await guest(), await guest(), await guest(), await guest(), await guest(), await guest(), await guest(), await guest()];
+  const [d1, d2, d3, n1, n2, n3, n4, d4, n5] = [await member(), await member(), await member(), await member(), await member(), await member(), await member(), await member(), await member()];
   await mk(d4, [['apns', tzAt(now, 20), 'en']]);
   await mk(n5, [['apns', tzAt(now, 22), 'en']]);
   await mk(d1, [['apns', evening, 'tr']]);
@@ -5090,7 +5161,7 @@ async function push() {
   sql('UPDATE players SET week = 0, week_won = 0, prev_week = 0, prev_won = 0 WHERE week >= ' + (lw - 1) + ' OR prev_week >= ' + (lw - 1));
   sql('DELETE FROM devices');
   const ws = [];
-  for (let i = 0; i < 9; i++) ws.push(await guest());
+  for (let i = 0; i < 9; i++) ws.push(await member());
   const [w1, w2, w3, w4, w5, w6, w7, w8, w9] = ws;
   await mk(w1, [['apns', 0, 'en']]);
   await mk(w2, [['fcm', 0, 'tr']]);
@@ -5113,7 +5184,7 @@ async function push() {
   // already won this week: last week is in the prev columns
   set(w9, lw + 1, 100, ', prev_week = ' + lw + ', prev_won = 400');
   // a pair held for a look gets no weekly push and is not counted ahead of anyone
-  const [h1, h2] = [await guest(), await guest()];
+  const [h1, h2] = [await member(), await member()];
   await mk(h1, [['apns', 0, 'en']]);
   await mk(h2, [['apns', 0, 'en']]);
   set(h1, lw, 1000);
@@ -5147,13 +5218,13 @@ async function push() {
   console.log('push: weekly rank on Monday morning local, last week only, once');
 
   // an account that is deleted takes its devices along
-  const del = await guest();
+  const del = await member();
   await reg(del, 'apns', hexTok(), 'en', 0);
   await reg(del, 'fcm', fcmTok(), 'en', 0);
   assert.strictEqual(devs(del).length, 2);
   assert.strictEqual((await call('DELETE', '/api/me', del)).status, 200);
   assert.strictEqual(devs(del).length, 0);
-  const old = await guest();
+  const old = await member();
   await reg(old, 'fcm', fcmTok(), 'en', 0);
   sql('UPDATE devices SET seen = 1 WHERE player = ' + who(old));
   await tick(Date.UTC(2031, 0, 8, 3, 5));
@@ -5168,7 +5239,7 @@ async function push() {
   const mine = acc => sql('SELECT daily_sent AS s FROM players WHERE id = ' + who(acc))[0].s;
   const crowd = [];
   for (let i = 0; i < 30; i++) {
-    crowd.push(await guest());
+    crowd.push(await member());
     await mk(crowd[i], [['apns', tzAt(T2, 18), 'en']]);
   }
   f.clear();
@@ -5186,7 +5257,7 @@ async function push() {
   sql('DELETE FROM devices');
   sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('pushbudget', '40')");
   const T3 = Date.UTC(2031, 5, 11, 12, 0);
-  const [big1, big2] = [await guest(), await guest()];
+  const [big1, big2] = [await member(), await member()];
   for (const b of [big1, big2]) await mk(b, Array.from({ length: 10 }, () => ['apns', tzAt(T3, 18), 'en']));
   f.clear();
   await tick(T3);
@@ -5200,7 +5271,7 @@ async function push() {
   const T5 = Date.UTC(2031, 5, 13, 12, 0);
   const wide = [];
   for (let i = 0; i < 30; i++) {
-    wide.push(await guest());
+    wide.push(await member());
     await mk(wide[i], [['apns', tzAt(T5, 18), 'en']]);
   }
   f.clear();
@@ -5209,7 +5280,7 @@ async function push() {
   console.log('push: a run stays inside its subrequest budget, the next ticks of the window take the rest');
 
   // invites and messages are held back at night on the device's own clock; the lists in the app still have them
-  const [qa, qb, qc, qd] = [await guest(), await guest(), await guest(), await guest()];
+  const [qa, qb, qc, qd] = [await member(), await member(), await member(), await member()];
   await befriend(qa, qb);
   await befriend(qa, qc);
   await befriend(qa, qd);
@@ -5241,7 +5312,7 @@ async function push() {
   console.log('push: invites and messages keep quiet from 22:00 to 08:00 on the device clock');
 
   // a token that signs in as a second account is the second account's alone
-  const [ta, tb, tc] = [await guest(), await guest(), await guest()];
+  const [ta, tb, tc] = [await member(), await member(), await member()];
   const tk = hexTok();
   await reg(ta, 'apns', tk, 'en', noonTz());
   await reg(tb, 'apns', tk, 'en', noonTz());
@@ -5256,7 +5327,7 @@ async function push() {
 
   // one job failing does not stop the next
   const T4 = Date.UTC(2031, 5, 12, 3, 5);
-  const late = await guest();
+  const late = await member();
   await mk(late, [['apns', tzAt(T4, 18), 'en']]);
   sql('DROP TABLE push_log');
   f.clear();
@@ -5339,7 +5410,7 @@ async function voice(f) {
   const [sa] = await begin(g);
   const h = await pair(3, 3);
   await begin(h);
-  const o = await guest();
+  const o = await member();
   const heard = { a: [], b: [] };
   g.a.handlers.push(m => { if (m.t === 'voice') heard.a.push(m); });
   g.b.handlers.push(m => { if (m.t === 'voice') heard.b.push(m); });
@@ -5456,7 +5527,7 @@ async function voice(f) {
 }
 
 async function calls(f) {
-  const [a, b, c, e, d] = [await guest(), await guest(), await guest(), await guest(), await guest()];
+  const [a, b, c, e, d] = [await member(), await member(), await member(), await member(), await member()];
   await befriend(a, b);
   await befriend(a, e);
   await befriend(b, e);
@@ -5708,8 +5779,8 @@ async function adminActions() {
 
   // mute and unmute
   const ip1 = '10.9.1.1';
-  const a = await guest();
-  const b = await guest();
+  const a = await member();
+  const b = await member();
   assert.strictEqual((await act('mute', { id: a.id }, ip1, 'wrong')).status, 401);
   assert.strictEqual((await act('mute', { id: 'x' }, ip1)).status, 404);
   assert.strictEqual((await act('mute', { id: '0'.repeat(32) }, ip1)).status, 404);
@@ -5776,7 +5847,7 @@ async function adminActions() {
   sql('UPDATE personas SET chips = 100, topup = ' + stamp + ', busy = NULL');
   sql('WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 29) INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created) ' +
     "SELECT lower(hex(randomblob(16))), i, '1,1,1,0', 1, 0, 0, 0, 10000000, " + stamp + ', NULL, 0, 1 FROM n');
-  const c = await guest();
+  const c = await member();
   const h = await hub(c);
   const sat = h.next(m => m.t === 'seated' || m.t === 'error');
   h.send({ t: 'quick', stake: 100 });
@@ -5815,7 +5886,7 @@ async function adminActions() {
   console.log('admin: a ban closes every way in, frees the seat without a leave and can be undone');
 
   // a banned player can still delete the account, and is told it is banned rather than that the key is dead
-  const gone1 = await guest();
+  const gone1 = await member();
   assert.strictEqual((await act('ban', { id: gone1.id }, ip5)).status, 200);
   const refused = await call('GET', '/api/me', gone1);
   assert.deepStrictEqual([refused.status, refused.body.error], [403, 'banned']);
@@ -5825,8 +5896,8 @@ async function adminActions() {
 
   // a started match settles a banned player's seat by its real result, as for a leaver
   const ip6 = '10.9.1.6';
-  const accA = level(4, link(await guest()));
-  const accB = level(4, link(await guest()));
+  const accA = level(4, link(await member()));
+  const accB = level(4, link(await member()));
   const x = client('/ws/new');
   await x.ready;
   x.send({ t: 'create', auth: accA.auth, players: 3, games: 3, stake: 500 });
@@ -5854,8 +5925,8 @@ async function adminActions() {
   x.ws.close();
 
   // a ban while the table waits for its start: the deal takes the seat out and charges nothing
-  const accC = level(4, link(await guest()));
-  const accD = level(4, link(await guest()));
+  const accC = level(4, link(await member()));
+  const accD = level(4, link(await member()));
   const p = client('/ws/new');
   await p.ready;
   p.send({ t: 'create', auth: accC.auth, players: 3, games: 3, stake: 500 });
@@ -6075,7 +6146,7 @@ async function probe() {
     const m = await e;
     return [m.k || m.t, c];
   };
-  const [host, p1, p2, s1, s2, s3] = [await guest(), await guest(), await guest(), await guest(), await guest(), await guest()];
+  const [host, p1, p2, s1, s2, s3] = [await member(), await member(), await member(), await member(), await member(), await member()];
   const made = async (acc, n) => {
     const a = client('/ws/new');
     await a.ready;
@@ -6100,35 +6171,35 @@ async function probe() {
   console.log('probe: unknown, full and started codes answer alike');
 
   // an account's failed joins are counted: after 10 in 10 minutes even a good code is refused, another account is not affected
-  const flood = await guest();
+  const flood = await member();
   for (let i = 0; i < 15; i++) assert.strictEqual((await tryJoin(flood, unknownCode()))[0], 'nocode');
-  const [h2, c2] = await made(await guest(), 5);
+  const [h2, c2] = await made(await member(), 5);
   assert.strictEqual((await tryJoin(flood, c2))[0], 'nocode', 'past the budget a good code is refused as well');
-  const [r, jc] = await tryJoin(await guest(), c2);
+  const [r, jc] = await tryJoin(await member(), c2);
   assert.strictEqual(r, 'joined', 'a second account is unaffected');
   jc.ws.close();
   console.log('probe: 15 joins to random codes from one account are cut off');
 
   // the address has a budget of its own: 5 failed joins a minute
   const X = { 'X-Addr': addr() };
-  for (let i = 0; i < 8; i++) assert.strictEqual((await tryJoin(await guest(), unknownCode(), X))[0], 'nocode');
-  assert.strictEqual((await tryJoin(await guest(), c2, X))[0], 'nocode', 'an address past its budget gets nothing');
-  const [ok, jd] = await tryJoin(await guest(), c2, { 'X-Addr': addr() });
+  for (let i = 0; i < 8; i++) assert.strictEqual((await tryJoin(await member(), unknownCode(), X))[0], 'nocode');
+  assert.strictEqual((await tryJoin(await member(), c2, X))[0], 'nocode', 'an address past its budget gets nothing');
+  const [ok, jd] = await tryJoin(await member(), c2, { 'X-Addr': addr() });
   assert.strictEqual(ok, 'joined', 'another address is fine');
   jd.ws.close();
   h2.ws.close();
   console.log('probe: an address past 5 failed joins a minute is refused');
 
   // refusals for a guest, a level or too few matches are ordinary: they do not shut an address that many phones may share
-  const host2 = level(4, link(await guest()));
+  const host2 = level(4, link(await member()));
   const stakeTable = client('/ws/new');
   await stakeTable.ready;
   stakeTable.send({ t: 'create', auth: host2.auth, players: 3, games: 3, stake: 500 });
   const sj = await stakeTable.next(m => m.t === 'joined');
-  const [plain, pcode] = await made(await guest(), 3);
+  const [plain, pcode] = await made(await member(), 3);
   const Y = { 'X-Addr': addr() };
   for (let i = 0; i < 8; i++) assert.strictEqual((await tryJoin(await guest(), sj.code, Y))[0], 'guest');
-  const [okY, jy] = await tryJoin(await guest(), pcode, Y);
+  const [okY, jy] = await tryJoin(await member(), pcode, Y);
   assert.strictEqual(okY, 'joined', 'the address is not shut by ordinary refusals');
   jy.ws.close();
   plain.ws.close();
@@ -6137,7 +6208,7 @@ async function probe() {
 
   // an invite tapped after a public table started or filled is charged to the account only, through the hub as through a room
   const four = [];
-  for (let i = 0; i < 4; i++) four.push(await guest());
+  for (let i = 0; i < 4; i++) four.push(await member());
   const socks = [];
   const states = [];
   let pubCode;
@@ -6154,18 +6225,19 @@ async function probe() {
   await Promise.all(states);
   const Z = { 'X-Addr': addr() };
   for (let i = 0; i < 8; i++) {
+    const x = await member();
     const c = client('/ws/hub', null, Z);
     await c.ready;
     const w = c.next(m => m.t === 'hub');
-    c.send({ t: 'hello', auth: (await guest()).auth });
+    c.send({ t: 'hello', auth: x.auth });
     await w;
     const e = c.next(m => m.t === 'error');
     c.send({ t: 'sit', code: pubCode });
     assert.strictEqual((await e).k, 'nocode', 'a started public table');
     c.ws.close();
   }
-  const [pl2, pcode2] = await made(await guest(), 3);
-  const [okZ, jz] = await tryJoin(await guest(), pcode2, Z);
+  const [pl2, pcode2] = await made(await member(), 3);
+  const [okZ, jz] = await tryJoin(await member(), pcode2, Z);
   assert.strictEqual(okZ, 'joined', 'the address is not shut by late invites');
   jz.ws.close();
   pl2.ws.close();
@@ -6174,7 +6246,7 @@ async function probe() {
 
   // a rejoin with a seat token that no longer matches (the seat was released, say by a ban) is not a guess at a code
   const W = { 'X-Addr': addr() };
-  const [pl3, pcode3] = await made(await guest(), 3);
+  const [pl3, pcode3] = await made(await member(), 3);
   for (let i = 0; i < 8; i++) {
     const c = client('/ws/' + pcode3, null, W);
     await c.ready;
@@ -6182,14 +6254,14 @@ async function probe() {
     c.send({ t: 'join', token: crypto.randomBytes(16).toString('hex') });
     assert.strictEqual((await e).k, 'nocode');
   }
-  const [okW, jw] = await tryJoin(await guest(), pcode3, W);
+  const [okW, jw] = await tryJoin(await member(), pcode3, W);
   assert.strictEqual(okW, 'joined', 'the address is not shut by stale tokens');
   jw.ws.close();
   pl3.ws.close();
   console.log('probe: stale seat tokens do not count against an address');
 
   // a table can only be made at a code /ws/new handed out
-  const acc = await guest();
+  const acc = await member();
   const fake = client('/ws/' + unknownCode());
   await fake.ready;
   const e = fake.next(m => m.t === 'error');
@@ -6205,7 +6277,7 @@ async function probe() {
   // codes keep their alphabet and length
   const lead = new Set();
   for (let i = 0; i < 6; i++) {
-    const [t, code2] = await made(await guest(), 3);
+    const [t, code2] = await made(await member(), 3);
     assert(/^[A-HJKMNP-Z]{4}$/.test(code2), code2);
     assert(code2.split('').every(x => letters.includes(x)));
     lead.add(code2[0]);
@@ -7087,7 +7159,7 @@ async function slowJoin() {
 async function gates() {
   const need = { 100: 1, 500: 4, 2500: 10, 10000: 20, 50000: 30 };
   const acct = async (lv, signed = true) => {
-    const x = await guest();
+    const x = await (signed ? member() : guest());
     if (signed) link(x);
     sql('UPDATE players SET level = ' + lv + ', chips = 100000000 WHERE id = ' + who(x));
     return x;
@@ -7178,14 +7250,18 @@ async function gates() {
   const [gf, gc] = await made(await gst(), 100);
   assert.strictEqual(gf.k, 'guest', 'guest at a friend table with a stake');
   gc.ws.close();
-  const g = await pair(3, 3, [await acct(1, false), await acct(1, false)], 0);
-  await begin(g);
-  const err = g.a.next(m => m.t === 'error');
-  g.a.send({ t: 'gift', to: 1, k: 'tea' });
+  const [g0, g0c] = await made(await gst(), 0);
+  assert.strictEqual(g0.k, 'guest', 'and at one for nothing');
+  g0c.ws.close();
+  const gg = await gst();
+  const q = await quickAt(gg, 100);
+  await q.first;
+  const err = q.r.next(m => m.t === 'error');
+  q.r.send({ t: 'gift', to: 1, k: 'tea' });
   assert.strictEqual((await err).k, 'guest', 'a guest cannot send a gift');
-  assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'gift' AND player = " + who(g.accA))[0].n, 0);
-  g.a.ws.close();
-  g.b.ws.close();
+  assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'gift' AND player = " + who(gg))[0].n, 0);
+  q.r.ws.close();
+  q.h.ws.close();
   console.log('gates: guests sit at 100 and 500 only, no cups, no gifts');
 }
 
@@ -7209,7 +7285,7 @@ function track(c, log = true) {
 // three humans at a friend table without chips: the host and two others, none of them playing yet
 async function trio() {
   const g = await pair(3, 3, undefined, 0);
-  const accX = await guest();
+  const accX = await member();
   const x = client('/ws/' + g.code);
   await x.ready;
   x.send({ t: 'join', auth: accX.auth });
@@ -7502,6 +7578,7 @@ process.on('unhandledRejection', e => {
   await sec('schema', () => schema());
   await sec('math', () => math());
   await sec('accounts', () => accounts());
+  await sec('guests', () => guests());
   await sec('age', () => age());
   await sec('born', () => birth());
   await sec('apple', () => apple());
