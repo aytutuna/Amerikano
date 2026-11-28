@@ -1,4 +1,5 @@
-ALTER TABLE players ADD COLUMN born INTEGER;
+ALTER TABLE players ADD COLUMN born TEXT;
+ALTER TABLE players ADD COLUMN locked INTEGER;
 
 INSERT INTO settings (key, value) VALUES ('ages', '{"min":{"*":13},"adult":{"*":18,"KR":19}}');
 

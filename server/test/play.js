@@ -796,29 +796,35 @@ async function accounts() {
 
 const b64u = x => Buffer.from(x).toString('base64url');
 
-// The age rule is one function: a year counts as old enough only when it is more than the limit back, so no one gets in early.
+// The age rule is one function: completed years from a date of birth, so no one gets in early.
 async function age() {
-  const { adultOf, youngOf, limits, validAges } = await import('../src/age.js');
+  const { adultOf, youngOf, ageOn, limits, validAges, validBorn } = await import('../src/age.js');
   const ages = { min: { '*': 13 }, adult: { '*': 18, KR: 19 } };
   const now = Date.UTC(2026, 5, 1);
-  const y = 2026;
   assert.deepStrictEqual([limits(ages, 'CA'), limits(ages, 'KR'), limits(ages, null)], [{ min: 13, adult: 18 }, { min: 13, adult: 19 }, { min: 13, adult: 18 }]);
-  const adult = (born, country) => adultOf({ born, country }, ages, now);
-  assert.strictEqual(adult(null, 'CA'), false, 'no year, not an adult');
-  assert.deepStrictEqual([y - 18, y - 19, y - 20].map(b => adult(b, 'CA')), [false, true, true], 'adult only from 19 years back');
-  assert.deepStrictEqual([y - 19, y - 20, y - 21].map(b => adult(b, 'KR')), [false, true, true], 'and 20 in South Korea');
-  assert.deepStrictEqual([y - 13, y - 14, y - 15].map(b => youngOf(b, ages, 'CA', now)), [true, false, false], 'playing from 14 years back');
-  assert.strictEqual(youngOf(y, ages, 'TR', now), true);
-  assert.strictEqual(youngOf(y - 14, ages, 'TR', now + 365 * DAY), false, 'the year turns with the clock');
+  const adult = (born, country, at = now) => adultOf({ born, country }, ages, at);
+  assert.strictEqual(adult(null, 'CA'), false, 'no date, not an adult');
+  assert.deepStrictEqual(['2008-05-31', '2008-06-01', '2008-06-02'].map(b => adult(b, 'CA')), [true, true, false], 'adult on the 18th birthday, not the day before it');
+  assert.deepStrictEqual(['2007-06-01', '2007-06-02', '2008-06-01'].map(b => adult(b, 'KR')), [true, false, false], 'and 19 in South Korea, counted the same way');
+  assert.deepStrictEqual(['2013-06-01', '2013-06-02', '2014-01-01'].map(b => youngOf(b, ages, 'CA', now)), [false, true, true], 'playing from the 13th birthday');
+  assert.strictEqual(youngOf('2026-01-01', ages, 'TR', now), true);
+  assert.strictEqual(youngOf('2013-06-02', ages, 'TR', now + DAY), false, 'the day turns with the clock');
+  const leap = (at, b = '2008-02-29') => adult(b, 'CA', Date.UTC(...at));
+  assert.deepStrictEqual([leap([2026, 1, 27]), leap([2026, 1, 28]), leap([2026, 2, 1]), leap([2028, 1, 28]), leap([2028, 1, 29])], [false, false, true, true, true], 'a 29 February birthday counts from 1 March in a common year');
+  assert.deepStrictEqual([[2025, 1, 28], [2025, 2, 1]].map(at => youngOf('2012-02-29', ages, 'CA', Date.UTC(...at))), [true, false]);
+  assert.deepStrictEqual([ageOn('2008-02-29', Date.UTC(2026, 1, 28)), ageOn('2008-02-29', Date.UTC(2026, 2, 1)), ageOn('1990-12-31', Date.UTC(2026, 11, 31)), ageOn('1990-12-31', Date.UTC(2026, 11, 30))], [17, 18, 36, 35]);
+  const good = ['2011-04-05', '2024-02-29', '2026-06-01', '1900-01-01'];
+  const bad = ['2011-02-29', '2026-06-02', '2027-01-01', '1899-12-31', '2011-1-1', '2011-13-01', '2011-00-10', '20110405', 2011, null, undefined, {}, '2011-04-05 '];
+  assert.deepStrictEqual([good.map(g => validBorn(g, now)), bad.map(g => validBorn(g, now))], [good.map(() => true), bad.map(() => false)]);
   assert.deepStrictEqual([ages, { min: { '*': 15 }, adult: { '*': 18, TR: 21 } }, { min: { '*': 13 }, adult: { '*': 19 } }].map(validAges), [true, true, true]);
   for (const bad of [null, {}, { min: { '*': 13 } }, { min: { '*': 12 }, adult: { '*': 18 } }, { min: { '*': 13 }, adult: { '*': 17 } }, { min: { KR: 13 }, adult: { '*': 18 } }, { min: { '*': 13 }, adult: { '*': 18, kr: 19 } }, { min: { '*': 13 }, adult: { '*': 18.5 } }, { min: { '*': 13 }, adult: { '*': 18 }, x: 1 }]) {
     assert.strictEqual(validAges(bad), false, JSON.stringify(bad));
   }
-  console.log('age: adult and playing limits from a year, per country');
+  console.log('age: adult and playing limits from a date of birth, per country');
 
   // the setting is read on every request, so an edit works for the next player
   const a = await guest();
-  sql("UPDATE players SET born = " + (new Date().getUTCFullYear() - 19) + ", country = 'TR' WHERE id = " + who(a));
+  sql("UPDATE players SET born = '" + (new Date().getUTCFullYear() - 19) + "-01-01', country = 'TR' WHERE id = " + who(a));
   const prof = async () => (await call('GET', '/api/me', a)).body;
   assert.deepStrictEqual([(await prof()).born, (await prof()).minor], [true, false]);
   const set = v => adm('POST', 'settings', ADMIN, { key: 'ages', value: JSON.stringify(v) }, '10.9.3.1');
@@ -829,8 +835,10 @@ async function age() {
   assert.strictEqual((await prof()).minor, true, 'and changes nothing');
   assert.strictEqual((await set({ min: { '*': 13 }, adult: { '*': 18, KR: 19 } })).status, 200);
   assert.strictEqual((await prof()).minor, false);
-  const fresh = (await call('GET', '/api/me', await guest())).body;
-  assert.deepStrictEqual([fresh.born, fresh.minor, fresh.signed, fresh.google], [false, true, false, false], 'a new account has no year and counts as a minor');
+  const blank = await guest();
+  sql('UPDATE players SET born = NULL WHERE id = ' + who(blank));
+  const fresh = (await call('GET', '/api/me', blank)).body;
+  assert.deepStrictEqual([fresh.born, fresh.minor, fresh.signed, fresh.google], [false, true, false, false], 'an account with no date counts as a minor');
   console.log('age: the admin setting changes the limits at once');
 
   // a Google identity is as good as an Apple one

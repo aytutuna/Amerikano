@@ -15,12 +15,24 @@ export function limits(ages, country) {
   return { min: pick(ages.min), adult: pick(ages.adult) };
 }
 
-// A year has no month, so a limit counts as met only when the year is more than that many years back: a player is never let through early.
-const past = (year, age, now) => new Date(now).getUTCFullYear() - year > age;
+// Age is completed years: a birthday counts from its own day, and 29 February from 1 March in a year without one.
+export function ageOn(born, now) {
+  const [y, m, d] = born.split('-').map(Number);
+  const t = new Date(now);
+  return t.getUTCFullYear() - y - ((t.getUTCMonth() + 1) * 100 + t.getUTCDate() < m * 100 + d ? 1 : 0);
+}
 
-export const adultOf = (p, ages, now = Date.now()) => !!p.born && past(p.born, limits(ages, p.country).adult, now);
+// a real calendar date as YYYY-MM-DD, not in the future
+export function validBorn(s, now = Date.now()) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return y >= 1900 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d && t.getTime() <= now;
+}
 
-export const youngOf = (year, ages, country, now = Date.now()) => !past(year, limits(ages, country).min, now);
+export const adultOf = (p, ages, now = Date.now()) => !!p.born && ageOn(p.born, now) >= limits(ages, p.country).adult;
+
+export const youngOf = (born, ages, country, now = Date.now()) => ageOn(born, now) < limits(ages, country).min;
 
 // the shape the admin page may save
 export function validAges(o) {
