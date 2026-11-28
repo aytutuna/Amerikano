@@ -94,7 +94,11 @@ async function clear(env, b) {
 async function settle(env, b, give) {
   if (!Number.isInteger(b.id)) return fail('id');
   const h = await (give ? returnHeld : releaseHeld)(env.DB, b.id);
-  if (!h) return fail('noheld', 409);
+  if (!h) {
+    // a row left held because its account is gone can only be returned
+    const left = !give && await env.DB.prepare("SELECT 1 FROM held WHERE id = ? AND state = 'held'").bind(b.id).first();
+    return fail(left ? 'gone' : 'noheld', 409);
+  }
   await logAdmin(env.DB, 'admin', give ? 'return' : 'release', h.player, { held: b.id, amount: h.amount, match: h.match, to: h.paid });
   return json({ ok: true });
 }

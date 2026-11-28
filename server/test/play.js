@@ -892,7 +892,9 @@ async function apple() {
   // with nobody left to credit, Release fails and the row stays held; Return still settles it
   const bdHeld = () => sql("SELECT state FROM held WHERE player = '" + bd.body.id + "'")[0].state;
   const bdId = sql("SELECT id FROM held WHERE player = '" + bd.body.id + "'")[0].id;
-  assert.strictEqual((await adm('POST', 'release', ADMIN, { id: bdId }, '10.9.2.2')).status, 409, 'release of a deleted account fails');
+  const rel = await adm('POST', 'release', ADMIN, { id: bdId }, '10.9.2.2');
+  assert.strictEqual(rel.status, 409, 'release of a deleted account fails');
+  assert.strictEqual(rel.body.error, 'gone', 'saying the account is gone');
   assert.strictEqual(bdHeld(), 'held', 'and leaves the row held');
   assert.strictEqual(sql("SELECT count(*) AS n FROM admin_log WHERE action = 'release' AND target = '" + bd.body.id + "'")[0].n, 0, 'with nothing logged');
   assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE ref = 'held:" + bdId + "'")[0].n, 0, 'and nothing credited');
