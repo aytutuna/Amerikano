@@ -15,7 +15,7 @@ const ORIGIN = /^(https:\/\/([a-z0-9-]+\.)?amerikano\.pages\.dev|https?:\/\/loca
 const SOCIAL = /^\/api\/(friends?|block|player|top)(\/|$)/;
 const VOICE = /^\/api\/voice\//;
 const CHAT = /^\/api\/(dm|report)(\/|$)/;
-const SHOP = /^\/api\/(shop|rc)(\/|$)/;
+const SHOP = /^\/api\/(shop|rc|purchases)(\/|$)/;
 
 async function account(request, env, ctx, origin) {
   const cors = {

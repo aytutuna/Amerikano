@@ -32,6 +32,9 @@ export function validBorn(s, now = Date.now()) {
 
 export const adultOf = (p, ages, now = Date.now()) => !!p.born && ageOn(p.born, now) >= limits(ages, p.country).adult;
 
+// contact details between two people are hidden when either one is a minor, or has not given a date of birth yet
+export const hidden = (a, b, ages, now = Date.now()) => !adultOf(a, ages, now) || !adultOf(b, ages, now);
+
 export const youngOf = (born, ages, country, now = Date.now()) => ageOn(born, now) < limits(ages, country).min;
 
 // the shape the admin page may save

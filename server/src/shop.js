@@ -1,4 +1,5 @@
 import Catalog from '../../www/js/catalog.js';
+import { agesOf, adultOf } from './age.js';
 import { verify, denied, placed, player, grantTokens, worn, isVip, rcBase, json, fail } from './account.js';
 
 const DAY = 86400000;
@@ -19,10 +20,11 @@ async function body(request) {
 }
 
 // Chip packs are on offer everywhere except the countries on the admin page's list. Only the offer closes: a charge the store has
-// already taken is credited whatever the list says. Phase 3 adds the age and state rules here.
+// already taken is credited whatever the list says. Minors, and accounts that have not given a date of birth, are never offered
+// chip packs. Phase 3 adds the state rules here.
 export async function chipsOpen(env, p) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'chipsoff'").first();
-  return !(p.country && row && row.value.split(',').includes(p.country));
+  return adultOf(p, await agesOf(env.DB)) && !(p.country && row && row.value.split(',').includes(p.country));
 }
 
 async function view(env, id) {
@@ -37,6 +39,12 @@ async function view(env, id) {
     vipUntil: vip ? p.vip_until : 0,
     earned: p.earn_day === Math.floor(Date.now() / DAY) ? p.earned : 0, cap: Catalog.DAILY, chips: await chipsOpen(env, p)
   });
+}
+
+// what this account has bought, newest first, for the parent view; refunded ones are marked
+async function purchases(db, id) {
+  const { results } = await db.prepare('SELECT product, at, refunded FROM purchases WHERE player = ? ORDER BY at DESC LIMIT 100').bind(id).all();
+  return json({ purchases: results.map(r => ({ product: r.product, at: r.at, refunded: !!r.refunded })) });
 }
 
 // The price is taken first under a ref of its own, so a retry after a failure in between only adds the item.
@@ -294,6 +302,7 @@ export async function shop(request, env) {
   if (!p) return denied(env.DB, request);
   await placed(env, p, request);
   if (path === '/api/shop' && method === 'GET') return view(env, p.id);
+  if (path === '/api/purchases' && method === 'GET') return purchases(env.DB, p.id);
   if (method !== 'POST') return fail('nope', 404);
   let err = null;
   if (path === '/api/shop/buy') err = await buy(env.DB, p, request);

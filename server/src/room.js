@@ -6,7 +6,8 @@ import Catalog from '../../www/js/catalog.js';
 import { verify, refusal, player, award, seat, credit, charge, strike, unstrike, grantTokens, gainOf, hold, feeFor, barred, prizes, signedIn, stakeOk, strongFor, ENTRY } from './account.js';
 import { owns } from './shop.js';
 import { won, personaWeek, rel, apart } from './social.js';
-import { clean, mask, contact } from './filter.js';
+import { clean, mask, contact, scrub } from './filter.js';
+import { agesOf, adultOf } from './age.js';
 import { noteTrade } from './chat.js';
 import { look, claim, release, giveBack, keep, spend, payoff, grant, stays } from './persona.js';
 import { setting } from './admin.js';
@@ -907,40 +908,49 @@ export class Room extends DurableObject {
     const s = this.r.seats[i];
     const x = clean(m.x, TYPED);
     if (!this.st || !x || !s.pid || s.bot || !this.allow('t' + i)) return;
-    // contact details go out only once the sender has agreed to a warning
     const c = contact(x);
-    if (c && m.ok !== true) return ws.readyState === 1 && ws.send(JSON.stringify({ t: 'confirm', k: 'contact' }));
     const ids = this.r.seats.filter(q => q && q.pid && !q.bot).map(q => q.pid);
-    const [away, rows] = await Promise.all([apart(this.env.DB, s.pid),
-      this.env.DB.prepare('SELECT id, typed, mute_until, lang FROM players WHERE id IN (' + ids.map(() => '?').join() + ')').bind(...ids).all()]);
+    const [away, rows, ages] = await Promise.all([apart(this.env.DB, s.pid),
+      this.env.DB.prepare('SELECT id, typed, mute_until, lang, born, country FROM players WHERE id IN (' + ids.map(() => '?').join() + ')').bind(...ids).all(), agesOf(this.env.DB)]);
     if (!this.r) return;
     const me = rows.results.find(q => q.id === s.pid);
     if (!me || !me.typed) return this.fail(ws, 'typedoff');
     if (me.mute_until > Date.now()) return this.fail(ws, 'mute');
+    // an adult's contact details go out only once the sender has agreed to a warning; a minor's are hidden for everyone
+    const adult = adultOf(me, ages);
+    if (c && adult && m.ok !== true) return ws.readyState === 1 && ws.send(JSON.stringify({ t: 'confirm', k: 'contact' }));
     for (const q of rows.results) if (!q.typed) away.add(q.id);
     await noteTrade(this.env.DB, s.pid, this.r.code, x);
     if (!this.r) return;
-    this.lines.push({ i: i, pid: s.pid, lang: me.lang, x: x, c: c });
+    this.lines.push({ i: i, pid: s.pid, lang: me.lang, x: x, adult: adult });
     if (this.lines.length > LINES) this.lines.shift();
     const n = this.r.n;
     // each reader gets the words masked for their own language and the sender's
     for (const w of this.socks()) {
       const at = w.deserializeAttachment().seat;
       const you = this.r.seats[at].pid;
-      if (!away.has(you)) w.send(JSON.stringify({ t: 'typed', p: (i - at + n) % n, x: mask(x, [me.lang, (rows.results.find(q => q.id === you) || {}).lang]), c: c }));
+      const to = rows.results.find(q => q.id === you);
+      if (!away.has(you)) w.send(JSON.stringify(this.line((i - at + n) % n, x, me.lang, to, adult, ages)));
     }
+  }
+
+  // one typed line for one reader: words masked for both languages, contact details hidden when either side is a minor
+  line(p, x, lang, reader, adult, ages, old) {
+    const text = mask(x, [lang, (reader || {}).lang]);
+    const shown = adult && reader && adultOf(reader, ages) ? text : scrub(text);
+    return Object.assign({ t: 'typed', p: p, x: shown, c: contact(shown) }, old && { old: true });
   }
 
   async replay(ws, i) {
     if (!this.lines.length) return;
     const pid = this.r.seats[i].pid;
-    const [away, me] = await Promise.all([apart(this.env.DB, pid), player(this.env.DB, pid)]);
+    const [away, me, ages] = await Promise.all([apart(this.env.DB, pid), player(this.env.DB, pid), agesOf(this.env.DB)]);
     if (!this.r || ws.readyState !== 1 || !me || !me.typed) return;
     const n = this.r.n;
     for (const l of this.lines) {
       // a line whose sender no longer sits in that seat is left out
       if (away.has(l.pid) || !this.r.seats[l.i] || this.r.seats[l.i].pid !== l.pid) continue;
-      ws.send(JSON.stringify({ t: 'typed', p: (l.i - i + n) % n, x: mask(l.x, [l.lang, me.lang]), c: l.c, old: true }));
+      ws.send(JSON.stringify(this.line((l.i - i + n) % n, l.x, l.lang, me, l.adult, ages, true)));
     }
   }
 

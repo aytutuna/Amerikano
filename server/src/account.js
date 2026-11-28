@@ -296,6 +296,8 @@ function profile(p, ages) {
     signed: signedIn(p),
     born: !!p.born,
     minor: !adultOf(p, ages),
+    // personalised ads are for adults only; no ad code reads it yet
+    ads: { personal: adultOf(p, ages) },
     cool: p.cool_until > Date.now() ? { until: p.cool_until, stake: p.cool_stake } : null,
     typed: !!p.typed,
     voice: !!p.voice,

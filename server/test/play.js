@@ -4098,6 +4098,127 @@ async function country() {
   console.log('country: the list closes chip packs per country at once, the country follows the call and not the player');
 }
 
+// what a minor, or an account with no date of birth, says and hears: contact details hidden both ways, no chip packs, no personalised ads
+async function minors() {
+  const setBorn = (acc, b) => sql('UPDATE players SET born = ' + (b ? "'" + b + "'" : 'NULL') + ' WHERE id = ' + who(acc));
+  const raw = 'mail me@x.org or call +1 416 555 0199 or see www.example.com';
+  const hidden = 'mail ******** or call ** *** *** **** or see ***************';
+  const line = (c, from) => c.next(m => m.t === 'typed' && m.p === from);
+
+  // table chat
+  const g = await pair(3, 3);
+  setBorn(g.accA, bornAge(15));
+  const [sa, sb] = await begin(g);
+  const seatA = sb.players.findIndex(p => p.pid === g.accA.id);
+  const seatB = sa.players.findIndex(p => p.pid === g.accB.id);
+  const asked = [];
+  g.a.handlers.push(m => { if (m.t === 'confirm') asked.push(m); });
+  const atB = line(g.b, seatA);
+  const own = line(g.a, 0);
+  g.a.send({ t: 'text', x: raw });
+  const [heard, mine] = [await atB, await own];
+  assert.deepStrictEqual([heard.x, heard.c, mine.x, mine.c, asked.length], [hidden, false, hidden, false, 0], 'a minor is not warned and nothing leaves unhidden');
+  await sleep(2100);
+  const toMinor = line(g.a, seatB);
+  const toAdult = line(g.b, 0);
+  const ask = g.b.next(m => m.t === 'confirm');
+  g.b.send({ t: 'text', x: raw });
+  assert.strictEqual((await ask).k, 'contact', 'an adult is still warned');
+  g.b.send({ t: 'text', x: raw, ok: true });
+  const [hearA, hearB] = [await toMinor, await toAdult];
+  assert.deepStrictEqual([hearA.x, hearA.c, hearB.x, hearB.c], [hidden, false, raw, true], 'an adult\'s details reach a minor hidden and an adult as they are');
+  await sleep(2100);
+  setBorn(g.accA, null);
+  const blank = line(g.b, seatA);
+  g.a.send({ t: 'text', x: 'no date: me@x.org' });
+  assert.strictEqual((await blank).x, 'no date: ********', 'no date of birth counts as a minor');
+  console.log('minors: table chat hides contact details both ways');
+
+  // a reconnecting reader gets the lines hidden as a live one would
+  const jb = g.jb;
+  const rejoin = async () => {
+    g.b.ws.close();
+    await sleep(200);
+    const c = client('/ws/' + g.code);
+    await c.ready;
+    const got = [];
+    c.handlers.push(m => { if (m.t === 'typed') got.push(m); });
+    c.send({ t: 'join', token: jb.token });
+    await c.next(m => m.t === 'state');
+    await sleep(400);
+    g.b = c;
+    return got;
+  };
+  assert.deepStrictEqual((await rejoin()).map(m => [m.p, m.x, m.c]), [[seatA, hidden, false], [0, raw, true], [seatA, 'no date: ********', false]], 'the replay hides what the sender may not share');
+  setBorn(g.accB, bornAge(16));
+  assert.deepStrictEqual((await rejoin()).map(m => m.x), [hidden, hidden, 'no date: ********'], 'a reader who is a minor gets every line hidden');
+  console.log('minors: replayed lines are hidden per reader');
+  for (const c of [g.a, g.b]) c.ws.close();
+  setBorn(g.accA, BORN);
+  setBorn(g.accB, BORN);
+
+  // direct messages: stored as typed, hidden on the way out, in both directions
+  const [a, b] = [await guest(), await guest()];
+  await befriend(a, b);
+  setBorn(b, bornAge(15));
+  const dm = (from, to, body) => call('POST', '/api/dm', from, Object.assign({ to: to.id, text: raw }, body));
+  const thread = (me, other) => call('GET', '/api/dm/' + other.id, me);
+  const hb = await hub(b);
+  const live = hb.next(m => m.t === 'dm');
+  const toB = await dm(a, b, { ok: true });
+  assert.strictEqual(toB.status, 200);
+  assert.deepStrictEqual([toB.body.message.text, toB.body.message.c, (await live).m.text], [hidden, false, hidden], 'to a minor: hidden for the live socket and in the reply');
+  hb.ws.close();
+  await sleep(3100);
+  assert.strictEqual((await dm(a, b)).body.error, 'contact', 'an adult sender is still warned');
+  const fromB = await dm(b, a);
+  assert.deepStrictEqual([fromB.status, fromB.body.message.text], [200, hidden], 'a minor is not warned');
+  assert.strictEqual(sql('SELECT text FROM messages WHERE sender = ' + who(b))[0].text, raw, 'the row keeps what was typed');
+  for (const [reader, other] of [[a, b], [b, a]]) {
+    const t = await thread(reader, other);
+    assert.deepStrictEqual(t.body.messages.map(m => [m.text, m.c]), [[hidden, false], [hidden, false]], 'the history is hidden as well');
+  }
+  const rep = await call('POST', '/api/report', a, { pid: b.id, ctx: 'dm', mid: fromB.body.message.id });
+  assert.strictEqual(rep.status, 200);
+  assert.strictEqual(sql('SELECT text FROM reports WHERE reported = ' + who(b) + ' ORDER BY id DESC LIMIT 1')[0].text, raw, 'a report carries what was typed');
+  setBorn(b, bornAge(30));
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [raw, raw], 'two adults see it as typed');
+  setBorn(b, null);
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden], 'no date of birth counts as a minor');
+  console.log('minors: direct messages stored as typed and hidden both ways');
+
+  // chip packs and ads follow the same decision
+  const adult = await guest();
+  const kid = await guest();
+  setBorn(kid, bornAge(15));
+  const none = await guest();
+  setBorn(none, null);
+  const chips = async acc => (await shopOf(acc)).chips;
+  const ads = async acc => (await call('GET', '/api/me', acc)).body.ads;
+  assert.deepStrictEqual([await chips(adult), await chips(kid), await chips(none)], [true, false, false]);
+  assert.deepStrictEqual([await ads(adult), await ads(kid), await ads(none)], [{ personal: true }, { personal: false }, { personal: false }]);
+  setBorn(kid, bornAge(18));
+  assert.strictEqual(await chips(kid), true, 'on the 18th birthday');
+  setBorn(kid, bornAge(18, 1));
+  assert.strictEqual(await chips(kid), false, 'not the day before');
+  setBorn(adult, bornAge(10));
+  assert.strictEqual(await chips(adult), false, 'a corrected date closes it');
+  assert.strictEqual((await hook(event('NON_RENEWING_PURCHASE', kid, PACK(500), 'minor-1'))).status, 200);
+  assert.strictEqual((await shopOf(kid)).tokens, 500, 'a charge the store took is credited whatever the age');
+  console.log('minors: no chip packs and no personalised ads below the adult age or without a date');
+
+  // the list a parent can read: this account's purchases only
+  const mate = await guest();
+  assert.strictEqual((await call('GET', '/api/purchases')).status, 401);
+  assert.strictEqual((await hook(event('NON_RENEWING_PURCHASE', mate, PACK(80), 'minor-2'))).status, 200);
+  const list = (await call('GET', '/api/purchases', kid)).body.purchases;
+  assert.deepStrictEqual(list.map(x => [x.product, x.refunded]), [[PACK(500), false]], 'only its own');
+  assert(list[0].at > 0);
+  assert.strictEqual((await call('GET', '/api/purchases', mate)).body.purchases.length, 1);
+  assert.deepStrictEqual((await call('GET', '/api/purchases', await guest())).body, { purchases: [] });
+  console.log('parents: the purchases list holds the account\'s own rows');
+}
+
 // the day's earnings stop at the cap, and a new UTC day starts again
 async function cap() {
   const acc = link(await guest());
@@ -7473,6 +7594,7 @@ process.on('unhandledRejection', e => {
   await sec('vip', () => vip(rc));
   await sec('sandbox', () => sandbox());
   await sec('country', () => country());
+  await sec('minors', () => minors());
   await sec('cap', () => cap());
   rc.server.close();
   rs.server.close();

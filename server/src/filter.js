@@ -70,6 +70,15 @@ export function contact(text) {
   return Array.from(view.matchAll(PHONE)).some(m => Array.from(m[0]).filter(c => /\p{Nd}/u.test(c)).length >= 8 && !GROUPED.test(m[0]));
 }
 
+const stars = s => s.replace(/\S/gu, '*');
+
+// the same details contact() finds, replaced with asterisks
+export function scrub(text) {
+  let s = text.normalize('NFKC').replace(/[。｡]/g, '.');
+  for (const re of [EMAIL, HANDLE, LINK]) s = s.replace(re, stars);
+  return s.replace(PHONE, m => Array.from(m).filter(c => /\p{Nd}/u.test(c)).length >= 8 && !GROUPED.test(m) ? stars(m) : m);
+}
+
 // langs are the app languages of the people involved; English is always checked
 export function mask(text, langs = []) {
   const chars = Array.from(text.normalize('NFKC'));
