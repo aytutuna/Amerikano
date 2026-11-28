@@ -1,6 +1,6 @@
 import Catalog from '../../www/js/catalog.js';
 import { agesOf, adultOf } from './age.js';
-import { verify, denied, placed, player, grantTokens, worn, isVip, rcBase, json, fail } from './account.js';
+import { verify, denied, placed, player, grantTokens, worn, isVip, rcBase, signedIn, json, fail } from './account.js';
 
 const DAY = 86400000;
 const SYNC_GAP = 10000;
@@ -36,7 +36,7 @@ async function view(env, id) {
   const vip = isVip(p);
   return json({
     tokens: p.tokens, owned: results.map(r => r.item).concat(vip ? Catalog.ITEMS.filter(i => i.vip).map(i => i.id) : []), worn: worn(p),
-    vipUntil: vip ? p.vip_until : 0,
+    vipUntil: vip ? p.vip_until : 0, signed: signedIn(p),
     earned: p.earn_day === Math.floor(Date.now() / DAY) ? p.earned : 0, cap: Catalog.DAILY, chips: await chipsOpen(env, p)
   });
 }

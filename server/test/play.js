@@ -3655,7 +3655,10 @@ async function shop(rc) {
   const a = await guest();
   const b = await guest();
   assert.strictEqual((await call('GET', '/api/shop')).status, 401);
-  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, earned: 0, cap: 20, chips: true });
+  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: true });
+  link(b);
+  assert.strictEqual((await shopOf(b)).signed, true, 'an account with an identity is signed in');
+  sql("UPDATE players SET apple = NULL WHERE id = '" + b.id + "'");
   assert.strictEqual((await call('POST', '/api/shop/buy', a, { item: 'frame-brass' })).status, 409, 'no tokens, no frame');
   assert.strictEqual((await call('POST', '/api/shop/buy', a, { item: 'frame-brass' })).body.error, 'broke');
   assert.strictEqual((await call('POST', '/api/shop/buy', a, { item: 'chips' })).status, 400);
