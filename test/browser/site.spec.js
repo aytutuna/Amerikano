@@ -27,6 +27,7 @@ test('every page carries the security headers', async ({ page }) => {
     expect(csp, p).toContain("default-src 'self'");
     expect(csp, p).toContain('https://appleid.cdn-apple.com');
     expect(csp, p).toContain('https://appleid.apple.com');
+    for (const g of ['gsi/client', 'gsi/style', 'gsi/;']) expect(csp, p).toContain('https://accounts.google.com/' + g);
     // an inline style or script would need an exception that is not there
     expect(csp, p).not.toContain('unsafe-inline');
     expect(h['cross-origin-opener-policy'], p).toBeUndefined();
