@@ -15,6 +15,11 @@ if (fs.existsSync(path.join(root, 'ios/App/App/AudioRoute.swift'))) fail('AudioR
 if (/AudioRoute/.test(read('ios/App/App.xcodeproj/project.pbxproj'))) fail('the Xcode project still names AudioRoute');
 if (!/var BUILD_VOICE = false;/.test(read('www/js/voice.js'))) fail('BUILD_VOICE is not false in voice.js');
 
+// one bridge controller: the storyboard names it, the scene delegate makes none, and the plugin is registered on it once
+if (!/customClass="ViewController" customModule="App"/.test(read('ios/App/App/Base.lproj/Main.storyboard'))) fail('Main.storyboard does not use ViewController');
+if (/ViewController\(\)/.test(read('ios/App/App/SceneDelegate.swift'))) fail('SceneDelegate makes its own controller');
+if ((read('ios/App/App/ViewController.swift').match(/registerPluginInstance\(GoogleSignInPlugin\(\)\)/g) || []).length !== 1) fail('GoogleSignInPlugin is not registered exactly once');
+
 // text that nothing reads
 const cx = vm.createContext({ document: {}, navigator: {}, Names: require('../../www/js/names.js') });
 vm.runInContext(read('www/js/i18n.js'), cx, { filename: 'i18n.js' });
