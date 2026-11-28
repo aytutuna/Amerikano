@@ -1211,6 +1211,9 @@ async function apple() {
   assert.strictEqual(r.status, 409);
   assert.deepStrictEqual(r.body, { k: 'taken' });
   assert.strictEqual((await call('GET', '/api/me', other)).body.apple, false);
+  const left = (await call('GET', '/api/me', other)).body.chips;
+  assert.strictEqual((await post('/api/apple', null, await cred({ sub: t.sub }))).status, 200, 'the app then signs in to the account that has the identity');
+  assert.deepStrictEqual([(await call('GET', '/api/me', other)).status, (await call('GET', '/api/me', other)).body.chips], [200, left], 'and the guest is left as it was, its key still good');
   assert.strictEqual((await post('/api/apple/link', null, await cred({ sub: t.sub }))).status, 401);
   console.log('a subject owned by another account is refused, nothing merged');
 
