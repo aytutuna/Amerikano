@@ -168,7 +168,6 @@ async function pace(env, now) {
 // Hourly, each computer player in use lately that is not at a table adds wins and xp as a player who plays every week would: its own
 // factor, fixed when it was made, times that rate, a little different each hour, with the games and wins that would have earned it.
 // Real results at public tables add to it. One not claimed for two weeks is left alone, so its card does not grow for nobody.
-// (a match is worth about 45 xp, and about a quarter of the games are won)
 export async function simulate(env, now) {
   const set = env.PACE && await setting(env.DB, 'simrate');
   const rate = set ? JSON.parse(set) : await pace(env, now);
