@@ -112,3 +112,30 @@ test('pressing guest while the read is out signs in as the stored account', asyn
   expect(made).toEqual([]);
   expect(await stored(page)).toBe(key);
 });
+
+test('the google button hands its credential to the server and the account opens', async ({ page }) => {
+  // the client ids are placeholders until they are filled in, and Google's script is replaced by one that draws a button
+  await page.route('**/js/google.js', async route => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, body: (await r.text()).replace('set-the-web-client-id', 'web.apps.googleusercontent.com').replace('set-the-ios-client-id', 'ios.apps.googleusercontent.com') });
+  });
+  await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `window.google = { accounts: { id: {
+      initialize(o) { this.o = o; },
+      renderButton(el) { const b = document.createElement('button'); b.dataset.g = '1'; b.onclick = () => this.o.callback({ credential: 'tok' }); el.appendChild(b); }
+    } } };`
+  }));
+  await page.route('**/api/google/nonce', route => route.fulfill({ json: { nonce: 'n' + Date.now() } }));
+  const sent = [];
+  await page.route('**/api/google', async route => {
+    sent.push(route.request().postDataJSON());
+    route.fulfill({ json: await (await page.request.post(process.env.AMK_API + '/api/guest', { headers: { 'cf-connecting-ip': '10.2.0.' + (1 + Math.floor(Math.random() * 250)) } })).json() });
+  });
+  await page.goto(process.env.AMK_WEB + '/');
+  await page.click('[data-k=google] [data-g]');
+  await page.waitForSelector('[data-k=quick]');
+  expect(sent).toHaveLength(1);
+  expect(sent[0].token).toBe('tok');
+  expect(sent[0].nonce).toMatch(/^n\d+$/);
+});
