@@ -1961,7 +1961,7 @@ async function personas() {
 
 // where friends are, an invite to a player who is not in the lobby, and joining a friend's table
 async function whereabouts() {
-  const [a, f, c, poor] = [await guest(), await guest(), await guest(), await guest()];
+  const [a, f, c, poor] = [await member(), await member(), await member(), await member()];
   level(4, a, f, c, poor);
   for (const x of [f, c, poor]) {
     await call('POST', '/api/friend', a, { id: x.id });
@@ -2954,7 +2954,7 @@ const played = (c, o) => {
 
 // an account whose first call came from this country, as the dev server is told by header
 async function from(country, continent) {
-  const acc = await guest();
+  const acc = await member();
   const r = await call('GET', '/api/me', acc, null, null, { 'X-Country': country, 'X-Continent': continent });
   return Object.assign(acc, { region: r.body.region });
 }
