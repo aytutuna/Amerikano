@@ -434,6 +434,7 @@
       lead: 'Log in om je fiches op al je apparaten te bewaren.',
       leadGuest: 'Begin meteen met een gastaccount.',
       apple: 'Inloggen met Apple',
+      google: 'Inloggen met Google',
       guest: 'Doorgaan als gast',
       note: 'Een gastaccount blijft alleen op dit apparaat.',
       fail: 'Dat is niet gelukt. Probeer het opnieuw.'
@@ -469,11 +470,15 @@
       keep: 'Mijn account behouden',
       appleNote: 'Bewaar je fiches en speel op andere apparaten.',
       linked: 'Ingelogd met Apple',
+      linkedGoogle: 'Ingelogd met Google',
       taken: 'Dit Apple-ID heeft al een account',
+      takenGoogle: 'Dit Google-account heeft al een account',
       takenAsk: 'Overstappen naar dat account? Dit gastaccount en de fiches ervan gaan verloren.',
       switch: 'Van account wisselen',
       other: 'Dit account is al gekoppeld aan een ander Apple-ID.',
-      reauth: 'Bevestig met Apple om het verwijderen af te ronden. Tik nog een keer op de knop.'
+      otherGoogle: 'Dit account is al gekoppeld aan een ander Google-account.',
+      reauth: 'Bevestig met Apple om het verwijderen af te ronden. Tik nog een keer op de knop.',
+      reauthApple: 'Voor het verwijderen van dit account is Apple nodig. Verwijder het in de iPhone-app, of op amerikano.pages.dev nadat je met Apple bent ingelogd.'
     },
 
     chat: {

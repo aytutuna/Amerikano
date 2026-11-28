@@ -433,6 +433,7 @@
       lead: 'Connecte-toi pour garder tes jetons sur tous tes appareils.',
       leadGuest: 'Joue tout de suite avec un compte invité.',
       apple: 'Se connecter avec Apple',
+      google: 'Se connecter avec Google',
       guest: 'Continuer en invité',
       note: 'Un compte invité reste uniquement sur cet appareil.',
       fail: 'Ça n’a pas marché. Réessaie.'
@@ -468,11 +469,15 @@
       keep: 'Garder mon compte',
       appleNote: 'Garde tes jetons et joue sur d’autres appareils.',
       linked: 'Connecté avec Apple',
+      linkedGoogle: 'Connecté avec Google',
       taken: 'Cet identifiant Apple a déjà un compte',
+      takenGoogle: 'Ce compte Google a déjà un compte',
       takenAsk: 'Passer à ce compte ? Ce compte invité et ses jetons seront perdus.',
       switch: 'Changer de compte',
       other: 'Ce compte est déjà lié à un autre identifiant Apple.',
-      reauth: 'Confirme avec Apple pour finir la suppression. Touche à nouveau le bouton.'
+      otherGoogle: 'Ce compte est déjà lié à un autre compte Google.',
+      reauth: 'Confirme avec Apple pour finir la suppression. Touche à nouveau le bouton.',
+      reauthApple: 'Ce compte a besoin d’Apple pour confirmer la suppression. Supprime-le depuis l’app iPhone, ou sur amerikano.pages.dev après t’être connecté avec Apple.'
     },
 
     chat: {

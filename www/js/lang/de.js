@@ -432,6 +432,7 @@
       lead: 'Melde dich an, um deine Chips auf allen Geräten zu behalten.',
       leadGuest: 'Spiel sofort los mit einem Gastkonto.',
       apple: 'Mit Apple anmelden',
+      google: 'Mit Google anmelden',
       guest: 'Als Gast weiter',
       note: 'Ein Gastkonto bleibt nur auf diesem Gerät.',
       fail: 'Das hat nicht geklappt. Versuche es noch einmal.'
@@ -467,11 +468,15 @@
       keep: 'Konto behalten',
       appleNote: 'Behalte deine Chips und spiele auf anderen Geräten.',
       linked: 'Mit Apple angemeldet',
+      linkedGoogle: 'Mit Google angemeldet',
       taken: 'Diese Apple-ID hat schon ein Konto',
+      takenGoogle: 'Dieses Google-Konto hat schon ein Konto',
       takenAsk: 'Zu diesem Konto wechseln? Dieses Gastkonto und seine Chips gehen verloren.',
       switch: 'Konto wechseln',
       other: 'Dieses Konto ist schon mit einer anderen Apple-ID verknüpft.',
-      reauth: 'Bestätige mit Apple, um das Löschen abzuschließen. Tippe die Schaltfläche noch einmal an.'
+      otherGoogle: 'Dieses Konto ist schon mit einem anderen Google-Konto verknüpft.',
+      reauth: 'Bestätige mit Apple, um das Löschen abzuschließen. Tippe die Schaltfläche noch einmal an.',
+      reauthApple: 'Zum Löschen dieses Kontos braucht es Apple. Lösche es in der iPhone-App oder auf amerikano.pages.dev, nachdem du dich mit Apple angemeldet hast.'
     },
 
     chat: {

@@ -431,6 +431,7 @@
       lead: '登入後，你的籌碼會保留在所有裝置上。',
       leadGuest: '用訪客帳號馬上開玩。',
       apple: '使用 Apple 登入',
+      google: '使用 Google 登入',
       guest: '以訪客身分繼續',
       note: '訪客帳號只會儲存在這台裝置上。',
       fail: '沒有成功，請再試一次。'
@@ -466,11 +467,15 @@
       keep: '保留帳號',
       appleNote: '保住你的籌碼，也能在其他裝置上玩。',
       linked: '已使用 Apple 登入',
+      linkedGoogle: '已使用 Google 登入',
       taken: '這個 Apple ID 已經有帳號了',
+      takenGoogle: '這個 Google 帳號已經有帳號了',
       takenAsk: '要切換到那個帳號嗎？目前的訪客帳號和籌碼會消失。',
       switch: '切換帳號',
       other: '這個帳號已經綁定另一個 Apple ID。',
-      reauth: '請用 Apple 確認以完成刪除，然後再按一次按鈕。'
+      otherGoogle: '這個帳號已經綁定另一個 Google 帳號。',
+      reauth: '請用 Apple 確認以完成刪除，然後再按一次按鈕。',
+      reauthApple: '刪除這個帳號需要 Apple 確認。請在 iPhone App 中刪除，或用 Apple 登入後在 amerikano.pages.dev 上刪除。'
     },
 
     chat: {

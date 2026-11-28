@@ -434,6 +434,7 @@
       lead: 'Zaloguj się, aby zachować żetony na wszystkich urządzeniach.',
       leadGuest: 'Zacznij od razu z kontem gościa.',
       apple: 'Zaloguj się przez Apple',
+      google: 'Zaloguj się przez Google',
       guest: 'Kontynuuj jako gość',
       note: 'Konto gościa zostaje tylko na tym urządzeniu.',
       fail: 'Nie udało się. Spróbuj jeszcze raz.'
@@ -469,11 +470,15 @@
       keep: 'Zachowaj konto',
       appleNote: 'Zachowaj żetony i graj na innych urządzeniach.',
       linked: 'Zalogowano przez Apple',
+      linkedGoogle: 'Zalogowano przez Google',
       taken: 'To Apple ID ma już konto',
+      takenGoogle: 'To konto Google ma już konto',
       takenAsk: 'Przełączyć się na to konto? To konto gościa i jego żetony przepadną.',
       switch: 'Przełącz konto',
       other: 'To konto jest już połączone z innym Apple ID.',
-      reauth: 'Potwierdź w Apple, aby dokończyć usuwanie. Dotknij przycisku jeszcze raz.'
+      otherGoogle: 'To konto jest już połączone z innym kontem Google.',
+      reauth: 'Potwierdź w Apple, aby dokończyć usuwanie. Dotknij przycisku jeszcze raz.',
+      reauthApple: 'Do usunięcia tego konta potrzebny jest Apple. Usuń je w aplikacji na iPhone’a albo na amerikano.pages.dev po zalogowaniu przez Apple.'
     },
 
     chat: {

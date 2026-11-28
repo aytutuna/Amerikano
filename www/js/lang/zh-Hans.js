@@ -431,6 +431,7 @@
       lead: '登录后，你的金币会在所有设备上保留。',
       leadGuest: '用游客账号马上开玩。',
       apple: '通过 Apple 登录',
+      google: '通过 Google 登录',
       guest: '以游客身份继续',
       note: '游客账号只保存在这台设备上。',
       fail: '没成功，请重试。'
@@ -466,11 +467,15 @@
       keep: '保留账号',
       appleNote: '保住你的金币，也能在其他设备上玩。',
       linked: '已通过 Apple 登录',
+      linkedGoogle: '已通过 Google 登录',
       taken: '这个 Apple ID 已有账号',
+      takenGoogle: '这个 Google 账号已有账号',
       takenAsk: '要切换到那个账号吗？当前的游客账号和金币会丢失。',
       switch: '切换账号',
       other: '这个账号已经绑定了另一个 Apple ID。',
-      reauth: '请用 Apple 确认以完成删除，然后再点一次按钮。'
+      otherGoogle: '这个账号已经绑定了另一个 Google 账号。',
+      reauth: '请用 Apple 确认以完成删除，然后再点一次按钮。',
+      reauthApple: '删除这个账号需要 Apple 确认。请在 iPhone 应用中删除，或用 Apple 登录后在 amerikano.pages.dev 上删除。'
     },
 
     chat: {

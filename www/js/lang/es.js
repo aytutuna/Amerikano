@@ -433,6 +433,7 @@
       lead: 'Inicia sesión para conservar tus fichas en todos tus dispositivos.',
       leadGuest: 'Juega de una vez con una cuenta de invitado.',
       apple: 'Iniciar sesión con Apple',
+      google: 'Iniciar sesión con Google',
       guest: 'Seguir como invitado',
       note: 'Una cuenta de invitado se queda solo en este dispositivo.',
       fail: 'No funcionó. Inténtalo de nuevo.'
@@ -468,11 +469,15 @@
       keep: 'Conservar mi cuenta',
       appleNote: 'Conserva tus fichas y juega en otros dispositivos.',
       linked: 'Sesión iniciada con Apple',
+      linkedGoogle: 'Sesión iniciada con Google',
       taken: 'Ese ID de Apple ya tiene una cuenta',
+      takenGoogle: 'Esa cuenta de Google ya tiene una cuenta',
       takenAsk: '¿Cambiar a esa cuenta? Esta cuenta de invitado y sus fichas se perderán.',
       switch: 'Cambiar de cuenta',
       other: 'Esta cuenta ya está vinculada a otro ID de Apple.',
-      reauth: 'Confirma con Apple para terminar de eliminarla. Vuelve a tocar el botón.'
+      otherGoogle: 'Esta cuenta ya está vinculada a otra cuenta de Google.',
+      reauth: 'Confirma con Apple para terminar de eliminarla. Vuelve a tocar el botón.',
+      reauthApple: 'Esta cuenta necesita a Apple para confirmar la eliminación. Elimínala desde la app de iPhone o en amerikano.pages.dev tras iniciar sesión con Apple.'
     },
 
     chat: {

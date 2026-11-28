@@ -5,6 +5,7 @@ import { identity, refresh, revoke } from './apple.js';
 import { agesOf, adultOf } from './age.js';
 import { REGIONS, DEFAULT, regionOf } from './region.js';
 import { LANGS } from './text.js';
+import * as google from './google.js';
 
 const DAY = 86400000;
 const START = 5000;
@@ -325,14 +326,15 @@ async function sessionStmts(db, id, secret) {
   ];
 }
 
-// a is {sub, aud, token} for an account made by signing in with Apple
-async function guest(db, a) {
+// a is {sub, aud, token} for an account made by signing in with Apple, or {sub} for Google; kind says which
+async function guest(db, a, kind) {
   const id = random(16);
   const secret = random(32);
   const now = Date.now();
+  const apple = kind === 'apple' ? a : null;
   await db.batch([
-    db.prepare("INSERT INTO players (id, secret_hash, name_seed, avatar, chips, created, apple, apple_refresh, apple_client) VALUES (?, '', ?, ?, 0, ?, ?, ?, ?)")
-      .bind(id, Names.pick(), Avatar.random().join(','), now, a ? a.sub : null, a ? a.token : null, a && a.token ? a.aud : null),
+    db.prepare("INSERT INTO players (id, secret_hash, name_seed, avatar, chips, created, apple, apple_refresh, apple_client, google) VALUES (?, '', ?, ?, 0, ?, ?, ?, ?, ?)")
+      .bind(id, Names.pick(), Avatar.random().join(','), now, apple ? apple.sub : null, apple ? apple.token : null, apple && apple.token ? apple.aud : null, kind === 'google' ? a.sub : null),
     ...creditStmts(db, id, START, 'start'),
     ...await sessionStmts(db, id, secret)
   ]);
@@ -342,10 +344,10 @@ async function guest(db, a) {
 // every new account starts with chips, so keep one address from minting them in bulk
 const limited = async (env, request) => env.GUESTS && !(await env.GUESTS.limit({ key: request.headers.get('CF-Connecting-IP') || '' })).success;
 
-// A token counts once: its nonce was issued by /api/apple/nonce and is used up here.
-async function appleToken(env, b) {
+// A token counts once: its nonce was issued by /api/apple/nonce (or /api/google/nonce) and is used up here.
+async function spendToken(env, b, check) {
   if (typeof b.token !== 'string' || typeof b.nonce !== 'string') return null;
-  const a = await identity(env, b.token, b.nonce);
+  const a = await (check || identity)(env, b.token, b.nonce);
   if (!a) return null;
   const r = await env.DB.prepare('DELETE FROM nonces WHERE raw = ? AND exp > ?').bind(b.nonce, Date.now()).run();
   return r.meta.changes === 1 ? a : null;
@@ -353,44 +355,64 @@ async function appleToken(env, b) {
 
 async function signIn(env, request) {
   const b = await body(request);
-  const a = await appleToken(env, b);
+  const a = await spendToken(env, b);
   if (!a) return fail('apple', 401);
   // an authorization code works once, so it is exchanged here and not again on the retry
   a.token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
-  return enter(env, request, a);
+  return enter(env, request, a, 'apple');
 }
 
-async function enter(env, request, a) {
+async function signInGoogle(env, request) {
+  const a = await spendToken(env, await body(request), google.identity);
+  if (!a) return fail('google', 401);
+  return enter(env, request, a, 'google');
+}
+
+// kind is 'apple' or 'google': the identity column and the prefix of its ban hash, never user input
+async function enter(env, request, a, kind) {
   const db = env.DB;
-  const old = await db.prepare('SELECT id, banned FROM players WHERE apple = ?').bind(a.sub).first();
-  if (!old && await db.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash('apple:' + a.sub)).first()) return fail('banned', 403);
+  const old = await db.prepare(`SELECT id, banned FROM players WHERE ${kind} = ?`).bind(a.sub).first();
+  if (!old && await db.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash(kind + ':' + a.sub)).first()) return fail('banned', 403);
   if (old) {
     if (old.banned) return fail('banned', 403);
     const secret = random(32);
     await db.batch([
-      db.prepare('UPDATE players SET apple_refresh = COALESCE(?1, apple_refresh), apple_client = CASE WHEN ?1 IS NULL THEN apple_client ELSE ?2 END WHERE id = ?3').bind(a.token, a.aud, old.id),
+      ...kind === 'apple' ? [db.prepare('UPDATE players SET apple_refresh = COALESCE(?1, apple_refresh), apple_client = CASE WHEN ?1 IS NULL THEN apple_client ELSE ?2 END WHERE id = ?3').bind(a.token, a.aud, old.id)] : [],
       ...await sessionStmts(db, old.id, secret)
     ]);
     return json({ id: old.id, secret: secret });
   }
   if (await limited(env, request)) return fail('slow', 429);
   try {
-    return await guest(db, a);
+    return await guest(db, a, kind);
   } catch (e) {
     if (!/UNIQUE/.test(e.message)) throw e;
     // a parallel sign-in made the account first
-    return enter(env, request, a);
+    return enter(env, request, a, kind);
   }
 }
 
 async function link(env, request, p) {
   const b = await body(request);
-  const a = await appleToken(env, b);
+  const a = await spendToken(env, b);
   if (!a) return fail('apple', 401);
   if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash('apple:' + a.sub)).first()) return fail('banned', 403);
   const token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
   try {
     const r = await env.DB.prepare('UPDATE players SET apple = ?1, apple_refresh = COALESCE(?2, apple_refresh), apple_client = CASE WHEN ?2 IS NULL THEN apple_client ELSE ?4 END WHERE id = ?3 AND (apple IS NULL OR apple = ?1)').bind(a.sub, token, p.id, a.aud).run();
+    if (r.meta.changes !== 1) return json({ k: 'linked' }, 409);
+  } catch (e) {
+    if (/UNIQUE/.test(e.message)) return json({ k: 'taken' }, 409);
+    throw e;
+  }
+}
+
+async function linkGoogle(env, request, p) {
+  const a = await spendToken(env, await body(request), google.identity);
+  if (!a) return fail('google', 401);
+  if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash('google:' + a.sub)).first()) return fail('banned', 403);
+  try {
+    const r = await env.DB.prepare('UPDATE players SET google = ?1 WHERE id = ?2 AND (google IS NULL OR google = ?1)').bind(a.sub, p.id).run();
     if (r.meta.changes !== 1) return json({ k: 'linked' }, 409);
   } catch (e) {
     if (/UNIQUE/.test(e.message)) return json({ k: 'taken' }, 409);
@@ -515,7 +537,8 @@ export async function api(request, env, ctx) {
     return guest(db);
   }
   if (path.startsWith('/api/apple') && !env.APPLE_KEY) return fail('apple', 503);
-  if (path === '/api/apple/nonce' && method === 'POST') {
+  if (path.startsWith('/api/google') && !google.configured(env)) return fail('google', 503);
+  if ((path === '/api/apple/nonce' || path === '/api/google/nonce') && method === 'POST') {
     if (env.NONCES && !env.PACE && !(await env.NONCES.limit({ key: request.headers.get('CF-Connecting-IP') || '' })).success) return fail('slow', 429);
     const raw = random(16);
     const now = Date.now();
@@ -526,6 +549,7 @@ export async function api(request, env, ctx) {
     return json({ nonce: raw });
   }
   if (path === '/api/apple' && method === 'POST') return signIn(env, request);
+  if (path === '/api/google' && method === 'POST') return signInGoogle(env, request);
   const p = await verify(db, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''), (path === '/api/me' && method === 'DELETE') || (path === '/api/signout' && method === 'POST'));
   if (!p) return denied(db, request);
   if (!p.region) {
@@ -539,7 +563,7 @@ export async function api(request, env, ctx) {
     if (p.apple && !token && env.APPLE_KEY) {
       // no token was kept, so Apple has to be asked again before the account goes
       const b = await body(request);
-      const a = await appleToken(env, b);
+      const a = await spendToken(env, b);
       if (!a || a.sub !== p.apple) return fail('reauth', 409);
       token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
       if (!token) return fail('apple', 502);
@@ -604,6 +628,7 @@ export async function api(request, env, ctx) {
   else if (path === '/api/voice') err = await voiceSwitch(db, p, request);
   else if (path === '/api/lang') err = await langSwitch(db, p, request);
   else if (path === '/api/apple/link') err = await link(env, request, p);
+  else if (path === '/api/google/link') err = await linkGoogle(env, request, p);
   else return fail('nope', 404);
   if (err) return err;
   const row = await db.prepare('SELECT * FROM players WHERE id = ?').bind(p.id).first();

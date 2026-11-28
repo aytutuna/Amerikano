@@ -430,6 +430,7 @@
       lead: 'Masuk agar chip-mu tersimpan di semua perangkat.',
       leadGuest: 'Langsung main dengan akun tamu.',
       apple: 'Masuk dengan Apple',
+      google: 'Masuk dengan Google',
       guest: 'Lanjut sebagai tamu',
       note: 'Akun tamu hanya ada di perangkat ini.',
       fail: 'Tidak berhasil. Coba lagi.'
@@ -465,11 +466,15 @@
       keep: 'Simpan akunku',
       appleNote: 'Simpan chip-mu dan main di perangkat lain.',
       linked: 'Masuk dengan Apple',
+      linkedGoogle: 'Masuk dengan Google',
       taken: 'ID Apple itu sudah punya akun',
+      takenGoogle: 'Akun Google itu sudah punya akun',
       takenAsk: 'Pindah ke akun itu? Akun tamu ini dan chip-nya akan hilang.',
       switch: 'Pindah akun',
       other: 'Akun ini sudah terhubung ke ID Apple lain.',
-      reauth: 'Konfirmasi lewat Apple untuk menyelesaikan penghapusan. Ketuk tombolnya lagi.'
+      otherGoogle: 'Akun ini sudah terhubung ke akun Google lain.',
+      reauth: 'Konfirmasi lewat Apple untuk menyelesaikan penghapusan. Ketuk tombolnya lagi.',
+      reauthApple: 'Akun ini memerlukan Apple untuk mengonfirmasi penghapusan. Hapus lewat aplikasi iPhone, atau di amerikano.pages.dev setelah masuk dengan Apple.'
     },
 
     chat: {

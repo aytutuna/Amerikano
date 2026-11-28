@@ -433,6 +433,7 @@
       lead: 'Entre para manter suas fichas em todos os seus aparelhos.',
       leadGuest: 'Comece a jogar agora com uma conta de convidado.',
       apple: 'Entrar com a Apple',
+      google: 'Entrar com o Google',
       guest: 'Continuar como convidado',
       note: 'Uma conta de convidado fica só neste aparelho.',
       fail: 'Não deu certo. Tente de novo.'
@@ -468,11 +469,15 @@
       keep: 'Manter minha conta',
       appleNote: 'Guarde suas fichas e jogue em outros aparelhos.',
       linked: 'Conectado com a Apple',
+      linkedGoogle: 'Conectado com o Google',
       taken: 'Esse ID Apple já tem uma conta',
+      takenGoogle: 'Essa conta do Google já tem uma conta',
       takenAsk: 'Trocar para essa conta? Esta conta de convidado e as fichas dela serão perdidas.',
       switch: 'Trocar de conta',
       other: 'Esta conta já está vinculada a outro ID Apple.',
-      reauth: 'Confirme com a Apple para concluir a exclusão. Toque no botão de novo.'
+      otherGoogle: 'Esta conta já está vinculada a outra conta do Google.',
+      reauth: 'Confirme com a Apple para concluir a exclusão. Toque no botão de novo.',
+      reauthApple: 'Esta conta precisa da Apple para confirmar a exclusão. Exclua pelo app do iPhone ou em amerikano.pages.dev depois de entrar com a Apple.'
     },
 
     chat: {

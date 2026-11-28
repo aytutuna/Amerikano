@@ -430,6 +430,7 @@
       lead: 'ログインすると、チップをすべての端末で引き継げます。',
       leadGuest: 'ゲストアカウントですぐに遊べます。',
       apple: 'Appleでサインイン',
+      google: 'Googleでサインイン',
       guest: 'ゲストで続ける',
       note: 'ゲストアカウントはこの端末にのみ保存されます。',
       fail: 'うまくいきませんでした。もう一度お試しください。'
@@ -465,11 +466,15 @@
       keep: 'アカウントを残す',
       appleNote: 'チップを引き継いで、他の端末でも遊べます。',
       linked: 'Appleでサインイン済み',
+      linkedGoogle: 'Googleでサインイン済み',
       taken: 'このApple IDのアカウントはすでにあります',
+      takenGoogle: 'このGoogleアカウントのアカウントはすでにあります',
       takenAsk: 'そのアカウントに切り替えますか？ このゲストアカウントとチップは失われます。',
       switch: 'アカウントを切り替える',
       other: 'このアカウントはすでに別のApple IDに連携されています。',
-      reauth: 'Appleで確認すると削除が完了します。もう一度ボタンを押してください。'
+      otherGoogle: 'このアカウントはすでに別のGoogleアカウントに連携されています。',
+      reauth: 'Appleで確認すると削除が完了します。もう一度ボタンを押してください。',
+      reauthApple: 'このアカウントの削除にはAppleでの確認が必要です。iPhoneアプリから削除するか、Appleでサインインしてからamerikano.pages.devで削除してください。'
     },
 
     chat: {

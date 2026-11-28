@@ -433,6 +433,7 @@
       lead: 'Accedi per tenere le tue fiches su tutti i dispositivi.',
       leadGuest: 'Inizia subito con un account ospite.',
       apple: 'Accedi con Apple',
+      google: 'Accedi con Google',
       guest: 'Continua come ospite',
       note: 'Un account ospite resta solo su questo dispositivo.',
       fail: 'Non ha funzionato. Riprova.'
@@ -468,11 +469,15 @@
       keep: 'Tieni il mio account',
       appleNote: 'Tieni al sicuro le tue fiches e gioca su altri dispositivi.',
       linked: 'Accesso con Apple effettuato',
+      linkedGoogle: 'Accesso con Google effettuato',
       taken: 'Questo ID Apple ha già un account',
+      takenGoogle: 'Questo account Google ha già un account',
       takenAsk: 'Passare a quell’account? Questo account ospite e le sue fiches andranno perse.',
       switch: 'Cambia account',
       other: 'Questo account è già collegato a un altro ID Apple.',
-      reauth: 'Conferma con Apple per completare l’eliminazione. Tocca di nuovo il pulsante.'
+      otherGoogle: 'Questo account è già collegato a un altro account Google.',
+      reauth: 'Conferma con Apple per completare l’eliminazione. Tocca di nuovo il pulsante.',
+      reauthApple: 'Per eliminare questo account serve Apple. Eliminalo dall’app per iPhone, oppure su amerikano.pages.dev dopo aver effettuato l’accesso con Apple.'
     },
 
     chat: {

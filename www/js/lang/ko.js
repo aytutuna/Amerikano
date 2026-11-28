@@ -432,6 +432,7 @@
       lead: '로그인하면 모든 기기에서 칩을 이어서 쓸 수 있어요.',
       leadGuest: '게스트 계정으로 바로 시작해 보세요.',
       apple: 'Apple로 로그인',
+      google: 'Google로 로그인',
       guest: '게스트로 계속하기',
       note: '게스트 계정은 이 기기에만 저장돼요.',
       fail: '실패했어요. 다시 시도해 주세요.'
@@ -467,11 +468,15 @@
       keep: '계정 유지',
       appleNote: '칩을 지키고 다른 기기에서도 플레이하세요.',
       linked: 'Apple로 로그인됨',
+      linkedGoogle: 'Google로 로그인됨',
       taken: '이 Apple ID로 만든 계정이 이미 있어요',
+      takenGoogle: '이 Google 계정으로 만든 계정이 이미 있어요',
       takenAsk: '그 계정으로 전환할까요? 지금의 게스트 계정과 칩은 사라져요.',
       switch: '계정 전환',
       other: '이 계정은 이미 다른 Apple ID와 연결되어 있어요.',
-      reauth: '삭제를 마치려면 Apple로 확인해 주세요. 버튼을 다시 눌러 주세요.'
+      otherGoogle: '이 계정은 이미 다른 Google 계정과 연결되어 있어요.',
+      reauth: '삭제를 마치려면 Apple로 확인해 주세요. 버튼을 다시 눌러 주세요.',
+      reauthApple: '이 계정을 삭제하려면 Apple 확인이 필요해요. iPhone 앱에서 삭제하거나, Apple로 로그인한 뒤 amerikano.pages.dev에서 삭제해 주세요.'
     },
 
     chat: {
