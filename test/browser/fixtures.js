@@ -8,6 +8,8 @@ const allowed = [
   /429.*\/api\/shop\/sync/,
   // a date that is too young locks the account, and the next profile read is refused
   /403.*\/api\/(born|me)$/,
+  // a link that finds the identity on another account is answered with a conflict on purpose
+  /409.*\/api\/(apple|google)\/link$/,
   // the admin spec tries a wrong key first
   /401.*\/admin\/api\//,
   // the site spec asks for addresses that do not exist

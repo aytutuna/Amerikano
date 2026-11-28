@@ -39,7 +39,8 @@ var Social = (function () {
 
   const S = {};
 
-  S.refresh = () => Account.call('GET', '/api/friends').then(d => (book = d));
+  // a guest has no friends to ask for
+  S.refresh = () => Account.signed(Account.me()) ? Account.call('GET', '/api/friends').then(d => (book = d)) : Promise.resolve(book);
 
   // another account is signed in now
   S.reset = () => {
@@ -310,7 +311,7 @@ var Social = (function () {
         }
         left.appendChild(stats);
         const r = data.rel;
-        if (r === 'none') left.appendChild(button(t('pc.add'), 'primary', post('/api/friend', 'POST', () => ({ id: pid }))));
+        if (r === 'none' && Account.signed(Account.me())) left.appendChild(button(t('pc.add'), 'primary', post('/api/friend', 'POST', () => ({ id: pid }))));
         else if (r === 'got') {
           left.appendChild(button(t('pc.accept'), 'primary', post('/api/friend', 'POST', () => ({ id: pid }))));
           left.appendChild(button(t('pc.decline'), 'plain', post('/api/friend/' + pid, 'DELETE')));

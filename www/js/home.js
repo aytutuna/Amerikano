@@ -68,8 +68,8 @@ var UI = (function () {
     let g = Settings.get('games');
     let lv = Settings.get('level') === 'sharp' ? 'sharp' : 'relaxed';
     const me = Account.me();
-    // a friend table can be for any stake in tens; a guest can only play for nothing
-    let sk = Account.signed(me) && me.chips >= at.entry * 100 ? 100 : 0;
+    // a friend table can be for any stake in tens
+    let sk = me && me.chips >= at.entry * 100 ? 100 : 0;
     const form = node('div', 'form' + (room ? ' one' : ''));
     const saved = App.saved();
 
@@ -106,7 +106,6 @@ var UI = (function () {
         });
         stake.appendChild(inp);
         stake.appendChild(node('p', 'note', t('hall.stakeHint')));
-        if (me && !Account.signed(me)) stake.appendChild(node('p', 'note', t('net.err.guest')));
         form.appendChild(stake);
       }
       if (saved && !room) form.appendChild(node('p', 'note', t('setup.replace')));
@@ -124,7 +123,6 @@ var UI = (function () {
       problem: () => {
         if (!room) return null;
         if (!Number.isInteger(sk) || sk < 0 || sk % 10 || sk > 1e9) return 'hall.stakeBad';
-        if (sk && !Account.signed(me)) return 'net.err.guest';
         return me && me.chips >= at.entry * sk ? null : 'net.err.poor';
       },
       get: () => {
@@ -505,14 +503,12 @@ var UI = (function () {
   // that ID already has an account: offer it in place of this guest
   function takenAsk(via, fill) {
     const web = via === 'google' && !Google.native();
-    const ask = node('p', '', t('pf.takenAsk'));
-    let body = ask;
+    const me = Account.me();
+    const body = node('div');
+    body.appendChild(node('p', '', t('pf.takenAsk')));
+    body.appendChild(node('p', 'note', t('pf.takenLeft', { c: fmt(me.chips), t: fmt(me.tokens), i: fmt(Shop.owned()) })));
     // Google's web button is the only way to a credential there, so it sits in the sheet
-    if (web) {
-      body = node('div');
-      body.appendChild(ask);
-      body.appendChild(googleButton(cred => { Sheet.closeAll(); switchTo(via, cred); }));
-    }
+    if (web) body.appendChild(googleButton(cred => { Sheet.closeAll(); switchTo(via, cred); }));
     Sheet.open({
       kind: 'center', title: t(via === 'google' ? 'pf.takenGoogle' : 'pf.taken'), body: body,
       actions: web ? [{ label: t('cancel'), kind: 'primary' }] : [
@@ -531,6 +527,57 @@ var UI = (function () {
       Social.reset();
       retry();
     }, e => { if (!e.cancelled) notice(t(e instanceof TypeError ? 'net.err.lost' : 'signin.fail')); });
+  }
+
+  // the Apple and Google buttons that link this guest account, as the profile offers them
+  function signButtons(fill) {
+    const row = node('div', 'pf-link');
+    if (Apple.can()) {
+      const b = appleButton(() => linkWith('apple', Apple.signIn(), b, fill));
+      b.dataset.f = 'apple';
+      row.appendChild(b);
+    }
+    if (Google.can()) {
+      const b = googleButton(cred => linkWith('google', cred, b, fill));
+      b.dataset.f = 'google';
+      row.appendChild(b);
+    }
+    return row;
+  }
+
+  // Asks a guest to sign in: from a locked card, the shop, the Friends button and the reminder after the third match.
+  // The account is linked, not replaced, so the guest's chips and items stay.
+  function sign(kind, after) {
+    const me = Account.me();
+    if (!me || Account.signed(me)) return;
+    const body = node('div', 'signask');
+    body.appendChild(node('p', '', kind === 'shop' ? t('shop.guest') : t('signin.keep', { n: fmt(me.linkBonus) })));
+    const h = Sheet.open({ kind: 'center', title: kind === 'shop' ? t('shop.title') : t('signin.keepTitle'), body: body, actions: [{ label: t('fr.later'), kind: 'quiet' }] });
+    body.appendChild(signButtons(() => {
+      h.close();
+      Account.refresh().then(() => { redraw(); if (after) after(); }, () => {});
+    }));
+  }
+
+  // the reminder after the third finished match; it comes once, and after that only a tap on something locked asks
+  const NUDGED = 'amerikano.signNudged';
+  function nudge() {
+    let done = true;
+    try { done = !!localStorage.getItem(NUDGED); } catch (e) { /* no storage, no reminder */ }
+    if (done) return;
+    Account.refresh().then(me => {
+      if (!me || Account.signed(me) || me.games < 3 || Sheet.count()) return;
+      try { localStorage.setItem(NUDGED, '1'); } catch (e) { return; }
+      sign('keep');
+    }, () => {});
+  }
+
+  // what a guest sees in place of the friends
+  function noFriends() {
+    const p = node('div', 'signask');
+    p.appendChild(node('p', 'note', t('fr.guest')));
+    p.appendChild(signButtons(() => Account.refresh().then(() => Social.refresh()).then(redraw, redraw)));
+    return p;
   }
 
   function signOut() {
@@ -1082,7 +1129,7 @@ var UI = (function () {
     at.gate = m.gate;
     at.cupGate = m.cupGate;
     at.fee = m.fee;
-    if (Account.me()) Social.refresh().then(redraw, () => {});
+    if (Account.signed(Account.me())) Social.refresh().then(redraw, () => {});
     redraw();
   }
 
@@ -1130,11 +1177,13 @@ var UI = (function () {
     for (const s of at.stakes) {
       const why = shut(me, s);
       const ok = !why;
+      const guestLock = !!me && !Account.signed(me) && s > 500;
       const b = raw('room', () => {
+        if (guestLock) return sign('keep');
         connecting('quick', t('hall.finding'));
         Net.play(s);
       });
-      b.disabled = !ok;
+      b.disabled = !ok && !guestLock;
       b.dataset.k = 'room' + s;
       b.appendChild(node('b', 'plaque', short(s)));
       const here = at.n[s] || 0;
@@ -1176,12 +1225,14 @@ var UI = (function () {
     for (const buy of BUYS) {
       const why = !me ? t('hall.locked') : !Account.signed(me) ? t('hall.lockGuest') : me.level < at.cupGate[buy] ? t('hall.level', { n: at.cupGate[buy] }) : me.chips < buy ? t('hall.locked') : null;
       const ok = !why;
+      const guestLock = !!me && !Account.signed(me);
       const b = raw('room', () => {
+        if (guestLock) return sign('keep');
         leaving = false;
         cupForm({ buy: buy, n: 1 });
         Net.cup(buy);
       });
-      b.disabled = !ok;
+      b.disabled = !ok && !guestLock;
       b.dataset.k = 'cup' + buy;
       b.appendChild(node('b', 'plaque', short(buy)));
       b.appendChild(fullOval());
@@ -1423,7 +1474,7 @@ var UI = (function () {
     const on = at.net === 'up' && at.stakes;
     const side = node('div', 'hl-side');
     if (on && me) side.appendChild(daily(me));
-    if (on) side.appendChild(friendCard());
+    if (on && Account.signed(me)) side.appendChild(friendCard());
     if (side.children.length) body.appendChild(side);
     const main = node('div', 'hl-main');
     const head = node('div', 'hl-hd');
@@ -1446,7 +1497,8 @@ var UI = (function () {
       quick.disabled = !q;
       quick.dataset.k = 'quick';
       play.appendChild(quick);
-      const fr = twoLines('plain', t('hall.friends'), t('hall.friendsNote'), friendsSheet);
+      const signed = Account.signed(me);
+      const fr = twoLines('plain', t('hall.friends'), signed ? t('hall.friendsNote') : t('hall.lockGuest'), signed ? friendsSheet : () => sign('keep'));
       fr.dataset.k = 'friends';
       play.appendChild(fr);
     }
@@ -1468,7 +1520,7 @@ var UI = (function () {
 
   function pick(k) {
     at.tab = k;
-    if (k === 'friends') Social.refresh().then(redraw, () => {});
+    if (k === 'friends' && Account.signed(Account.me())) Social.refresh().then(redraw, () => {});
     if (k === 'top') Social.top().then(redraw, () => {});
     draw();
   }
@@ -1566,8 +1618,10 @@ var UI = (function () {
     else {
       const pn = node('section', 'paper pnl');
       const box = pn.appendChild(node('div', 'sbody frs'));
-      if (at.tab === 'friends') Social.friends(box, { join: accept, again: redraw });
-      else Social.leaders(box, redraw);
+      if (at.tab === 'friends') {
+        if (Account.signed(me)) Social.friends(box, { join: accept, again: redraw });
+        else box.appendChild(noFriends());
+      } else Social.leaders(box, redraw);
       body.appendChild(pn);
     }
     home.appendChild(body);
@@ -1631,6 +1685,6 @@ var UI = (function () {
   return {
     show: show, pause: pause, settings: settings, howTo: howTo, lobby: lobby, close: close, notice: notice, held: held, link: link, tab: tab,
     accept: accept, up: up, hub: hub, rooms: rooms, cup: cupForm, cupSeated: cupSeated, cupEnd: cupEnd, conn: conn, retry: retry, redraw: redraw, entry: () => at.entry,
-    signing: () => at.gate === 'busy'
+    signing: () => at.gate === 'busy', sign: sign, nudge: nudge
   };
 })();

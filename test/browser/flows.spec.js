@@ -97,6 +97,7 @@ test('an online table never says bot, and a computer player away reads like anyo
 test('shop: buy a token pack and wear a cosmetic', async ({ page }) => {
   await fakeStore(page);
   await guest(page);
+  await signedIn(page);
   await page.click('[data-k=tokens]');
   const tiles = page.locator('.sheet .itile');
   // the store's prices arrive after the sheet opens
@@ -152,13 +153,14 @@ test('a 1,000 cup from joining to the result', async ({ page }) => {
   await expect(page.locator('[data-k=tabcups]')).toBeVisible();
 });
 
-test('no pace switch, and the friend table form takes a stake a guest cannot use', async ({ page }) => {
+test('no pace switch, and the friend table form takes any stake in tens', async ({ page }) => {
   await guest(page);
+  await signedIn(page);
   await expect(page.locator('[data-f^=mode]')).toHaveCount(0);
   await expect(page.locator('#home')).not.toContainText(/Fast/);
   await page.click('[data-k=friends]');
   const stake = page.locator('.sheet [data-f=stake]');
-  await expect(stake).toHaveValue('0');
+  await expect(stake).toHaveValue('100');
   await expect(page.locator('.sheet [data-f^=level]')).toHaveCount(0);
   await expect(page.locator('.sheet [data-f^=mode]')).toHaveCount(0);
   await stake.fill('15');
@@ -168,7 +170,7 @@ test('no pace switch, and the friend table form takes a stake a guest cannot use
   await page.click('[data-k=friends]');
   await stake.fill('100');
   await page.locator('.sheet .sh-acts .btn.primary').click();
-  await expect(page.getByText('Sign in with Apple to unlock this.').first()).toBeVisible();
+  await expect(page.getByText('A friend table with a stake needs 10 finished matches').first()).toBeVisible();
 });
 
 // a second player in a browser of their own, from an address of their own
@@ -182,11 +184,15 @@ async function otherGuest(browser, path) {
   await pickBorn(page);
   await page.click('[data-k=guest]');
   await page.waitForSelector('[data-k=quick]');
+  // a reload would lose the code of a /t/ link, so the account only gets its identity on the server there
+  if (path === '/') await signedIn(page);
+  else sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id) + "'");
   return { ctx, page };
 }
 
 async function makeTable(page) {
   await page.click('[data-k=friends]');
+  await page.fill('.sheet [data-f=stake]', '0');
   await page.locator('.sheet .sh-acts .btn.primary').click();
   const code = page.locator('.wt-mid .code');
   await expect(code).toBeVisible({ timeout: 30000 });
@@ -195,6 +201,7 @@ async function makeTable(page) {
 
 test('a friend table: join by a typed code and by a /t/CODE link', async ({ page, browser }) => {
   await guest(page);
+  await signedIn(page);
   const code = await makeTable(page);
   expect(code).toMatch(/^[A-Z]{4}$/);
 
@@ -247,8 +254,10 @@ test('tables above the player level are locked and say what they need', async ({
   await expect(page.locator('[data-k=room500]')).toBeDisabled();
   await expect(page.locator('[data-k=room500]')).toContainText('Lv 4');
   // a guest is shut out of the larger tables whatever the level, and a signed-in account sees the level instead
-  await expect(page.locator('[data-k=room2500]')).toBeDisabled();
-  await expect(page.locator('[data-k=room2500]')).toContainText('Sign in to unlock');
+  await expect(page.locator('[data-k=room2500]')).toContainText('Sign in to play here');
+  await page.click('[data-k=room2500]');
+  await expect(page.locator('.sheet')).toContainText('Keep your progress');
+  await page.locator('.sheet .sh-acts .btn.quiet').click();
   await signedIn(page);
   await expect(page.locator('[data-k=room2500]')).toContainText('Lv 10');
   await signedIn(page, 4);
@@ -265,6 +274,8 @@ async function waitingSeat(page) {
     n++;
     const r = await fetch(process.env.AMK_API + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.7.' + Math.floor(n / 250) + '.' + (n % 250) }, body: JSON.stringify({ born: '1990-01-15' }) });
     const g = await r.json();
+    // a friend table is for accounts with an identity
+    sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + g.id + "'");
     return g.id + '.' + g.secret;
   };
   const talk = (sock, hello) => new Promise((res, rej) => {
@@ -376,6 +387,7 @@ test('a tap outside the finding sheet cancels it', async ({ page }) => {
 test('the best-value ribbon sits on the pack that gives the most tokens, and the VIP card still says the pass is coming', async ({ page }) => {
   await fakeStore(page);
   await guest(page);
+  await signedIn(page);
   await page.click('[data-k=tokens]');
   const tiles = page.locator('.sheet .itile');
   await expect(tiles.nth(1).locator('.btn.primary')).toBeEnabled();

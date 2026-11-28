@@ -112,6 +112,7 @@ var App = (function () {
   let dragIds = null;
   let askKey = '';
   let reviewDue = false;
+  let nudgeDue = false;
   let endKey = '';
   let claimKey = '';
   let alertKey = '';
@@ -359,6 +360,7 @@ var App = (function () {
       over = st.phase === 'gameend' ? UI.roundEnd(st, A.nextGame) : UI.matchEnd(st);
       // asked once the player is back in the lobby
       if (on && st.phase === 'matchend' && !st.cup && !st.players[st.final.low].bot) reviewDue = true;
+      if (on && st.phase === 'matchend') nudgeDue = true;
     }, 900);
   }
 
@@ -764,6 +766,8 @@ var App = (function () {
     UI.show();
     if (reviewDue) Review.won();
     reviewDue = false;
+    if (nudgeDue) UI.nudge();
+    nudgeDue = false;
     const b = document.querySelector('#home [data-k=cont], #home [data-k=go]');
     if (b) b.focus({ preventScroll: true });
   };

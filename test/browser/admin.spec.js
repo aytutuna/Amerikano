@@ -1,4 +1,4 @@
-const { test, expect } = require('./fixtures');
+const { test, expect, sql } = require('./fixtures');
 
 test('the admin page asks for the key and saves a setting', async ({ page }) => {
   await page.goto(process.env.AMK_API + '/admin');
@@ -35,6 +35,8 @@ test('the admin page mutes a player from the report list', async ({ page }) => {
   const aged = await (await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.6.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) }, body: JSON.stringify({ born: '1990-01-15' }) })).json();
   const rep = await fetch(api + '/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + aged.id + '.' + aged.secret }, body: JSON.stringify({ pid: target.id, ctx: 'profile', text: 'rude ' + target.id.slice(0, 8) }) });
   expect(rep.status).toBe(200);
+  // only an account with an identity can write to anyone
+  sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + target.id + "'");
   const dm = () => fetch(api + '/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + target.id + '.' + target.secret }, body: JSON.stringify({ to: sender.id, text: 'hi' }) }).then(r => r.json());
   expect((await dm()).error).toBe('nodm');
 

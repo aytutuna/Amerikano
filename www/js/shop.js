@@ -18,6 +18,8 @@ var Shop = (function () {
   const plug = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Purchases;
   const live = () => !!plug() && !!KEYS[platform()];
   const has = id => !!state && state.owned.includes(id);
+  // buying with money needs an account: a guest is asked to sign in first
+  const guest = () => !Account.signed(Account.me());
   const cancelled = e => !!e && (e.userCancelled || (e.data && e.data.userCancelled));
 
   // RevenueCat knows the player by the account id; a new account logs in over the old one
@@ -176,7 +178,7 @@ var Shop = (function () {
     const bt = node('div', 'ibt');
     const p = prices && prices[Catalog.product(n)];
     const b = button('primary', p ? p.priceString : '...', () => buyPack(n, draw));
-    b.disabled = !live() || !p || busy;
+    b.disabled = !live() || !p || busy || guest();
     if (p) b.setAttribute('aria-label', t('shop.buyFor', { name: t('shop.count', { n: n }), n: p.priceString }));
     bt.appendChild(b);
     e.appendChild(bt);
@@ -197,6 +199,7 @@ var Shop = (function () {
   }
 
   async function buy(product, draw, said) {
+    if (guest()) return UI.sign('shop', draw);
     busy = true;
     msg = '';
     draw();
@@ -229,6 +232,7 @@ var Shop = (function () {
   const buyPack = (n, draw) => buy(prices[Catalog.product(n)], draw, () => t('shop.added', { n: n }));
 
   async function restore(draw) {
+    if (guest()) return UI.sign('shop', draw);
     busy = true;
     msg = '';
     draw();
@@ -280,14 +284,15 @@ var Shop = (function () {
     else {
       if (!active) {
         const b = button('primary', t('shop.vip.subscribe'), () => buy(p, draw, () => t('shop.vip.on')));
-        b.disabled = !p || busy;
+        b.disabled = !p || busy || guest();
         row.appendChild(b);
       } else row.appendChild(ext('https://apps.apple.com/account/subscriptions', t('shop.vip.manage'), 'btn quiet'));
       const r = button('quiet', t('shop.vip.restore'), () => restore(draw));
-      r.disabled = busy;
+      r.disabled = busy || guest();
       row.appendChild(r);
     }
     right.appendChild(row);
+    if (guest()) right.appendChild(note(t('shop.guest')));
     if (live() && !active) right.appendChild(node('p', 'viplg', t('shop.vip.renew')));
     if (live()) {
       const lk = node('div', 'viplk');
@@ -346,8 +351,8 @@ var Shop = (function () {
       } else if (tab === 'tokens') {
         Catalog.PACKS.forEach((n, i) => grid.appendChild(packTile(n, i, draw)));
         body.appendChild(grid);
+        if (guest()) body.appendChild(note(t('shop.guest')));
         if (!live()) body.appendChild(note(t(platform() === 'android' ? 'shop.android' : 'shop.web')));
-        else if (!Account.signed(me)) body.appendChild(note(t('shop.guest')));
         body.appendChild(note(t('shop.earn', { n: Catalog.MATCH, cap: Catalog.DAILY, got: state.earned })));
         body.appendChild(note(t('shop.rule')));
       } else {
@@ -376,11 +381,12 @@ var Shop = (function () {
         Account.refresh().then(() => { UI.redraw(); draw(); }, () => {});
       }, () => {});
     }
+    if (guest()) UI.sign('shop', draw);
     return h;
   }
 
   // the extra emotes the player may use at a table
   const emotes = () => Catalog.ITEMS.filter(i => i.emotes && has(i.id)).flatMap(i => i.emotes);
 
-  return { open: open, start: start, emotes: emotes, load: load };
+  return { open: open, start: start, emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
 })();
