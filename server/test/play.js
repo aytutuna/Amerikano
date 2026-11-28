@@ -57,6 +57,8 @@ const CUP = new Set(['round', 'buy', 'prizes', 'place', 'through']);
 const SEAT = new Set(['name', 'pid', 'seed', 'av', 'level', 'bank', 'away', 'n', 'opened', 'claims', 'chips', 'score', 'hand', 'wear', 'vip']);
 
 let ips = 0;
+// a date of birth that is old enough everywhere
+const BORN = '1990-01-01';
 
 async function call(method, path, acc, body, origin, extra) {
   // an account link() made has no Apple token to answer with, so it goes back to a guest before it is deleted
@@ -73,7 +75,7 @@ async function call(method, path, acc, body, origin, extra) {
 }
 
 async function guest() {
-  const r = await call('POST', '/api/guest');
+  const r = await call('POST', '/api/guest', null, { born: BORN });
   assert.strictEqual(r.status, 200, 'guest ' + r.status);
   return Object.assign(r.body, { auth: r.body.id + '.' + r.body.secret });
 }
@@ -867,6 +869,102 @@ async function age() {
   console.log('age: a Google account is signed in, both identities of a banned account are kept and lifted together');
 }
 
+// the date n years ago today, moved ahead by some days: bornAge(13, 1) turns 13 tomorrow
+const bornAge = (n, ahead = 0) => {
+  const t = new Date();
+  return new Date(Date.UTC(t.getUTCFullYear() - n, t.getUTCMonth(), t.getUTCDate() + ahead)).toISOString().slice(0, 10);
+};
+
+const bornYoung = () => bornAge(12);
+
+const count1 = acc => sql('SELECT count(*) AS n FROM players WHERE id = ' + who(acc))[0].n;
+
+async function birth() {
+  const count = () => sql('SELECT count(*) AS n FROM players')[0].n;
+  const make = (b, extra) => call('POST', '/api/guest', null, b === undefined ? {} : { born: b }, null, extra);
+  const col = (acc, c) => sql('SELECT ' + c + ' AS v FROM players WHERE id = ' + who(acc))[0].v;
+
+  // a new account needs a real date that is old enough for the country the call came from
+  const before = count();
+  for (const [b, k, s] of [[undefined, 'born', 400], [2011, 'born', 400], ['20110405', 'born', 400], ['2011-02-30', 'born', 400], [bornAge(0, 1), 'born', 400], [bornAge(12), 'young', 403], [bornAge(13, 1), 'young', 403]]) {
+    const r = await make(b);
+    assert.deepStrictEqual([r.status, r.body.error], [s, k], 'refused: ' + b);
+  }
+  assert.strictEqual(count(), before, 'a refusal makes no account');
+  const ok = await make(bornAge(13));
+  assert.strictEqual(ok.status, 200, 'on the 13th birthday');
+  assert.strictEqual(col(ok.body, 'born'), bornAge(13));
+  const set = v => adm('POST', 'settings', ADMIN, { key: 'ages', value: JSON.stringify(v) }, '10.9.3.3');
+  assert.strictEqual((await set({ min: { '*': 13, TR: 15 }, adult: { '*': 18, KR: 19 } })).status, 200);
+  assert.strictEqual((await make(bornAge(14), { 'X-Country': 'TR' })).body.error, 'young', 'a country with a higher limit refuses a date that passes elsewhere');
+  assert.strictEqual((await make(bornAge(14), { 'X-Country': 'CA' })).status, 200);
+  assert.strictEqual((await make(bornAge(15), { 'X-Country': 'TR' })).status, 200);
+  assert.strictEqual((await set({ min: { '*': 13 }, adult: { '*': 18, KR: 19 } })).status, 200);
+  console.log('born: a new account needs a real date old enough for its country, and a refusal makes nothing');
+
+  // an account made before the date was asked for answers once
+  const old = await guest();
+  sql('UPDATE players SET born = NULL WHERE id = ' + who(old));
+  const me = async () => (await call('GET', '/api/me', old)).body;
+  assert.deepStrictEqual([(await me()).born, (await me()).minor], [false, true]);
+  for (const b of [undefined, 1990, '1990-02-30', bornAge(0, 1)]) assert.strictEqual((await call('POST', '/api/born', old, { born: b })).body.error, 'born');
+  assert.strictEqual(col(old, 'born'), null);
+  const set1 = await call('POST', '/api/born', old, { born: bornAge(30) });
+  assert.deepStrictEqual([set1.status, set1.body.born, set1.body.minor], [200, true, false]);
+  const again = await call('POST', '/api/born', old, { born: bornAge(14) });
+  assert.deepStrictEqual([again.status, again.body.error, col(old, 'born')], [409, 'set', bornAge(30)], 'it locks once set');
+  console.log('born: an old account is asked once and the answer locks');
+
+  // too young: locked at once, shut out like a ban, and deleted when the 30 days are up
+  const kid = await guest();
+  sql('UPDATE players SET born = NULL WHERE id = ' + who(kid));
+  await call('POST', '/api/device', kid, { kind: 'fcm', token: 'fcm-' + crypto.randomBytes(40).toString('base64url'), lang: 'en', tz: 0 });
+  const r = await call('POST', '/api/born', kid, { born: bornAge(12) });
+  assert.deepStrictEqual([r.status, r.body.error], [403, 'young']);
+  assert.strictEqual(col(kid, 'locked') > 0, true);
+  assert.strictEqual(sql('SELECT count(*) AS n FROM devices WHERE player = ' + who(kid))[0].n, 0);
+  for (const [m, p] of [['GET', '/api/me'], ['POST', '/api/daily'], ['GET', '/api/shop']]) {
+    const x = await call(m, p, kid);
+    assert.deepStrictEqual([x.status, x.body.error], [403, 'locked'], p);
+  }
+  assert.strictEqual((await call('POST', '/api/born', kid, { born: bornAge(30) })).body.error, 'locked', 'the player cannot change it');
+  const kid2 = await guest();
+  sql('UPDATE players SET born = NULL WHERE id = ' + who(kid2));
+  await call('POST', '/api/born', kid2, { born: bornAge(12) });
+  assert.strictEqual((await call('DELETE', '/api/me', kid2)).status, 200, 'a locked account can delete itself');
+  assert.strictEqual(count1(kid2), 0);
+  console.log('born: a player too young is locked and shut out');
+
+  // support sets the date: a good one lifts the lock, a young one locks
+  const fix = body => adm('POST', 'born', ADMIN, body, '10.9.3.4');
+  assert.strictEqual((await fix({ id: kid.id, born: bornAge(30) })).body.error, 'reason');
+  assert.strictEqual((await fix({ id: kid.id, born: bornAge(30), reason: '  ' })).body.error, 'reason');
+  assert.strictEqual((await fix({ id: kid.id, born: '2011-02-30', reason: 'x' })).body.error, 'born');
+  assert.strictEqual((await fix({ id: 'f'.repeat(32), born: bornAge(30), reason: 'x' })).status, 404);
+  assert.strictEqual((await fix({ id: kid.id, born: bornAge(12), reason: 'checked with the parent' })).status, 200);
+  assert.strictEqual((await call('GET', '/api/me', kid)).body.error, 'locked', 'still too young');
+  assert.strictEqual((await fix({ id: kid.id, born: bornAge(30), reason: 'parent wrote in, typo in the year' })).status, 200);
+  assert.deepStrictEqual([col(kid, 'born'), col(kid, 'locked')], [bornAge(30), null]);
+  const back = await call('GET', '/api/me', kid);
+  assert.deepStrictEqual([back.status, back.body.minor], [200, false], 'the key works again');
+  const logged = sql("SELECT detail FROM admin_log WHERE action = 'born' AND target = " + who(kid) + ' ORDER BY id').map(x => JSON.parse(x.detail));
+  assert.deepStrictEqual(logged.map(x => x.reason), ['checked with the parent', 'parent wrote in, typo in the year']);
+  assert.strictEqual(logged[1].from, bornAge(12));
+  const adult = await guest();
+  assert.strictEqual((await fix({ id: adult.id, born: bornAge(12), reason: 'wrong year' })).status, 200);
+  assert.strictEqual((await call('GET', '/api/me', adult)).body.error, 'locked', 'a young date locks an adult account');
+  console.log('born: support can set the date, and every change is logged with its reason');
+
+  // the nightly job deletes accounts whose 30 days are up
+  const [due, early] = [await guest(), await guest()];
+  const T = Date.UTC(2032, 5, 21, 3, 5);
+  sql('UPDATE players SET locked = ' + (T - 31 * DAY) + ' WHERE id = ' + who(due));
+  sql('UPDATE players SET locked = ' + (T - 29 * DAY) + ' WHERE id = ' + who(early));
+  await tick(T);
+  assert.deepStrictEqual([count1(due), count1(early)], [0, 1], 'only the account past 30 days goes');
+  console.log('born: a locked account is deleted after 30 days');
+}
+
 async function apple() {
   const pair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const good = pair();
@@ -904,7 +1002,7 @@ async function apple() {
     const n = (await call('POST', '/api/apple/nonce')).body.nonce;
     return { token: mint(Object.assign({ nonce: sha(n) }, o), key), nonce: n, code: code, sub: o.sub };
   };
-  const post = (path, acc, c) => call('POST', path, acc, { token: c.token, nonce: c.nonce, code: c.code });
+  const post = (path, acc, c) => call('POST', path, acc, { token: c.token, nonce: c.nonce, code: c.code, born: BORN });
   const row = id => sql("SELECT apple, apple_refresh, apple_client FROM players WHERE id = '" + id + "'")[0];
   const sessions = id => sql("SELECT count(*) AS n FROM sessions WHERE player = '" + id + "'")[0].n;
   const APP = 'com.aytutuna.amerikano';
@@ -926,6 +1024,19 @@ async function apple() {
   assert.strictEqual((await call('GET', '/api/me', again.body)).status, 200);
   assert.strictEqual(row(acc.id).apple_refresh, 'rt.c2');
   assert.strictEqual(sessions(acc.id), 2);
+  // the date of birth is asked of a new account only: a bad one or a young one makes nothing, and a second sign-in cannot change it
+  const peopleBefore = sql('SELECT count(*) AS n FROM players')[0].n;
+  let k = 0;
+  for (const [b, e, s] of [[undefined, 'born', 400], ['2011-02-30', 'born', 400], [bornYoung(), 'young', 403]]) {
+    const c = await cred({}, null, 'by' + ++k);
+    const x = await call('POST', '/api/apple', null, { token: c.token, nonce: c.nonce, code: c.code, born: b });
+    assert.deepStrictEqual([x.status, x.body.error], [s, e]);
+    assert.strictEqual(sql("SELECT count(*) AS n FROM players WHERE apple = '" + c.sub + "'")[0].n, 0);
+  }
+  assert.strictEqual(sql('SELECT count(*) AS n FROM players')[0].n, peopleBefore);
+  const c3 = await cred({ sub: t.sub });
+  const x3 = await call('POST', '/api/apple', null, { token: c3.token, nonce: c3.nonce, code: c3.code, born: bornYoung() });
+  assert.deepStrictEqual([x3.status, x3.body.id, sql("SELECT born FROM players WHERE id = '" + acc.id + "'")[0].born], [200, acc.id, BORN]);
   const web = await post('/api/apple', null, await cred({ aud: WEB }, null, 'w1'));
   assert.strictEqual(web.status, 200);
   assert.deepStrictEqual(row(web.body.id).apple_client, WEB);
@@ -1153,7 +1264,7 @@ async function googleSignIn() {
     const n = (await call('POST', '/api/google/nonce')).body.nonce;
     return { token: mint(Object.assign({ nonce: sha(n) }, o), key), nonce: n, sub: o.sub };
   };
-  const post = (path, acc, c) => call('POST', path, acc, { token: c.token, nonce: c.nonce });
+  const post = (path, acc, c) => call('POST', path, acc, { token: c.token, nonce: c.nonce, born: BORN });
   const row = id => sql("SELECT apple, google FROM players WHERE id = '" + id + "'")[0];
 
   const t = await cred({});
@@ -1166,6 +1277,17 @@ async function googleSignIn() {
   assert.strictEqual(me.apple, false);
   assert.deepStrictEqual(row(acc.id), { apple: null, google: t.sub });
   assert.strictEqual((await post('/api/google', null, t)).status, 401);
+  const peopleBefore = sql('SELECT count(*) AS n FROM players')[0].n;
+  for (const [b, e, s] of [[undefined, 'born', 400], ['2011-02-30', 'born', 400], [bornYoung(), 'young', 403]]) {
+    const c = await cred({});
+    const x = await call('POST', '/api/google', null, { token: c.token, nonce: c.nonce, born: b });
+    assert.deepStrictEqual([x.status, x.body.error], [s, e]);
+    assert.strictEqual(sql("SELECT count(*) AS n FROM players WHERE google = '" + c.sub + "'")[0].n, 0);
+  }
+  assert.strictEqual(sql('SELECT count(*) AS n FROM players')[0].n, peopleBefore);
+  const c3 = await cred({ sub: t.sub });
+  const x3 = await call('POST', '/api/google', null, { token: c3.token, nonce: c3.nonce, born: bornYoung() });
+  assert.deepStrictEqual([x3.status, x3.body.id, sql("SELECT born FROM players WHERE id = '" + acc.id + "'")[0].born], [200, acc.id, BORN]);
   const again = await post('/api/google', null, await cred({ sub: t.sub, iss: 'accounts.google.com' }));
   assert.strictEqual(again.body.id, acc.id);
   assert.notStrictEqual(again.body.secret, acc.secret);
@@ -7260,6 +7382,7 @@ process.on('unhandledRejection', e => {
   await sec('math', () => math());
   await sec('accounts', () => accounts());
   await sec('age', () => age());
+  await sec('born', () => birth());
   await sec('apple', () => apple());
   await sec('google', () => googleSignIn());
   await sec('races', () => races());

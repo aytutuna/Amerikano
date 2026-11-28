@@ -2,7 +2,7 @@ import { json, fail, credit } from './account.js';
 import { middle } from './flow.js';
 import { releaseHeld, returnHeld } from './friend.js';
 import { wipe, sandboxers } from './shop.js';
-import { validAges } from './age.js';
+import { validAges, validBorn, youngOf, agesOf } from './age.js';
 
 const KEYS = ['strong', 'chipsoff', 'ages'];
 const STRONG = ['100', '500', '2500', '10000', '50000', 'cup1000', 'cup5000', 'cup25000'];
@@ -170,6 +170,19 @@ async function unban(env, b) {
   return json({ ok: true });
 }
 
+// Support corrects a date of birth (the only way to change it). A date that is old enough also lifts a lock; one that is too young locks the account.
+async function born(env, b) {
+  const p = ID.test(b.id) ? await env.DB.prepare('SELECT id, born, locked, country FROM players WHERE id = ?').bind(b.id).first() : null;
+  if (!p) return fail('nobody', 404);
+  const now = Date.now();
+  if (!validBorn(b.born, now)) return fail('born');
+  if (typeof b.reason !== 'string' || !b.reason.trim()) return fail('reason');
+  const young = youngOf(b.born, await agesOf(env.DB), p.country, now);
+  await env.DB.prepare('UPDATE players SET born = ?1, locked = ?2 WHERE id = ?3').bind(b.born, young ? p.locked || now : null, p.id).run();
+  await logAdmin(env.DB, 'admin', 'born', p.id, { from: p.born, to: b.born, reason: b.reason.trim().slice(0, 200) });
+  return json({ ok: true });
+}
+
 async function unsay(env, b) {
   if (!Number.isInteger(b.id)) return fail('id');
   const r = await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(b.id).run();
@@ -238,7 +251,7 @@ export async function admin(request, env) {
   if (path === '/admin/api/flags' && request.method === 'GET') return flags(env);
   if (path === '/admin/api/overview' && request.method === 'GET') return overview(request, env);
   if (request.method === 'POST') {
-    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), wipe: b => wipeSandbox(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
+    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), born: b => born(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), wipe: b => wipeSandbox(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
     if (act) return act(await body(request));
   }
   return fail('nope', 404);
@@ -264,7 +277,7 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <h2>Chip trade phrases</h2><table id="trades"></table>
 <h2>Player</h2>
 <input id="pid" placeholder="Player id">
-<button data-do="mute">Mute 24 h</button> <button data-do="unmute">Unmute</button> <button data-do="ban">Ban</button> <button data-do="unban">Unban</button>
+<button data-do="mute">Mute 24 h</button> <button data-do="unmute">Unmute</button> <button data-do="ban">Ban</button> <button data-do="unban">Unban</button> <button data-do="born">Set birth date</button>
 <input id="amount" placeholder="Chips to add or take (negative)" inputmode="numeric">
 <input id="ref" placeholder="Reference, one use only">
 <button data-do="balance">Correct balance</button>
@@ -353,6 +366,10 @@ document.querySelector('[data-do=mute]').parentNode.addEventListener('click', as
   const body = what === 'unsay' ? { id: Number($('mid').value) } : { id: $('pid').value.trim() };
   if (what === 'balance') Object.assign(body, { delta: Number($('amount').value), ref: $('ref').value.trim() });
   if (what === 'ban') body.why = prompt('Why?') || undefined;
+  if (what === 'born') {
+    body.born = prompt('Date of birth, YYYY-MM-DD');
+    body.reason = prompt('Why?');
+  }
   if (what === 'wipe' || what === 'wipeall') {
     if (!confirm(what === 'wipe' ? 'Wipe the sandbox purchases of this player?' : 'Wipe the sandbox purchases of every account except the ones kept?')) return;
     body.confirm = true;

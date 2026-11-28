@@ -1,6 +1,6 @@
 import Names from '../../www/js/names.js';
-import { unb64, b64 } from './apple.js';
-import { reward } from './account.js';
+import { unb64, b64, revoke } from './apple.js';
+import { reward, erase } from './account.js';
 import { week, simulate, decline } from './social.js';
 import { rollup } from './stats.js';
 import { setting } from './admin.js';
@@ -269,6 +269,12 @@ const hourly = now => new Date(now).getUTCMinutes() < 10;
 async function cleanup(env, now) {
   if (new Date(now).getUTCHours() !== 3) return;
   spend(env);
+  // an account locked for a birth date under the limit is deleted when its 30 days are up
+  const { results } = await env.DB.prepare('SELECT * FROM players WHERE locked < ? LIMIT 50').bind(now - 30 * DAY).all();
+  for (const p of results) {
+    await revoke(env, p.apple_refresh, p.apple_client);
+    await erase(env, p);
+  }
   await env.DB.batch([
     env.DB.prepare('DELETE FROM devices WHERE seen < ?').bind(now - 90 * DAY),
     env.DB.prepare('DELETE FROM push_log WHERE at < ?').bind(now - DAY),

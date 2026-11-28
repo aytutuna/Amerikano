@@ -2,7 +2,7 @@ import Names from '../../www/js/names.js';
 import Avatar from '../../www/js/avatar.js';
 import Catalog from '../../www/js/catalog.js';
 import { identity, refresh, revoke } from './apple.js';
-import { agesOf, adultOf } from './age.js';
+import { agesOf, adultOf, youngOf, validBorn } from './age.js';
 import { REGIONS, DEFAULT, regionOf } from './region.js';
 import { LANGS } from './text.js';
 import * as google from './google.js';
@@ -217,25 +217,25 @@ export async function grantTokens(db, id, delta, reason, ref, cap, opts = {}) {
   }
 }
 
-// A banned player is refused unless any is set (deleting the account stays possible). The sessions of a banned player are kept,
-// so an unban needs nothing from them and the client keeps its key.
+// A banned or locked player is refused unless any is set (deleting the account stays possible). Their sessions are kept,
+// so lifting the ban or the lock needs nothing from them and the client keeps its key.
 export async function verify(db, token, any) {
   const m = TOKEN.exec(token || '');
   if (!m) return null;
   const h = await hash(m[2]);
-  const p = await db.prepare('SELECT p.* FROM players p JOIN sessions s ON s.player = p.id WHERE p.id = ?1 AND s.secret_hash = ?2' + (any ? '' : ' AND p.banned = 0')).bind(m[1], h).first();
+  const p = await db.prepare('SELECT p.* FROM players p JOIN sessions s ON s.player = p.id WHERE p.id = ?1 AND s.secret_hash = ?2' + (any ? '' : ' AND p.banned = 0 AND p.locked IS NULL')).bind(m[1], h).first();
   return p && Object.assign(p, { session: h });
 }
 
-// the error for a key that verify refused: a banned player is told so and keeps the key, anything else is a dead login
+// the error for a key that verify refused: a banned or locked player is told so and keeps the key, anything else is a dead login
 export async function refusal(db, token) {
   const p = await verify(db, token, true);
-  return p && p.banned ? 'banned' : 'auth';
+  return p && p.banned ? 'banned' : p && p.locked ? 'locked' : 'auth';
 }
 
 export async function denied(db, request) {
   const k = await refusal(db, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''));
-  return fail(k, k === 'banned' ? 403 : 401);
+  return fail(k, k === 'banned' || k === 'locked' ? 403 : 401);
 }
 
 export function player(db, id) {
@@ -326,15 +326,15 @@ async function sessionStmts(db, id, secret) {
   ];
 }
 
-// a is {sub, aud, token} for an account made by signing in with Apple, or {sub} for Google; kind says which
-async function guest(db, a, kind) {
+// a is {sub, aud, token} for an account made by signing in with Apple, or {sub} for Google; kind says which; born is the date of birth
+async function guest(db, a, kind, born) {
   const id = random(16);
   const secret = random(32);
   const now = Date.now();
   const apple = kind === 'apple' ? a : null;
   await db.batch([
-    db.prepare("INSERT INTO players (id, secret_hash, name_seed, avatar, chips, created, apple, apple_refresh, apple_client, google) VALUES (?, '', ?, ?, 0, ?, ?, ?, ?, ?)")
-      .bind(id, Names.pick(), Avatar.random().join(','), now, apple ? apple.sub : null, apple ? apple.token : null, apple && apple.token ? apple.aud : null, kind === 'google' ? a.sub : null),
+    db.prepare("INSERT INTO players (id, secret_hash, name_seed, avatar, chips, created, apple, apple_refresh, apple_client, google, born) VALUES (?, '', ?, ?, 0, ?, ?, ?, ?, ?, ?)")
+      .bind(id, Names.pick(), Avatar.random().join(','), now, apple ? apple.sub : null, apple ? apple.token : null, apple && apple.token ? apple.aud : null, kind === 'google' ? a.sub : null, born),
     ...creditStmts(db, id, START, 'start'),
     ...await sessionStmts(db, id, secret)
   ]);
@@ -343,6 +343,14 @@ async function guest(db, a, kind) {
 
 // every new account starts with chips, so keep one address from minting them in bulk
 const limited = async (env, request) => env.GUESTS && !(await env.GUESTS.limit({ key: request.headers.get('CF-Connecting-IP') || '' })).success;
+
+// A new account needs a real date of birth, and is refused outright when the player is too young for the country the call came from.
+async function bornBad(env, request, born) {
+  const now = Date.now();
+  if (!validBorn(born, now)) return fail('born');
+  if (youngOf(born, await agesOf(env.DB), countryOf(env, request), now)) return fail('young', 403);
+  return null;
+}
 
 // A token counts once: its nonce was issued by /api/apple/nonce (or /api/google/nonce) and is used up here.
 async function spendToken(env, b, check) {
@@ -359,22 +367,24 @@ async function signIn(env, request) {
   if (!a) return fail('apple', 401);
   // an authorization code works once, so it is exchanged here and not again on the retry
   a.token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
-  return enter(env, request, a, 'apple');
+  return enter(env, request, a, 'apple', b.born);
 }
 
 async function signInGoogle(env, request) {
-  const a = await spendToken(env, await body(request), google.identity);
+  const b = await body(request);
+  const a = await spendToken(env, b, google.identity);
   if (!a) return fail('google', 401);
-  return enter(env, request, a, 'google');
+  return enter(env, request, a, 'google', b.born);
 }
 
 // kind is 'apple' or 'google': the identity column and the prefix of its ban hash, never user input
-async function enter(env, request, a, kind) {
+async function enter(env, request, a, kind, born) {
   const db = env.DB;
-  const old = await db.prepare(`SELECT id, banned FROM players WHERE ${kind} = ?`).bind(a.sub).first();
+  const old = await db.prepare(`SELECT id, banned, locked FROM players WHERE ${kind} = ?`).bind(a.sub).first();
   if (!old && await db.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash(kind + ':' + a.sub)).first()) return fail('banned', 403);
   if (old) {
     if (old.banned) return fail('banned', 403);
+    if (old.locked) return fail('locked', 403);
     const secret = random(32);
     await db.batch([
       ...kind === 'apple' ? [db.prepare('UPDATE players SET apple_refresh = COALESCE(?1, apple_refresh), apple_client = CASE WHEN ?1 IS NULL THEN apple_client ELSE ?2 END WHERE id = ?3').bind(a.token, a.aud, old.id)] : [],
@@ -382,13 +392,15 @@ async function enter(env, request, a, kind) {
     ]);
     return json({ id: old.id, secret: secret });
   }
+  const bad = await bornBad(env, request, born);
+  if (bad) return bad;
   if (await limited(env, request)) return fail('slow', 429);
   try {
-    return await guest(db, a, kind);
+    return await guest(db, a, kind, born);
   } catch (e) {
     if (!/UNIQUE/.test(e.message)) throw e;
     // a parallel sign-in made the account first
-    return enter(env, request, a, kind);
+    return enter(env, request, a, kind, born);
   }
 }
 
@@ -418,6 +430,23 @@ async function linkGoogle(env, request, p) {
     if (/UNIQUE/.test(e.message)) return json({ k: 'taken' }, 409);
     throw e;
   }
+}
+
+// An account made before the date was asked for answers once. Too young: the account is locked, shut out like a ban, and deleted after 30 days
+// unless support sets another date (a parent may write in).
+async function setBorn(env, p, request) {
+  const db = env.DB;
+  const now = Date.now();
+  const b = await body(request);
+  if (p.born) return fail('set', 409);
+  if (!validBorn(b.born, now)) return fail('born');
+  const young = youngOf(b.born, await agesOf(db), p.country, now);
+  const r = await db.prepare('UPDATE players SET born = ?1, locked = ?2 WHERE id = ?3 AND born IS NULL').bind(b.born, young ? now : null, p.id).run();
+  if (r.meta.changes !== 1) return fail('set', 409);
+  if (!young) return null;
+  await db.prepare('DELETE FROM devices WHERE player = ?').bind(p.id).run();
+  await env.HUB.get(env.HUB.idFromName('h')).drop(p.id, null).catch(() => {});
+  return fail('young', 403);
 }
 
 async function reroll(db, p) {
@@ -486,12 +515,18 @@ function guess(env, request) {
   return regionOf(request.cf && request.cf.country, request.cf && request.cf.continent);
 }
 
+// the country code of the address a call came from, or null when there is none (XX and T1 are Cloudflare's unknown and Tor)
+function countryOf(env, request) {
+  const h = request.headers;
+  const c = env.PACE ? h.get('X-Country') : h.get('CF-IPCountry') || (request.cf && request.cf.country);
+  return /^[A-Z]{2}$/.test(c || '') && c !== 'XX' && c !== 'T1' ? c : null;
+}
+
 // The country the call came from, kept on the account for the chip pack switch. It is the address's, so nothing the player sends
 // can change it; the dev server has no real one, so the tests pin it by header.
 export async function placed(env, p, request) {
-  const h = request.headers;
-  const c = env.PACE ? h.get('X-Country') : h.get('CF-IPCountry') || (request.cf && request.cf.country);
-  if (!/^[A-Z]{2}$/.test(c || '') || c === 'XX' || c === 'T1' || c === p.country) return;
+  const c = countryOf(env, request);
+  if (!c || c === p.country) return;
   await env.DB.prepare('UPDATE players SET country = ? WHERE id = ?').bind(c, p.id).run();
   p.country = c;
 }
@@ -528,13 +563,57 @@ async function bailout(db, p) {
 
 export const rcBase = env => env.RC_API || 'https://api.revenuecat.com';
 
+// Removes an account for good (the caller has revoked its Apple token). A banned account leaves the hash of each identity and the rows behind the ban.
+export async function erase(env, p, ctx) {
+  const db = env.DB;
+  // deleting must not undo a ban: the identities are kept as hashes so the same ID cannot start over, and the rows behind
+  // the ban stay for a year (reports, chips, matches, leaves, flags and trade phrases of the player)
+  const keep = !!p.banned;
+  const ids = [];
+  if (keep && p.apple) ids.push(await hash('apple:' + p.apple));
+  if (keep && p.google) ids.push(await hash('google:' + p.google));
+  await db.batch([
+    ...ids.map(h => db.prepare('INSERT OR IGNORE INTO banned_ids (hash, at) VALUES (?, ?)').bind(h, Date.now())),
+    ...ids.map(h => db.prepare('INSERT OR IGNORE INTO kept_ids (player, hash) VALUES (?, ?)').bind(p.id, h)),
+    ...(keep ? [db.prepare('INSERT OR REPLACE INTO kept (player, until) VALUES (?, ?)').bind(p.id, Date.now() + 365 * 86400000)] : []),
+    db.prepare('DELETE FROM sessions WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM devices WHERE player = ?').bind(p.id),
+    ...(keep ? [] : [db.prepare('DELETE FROM chip_log WHERE player = ?').bind(p.id)]),
+    db.prepare('DELETE FROM token_log WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM owned WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM active WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM purchases WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM friends WHERE a = ?1 OR b = ?1').bind(p.id),
+    db.prepare('DELETE FROM messages WHERE sender = ?1 OR recipient = ?1').bind(p.id),
+    // a mail still waiting for the hourly digest holds the report's text, so it goes with the report
+    ...(keep ? [] : [db.prepare('DELETE FROM mail_log WHERE sent = 0 AND report IN (SELECT id FROM reports WHERE reporter = ?1 OR reported = ?1)').bind(p.id)]),
+    ...(keep ? [] : [db.prepare('DELETE FROM reports WHERE reporter = ?1 OR reported = ?1').bind(p.id)]),
+    ...(keep ? [] : [db.prepare('DELETE FROM match_seat WHERE player = ?').bind(p.id)]),
+    ...(keep ? [] : [db.prepare('DELETE FROM leaves WHERE player = ?').bind(p.id)]),
+    ...(keep ? [] : [db.prepare('DELETE FROM trade_hits WHERE player = ?').bind(p.id)]),
+    db.prepare('DELETE FROM persona_flow WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM friend_day WHERE player = ?').bind(p.id),
+    ...(keep ? [] : [db.prepare('DELETE FROM held WHERE player = ?').bind(p.id)]),
+    db.prepare('DELETE FROM players WHERE id = ?').bind(p.id)
+  ]);
+  // RevenueCat keeps the purchase history by account id, so it goes too; a failure there never stops the deletion
+  if (env.RC_SECRET_KEY) {
+    const gone = fetch(rcBase(env) + '/v1/subscribers/' + p.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + env.RC_SECRET_KEY } }).catch(() => {});
+    if (ctx) ctx.waitUntil(gone);
+    else await gone;
+  }
+}
+
 export async function api(request, env, ctx) {
   const db = env.DB;
   const path = new URL(request.url).pathname;
   const method = request.method;
   if (path === '/api/guest' && method === 'POST') {
+    const b = await body(request);
+    const bad = await bornBad(env, request, b.born);
+    if (bad) return bad;
     if (await limited(env, request)) return fail('slow', 429);
-    return guest(db);
+    return guest(db, null, null, b.born);
   }
   if (path.startsWith('/api/apple') && !env.APPLE_KEY) return fail('apple', 503);
   if (path.startsWith('/api/google') && !google.configured(env)) return fail('google', 503);
@@ -570,38 +649,7 @@ export async function api(request, env, ctx) {
       client = a.aud;
     }
     await revoke(env, token, client);
-    // deleting must not undo a ban: the Apple identity is kept as a hash so the same ID cannot start over, and the rows behind
-    // the ban stay for a year (reports, chips, matches, leaves, flags and trade phrases of the player)
-    const keep = !!p.banned;
-    const ids = [];
-    if (keep && p.apple) ids.push(await hash('apple:' + p.apple));
-    if (keep && p.google) ids.push(await hash('google:' + p.google));
-    await db.batch([
-      ...ids.map(h => db.prepare('INSERT OR IGNORE INTO banned_ids (hash, at) VALUES (?, ?)').bind(h, Date.now())),
-      ...ids.map(h => db.prepare('INSERT OR IGNORE INTO kept_ids (player, hash) VALUES (?, ?)').bind(p.id, h)),
-      ...(keep ? [db.prepare('INSERT OR REPLACE INTO kept (player, until) VALUES (?, ?)').bind(p.id, Date.now() + 365 * 86400000)] : []),
-      db.prepare('DELETE FROM sessions WHERE player = ?').bind(p.id),
-      db.prepare('DELETE FROM devices WHERE player = ?').bind(p.id),
-      ...(keep ? [] : [db.prepare('DELETE FROM chip_log WHERE player = ?').bind(p.id)]),
-      db.prepare('DELETE FROM token_log WHERE player = ?').bind(p.id),
-      db.prepare('DELETE FROM owned WHERE player = ?').bind(p.id),
-      db.prepare('DELETE FROM active WHERE player = ?').bind(p.id),
-      db.prepare('DELETE FROM purchases WHERE player = ?').bind(p.id),
-      db.prepare('DELETE FROM friends WHERE a = ?1 OR b = ?1').bind(p.id),
-      db.prepare('DELETE FROM messages WHERE sender = ?1 OR recipient = ?1').bind(p.id),
-      // a mail still waiting for the hourly digest holds the report's text, so it goes with the report
-      ...(keep ? [] : [db.prepare('DELETE FROM mail_log WHERE sent = 0 AND report IN (SELECT id FROM reports WHERE reporter = ?1 OR reported = ?1)').bind(p.id)]),
-      ...(keep ? [] : [db.prepare('DELETE FROM reports WHERE reporter = ?1 OR reported = ?1').bind(p.id)]),
-      ...(keep ? [] : [db.prepare('DELETE FROM match_seat WHERE player = ?').bind(p.id)]),
-      ...(keep ? [] : [db.prepare('DELETE FROM leaves WHERE player = ?').bind(p.id)]),
-      ...(keep ? [] : [db.prepare('DELETE FROM trade_hits WHERE player = ?').bind(p.id)]),
-      db.prepare('DELETE FROM persona_flow WHERE player = ?').bind(p.id),
-      db.prepare('DELETE FROM friend_day WHERE player = ?').bind(p.id),
-      ...(keep ? [] : [db.prepare('DELETE FROM held WHERE player = ?').bind(p.id)]),
-      db.prepare('DELETE FROM players WHERE id = ?').bind(p.id)
-    ]);
-    // RevenueCat keeps the purchase history by account id, so it goes too; a failure there never stops the deletion
-    if (env.RC_SECRET_KEY && ctx) ctx.waitUntil(fetch(rcBase(env) + '/v1/subscribers/' + p.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + env.RC_SECRET_KEY } }).catch(() => {}));
+    await erase(env, p, ctx);
     // an old client that did not warn can still tell the player the subscription is theirs to stop
     return json({ ok: true, vip: isVip(p) });
   }
@@ -623,6 +671,7 @@ export async function api(request, env, ctx) {
   else if (path === '/api/bailout') err = await bailout(db, p);
   else if (path === '/api/device') err = await device(db, p, request);
   else if (path === '/api/push') err = await prefs(db, p, request);
+  else if (path === '/api/born') err = await setBorn(env, p, request);
   else if (path === '/api/region') err = await region(env, p, request);
   else if (path === '/api/typed') err = await typedSwitch(db, p, request);
   else if (path === '/api/voice') err = await voiceSwitch(db, p, request);
