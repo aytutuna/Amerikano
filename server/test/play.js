@@ -1785,11 +1785,21 @@ async function boards() {
   assert.deepStrictEqual(row('g'), { week: w, week_won: 0, week_xp: 0, prev_week: 0, prev_won: 0 }, 'nor one nobody has claimed for two weeks');
   const gw = c => sql("SELECT games, wins FROM personas WHERE id = '" + hex(c) + "'")[0];
   assert.deepStrictEqual(gw('g'), { games: 9, wins: 3 }, 'its games and wins stay too');
-  assert(gw('f').games >= 16 && gw('f').games <= 17 && gw('f').wins >= 5 && gw('f').wins <= 6, 'a free one gains the games and wins that go with its xp: ' + JSON.stringify(gw('f')));
+  assert(gw('f').games >= 16 && gw('f').games <= 17 && gw('f').wins >= 3 && gw('f').wins <= gw('f').games, 'a free one gains the games and wins that go with its xp: ' + JSON.stringify(gw('f')));
   const fr1 = row('f');
   assert(fr1.week_won >= 700 && fr1.week_won <= 1300 && fr1.week_xp >= 7 * 40 && fr1.week_xp <= 8 * 75, 'a factor of one: ' + fr1.week_won + ' ' + fr1.week_xp);
   await tick(hour);
   assert(row('f').week_won > fr1.week_won, 'every hour adds');
+  // many of them: a win never comes without a game, xp stays in steps of 5, and a match has about one first finish
+  sql('WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 199) INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created, week, week_won, week_xp, factor) ' +
+    "SELECT lower(hex(randomblob(16))), 950, '1,1,1,0', 3, 300, 0, 0, 5000, 0, NULL, " + (Date.now() - 86400000) + ', 6, ' + w + ', 0, 0, 1 FROM n');
+  await tick(hour);
+  const many = sql('SELECT games, wins, week_xp FROM personas WHERE created = 6 AND games > 0 AND id NOT IN (' + ['d', 'e', 'f', 'g'].map(c => "'" + hex(c) + "'").join(',') + ')');
+  assert(many.length >= 150, 'most moved: ' + many.length);
+  assert(many.every(x => x.wins <= x.games && x.week_xp % 5 === 0), 'no win without a game, xp in steps of 5');
+  const games = many.reduce((n, x) => n + x.games, 0);
+  const firsts = many.reduce((n, x) => n + (x.week_xp - 40 * x.games - 30 * x.wins) / 5, 0);
+  assert(firsts / games > 0.9 && firsts / games < 1.1, 'about one first finish a match: ' + firsts / games);
   sql("DELETE FROM settings WHERE key = 'simrate'");
   sql('DELETE FROM personas WHERE created = 6');
   console.log('boards: the hourly job adds wins and xp inside the band, and skips a table');

@@ -180,9 +180,15 @@ export async function simulate(env, now) {
   // pays as a real one does (40, 30 more for a win, 5 for each first finish), so every total stays a multiple of 5 and no board shows a fixed step. A persona that was taken for a table meanwhile is skipped.
   const stmts = results.map(q => {
     const games = Math.floor(rate.xp * q.factor / MATCH_XP + Math.random());
-    const wins = Math.floor(rate.xp * q.factor / 180 + Math.random());
-    let gain = wins * 30;
-    for (let i = 0; i < games; i++) gain += 40 + 5 * Math.floor(Math.random() * 5);
+    // 40 is 10 xp for each of the 4 games a table plays (room.js); a match has one winner and the 4 first finishes are shared by the seats
+    let wins = 0;
+    let gain = 0;
+    for (let i = 0; i < games; i++) {
+      if (Math.random() < 0.25) wins++;
+      gain += 40;
+      for (let f = 0; f < 4; f++) if (Math.random() < 0.25) gain += 5;
+    }
+    gain += wins * 30;
     return env.DB.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, ' +
       'week_won = CASE WHEN week = ?1 THEN week_won ELSE 0 END + ?2, week_xp = CASE WHEN week = ?1 THEN week_xp ELSE 0 END + ?3, ' +
       'games = games + ?4, wins = wins + ?5, xp = xp + ?3, level = max(level, ?6), week = ?1 WHERE id = ?7 AND (busy IS NULL OR busy_at < ?8)')
