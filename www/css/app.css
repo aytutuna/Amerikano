@@ -586,6 +586,9 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .hsec { break-inside: avoid; margin-bottom: calc(12 * var(--u)); }
 .hsec h3 { margin: 0 0 calc(6 * var(--u)); font: 400 calc(17 * var(--r))/1.2 var(--disp); color: var(--brown); }
 .hsec p { margin-bottom: calc(6 * var(--u)); font-size: calc(14 * var(--r)); line-height: 1.35; }
+.parents p { margin-bottom: calc(8 * var(--u)); font-size: calc(14 * var(--r)); line-height: 1.35; }
+.parents h3 { margin: calc(12 * var(--u)) 0 calc(6 * var(--u)); font: 400 calc(17 * var(--r))/1.2 var(--disp); color: var(--brown); }
+.buys { margin: 0 0 calc(10 * var(--u)); padding-left: calc(18 * var(--u)); font-size: calc(14 * var(--r)); line-height: 1.4; }
 .tag { display: inline-block; padding: 0 calc(8 * var(--u)); border-radius: calc(8 * var(--u)); background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2205; font-weight: 700; font-size: calc(11 * var(--r)); line-height: 1.6; }
 .demo { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)) calc(20 * var(--u)); margin: calc(4 * var(--u)) 0 calc(10 * var(--u)); }
 .fig { margin: 0; }

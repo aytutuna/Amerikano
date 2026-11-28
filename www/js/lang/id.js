@@ -194,6 +194,19 @@
       replace: 'Pertandingan tersimpanmu akan diganti.'
     },
 
+    parents: {
+      open: 'Untuk orang tua',
+      title: 'Untuk orang tua',
+      what: 'Amerikano adalah permainan kartu untuk pemain berusia 13 tahun ke atas. Orang bermain di meja online, dan chip hanya untuk bermain: tidak bernilai uang.',
+      chat: 'Obrolan ketik di meja dan antarteman memiliki filter kata, dan email, nomor telepon, serta tautan disembunyikan untuk pemain di bawah 18 tahun. Obrolan bisa dimatikan di Pengaturan.',
+      buy: 'Pembelian oleh anak di bawah umur memerlukan persetujuan keluarga dari toko aplikasi. Di iPhone, aktifkan "Minta Beli" di Keluarga Berbagi. Di Android, aktifkan persetujuan di pengaturan keluarga Google Play. Paket chip tidak dijual kepada pemain di bawah 18 tahun.',
+      delete: 'Untuk menghapus akun, buka Pengaturan dan pakai opsi hapus, atau tulis kepada kami.',
+      list: 'Pembelian di akun ini',
+      none: 'Belum ada pembelian.',
+      refunded: 'dikembalikan',
+      write: 'Tulis ke support@alazy.app'
+    },
+
     set: {
       title: 'Pengaturan',
       out: 'Keluar akun',

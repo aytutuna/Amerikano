@@ -197,6 +197,19 @@
       replace: 'La partita salvata verrà sostituita.'
     },
 
+    parents: {
+      open: 'Per i genitori',
+      title: 'Per i genitori',
+      what: 'Amerikano è un gioco di carte per chi ha 13 anni o più. Si gioca a tavoli online, e le fiche servono solo per giocare: non hanno valore in denaro.',
+      chat: 'La chat scritta ai tavoli e tra amici ha un filtro di parole, e email, numeri di telefono e link sono nascosti per chi ha meno di 18 anni. Si può disattivare nelle Impostazioni.',
+      buy: 'Gli acquisti di un minore richiedono l\'approvazione familiare dello store. Su iPhone attiva «Chiedi di acquistare» in Family Sharing. Su Android attiva le approvazioni nelle impostazioni famiglia di Google Play. I pacchetti di fiche non vengono venduti a chi ha meno di 18 anni.',
+      delete: 'Per eliminare l\'account apri le Impostazioni e usa l\'opzione di eliminazione, oppure scrivici.',
+      list: 'Acquisti di questo account',
+      none: 'Ancora nessun acquisto.',
+      refunded: 'rimborsato',
+      write: 'Scrivi a support@alazy.app'
+    },
+
     set: {
       title: 'Impostazioni',
       out: 'Esci',

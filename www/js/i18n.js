@@ -188,6 +188,19 @@ var I18n = (function () {
       replace: 'Your saved match will be replaced.'
     },
 
+    parents: {
+      open: 'For parents',
+      title: 'For parents',
+      what: 'Amerikano is a card game for players aged 13 and over. People play at online tables, and chips are only for playing: they have no cash value.',
+      chat: 'Typed chat at tables and between friends has a word filter, and emails, phone numbers and links are hidden for players under 18. It can be switched off in Settings.',
+      buy: 'A minor\'s purchases need the store\'s family approval. On iPhone, turn on Ask to Buy in Family Sharing. On Android, turn on approvals in the family settings of Google Play. Chip packs are not sold to players under 18.',
+      delete: 'To delete the account, open Settings and use the delete option, or write to us.',
+      list: 'Purchases on this account',
+      none: 'No purchases yet.',
+      refunded: 'refunded',
+      write: 'Write to support@alazy.app'
+    },
+
     set: {
       title: 'Settings',
       out: 'Sign out',
@@ -879,6 +892,19 @@ var I18n = (function () {
       sharpNote: 'Fırsatı pek kaçırmazlar.',
       go: 'Başla',
       replace: 'Kayıtlı maçın silinecek.'
+    },
+
+    parents: {
+      open: 'Ebeveynler için',
+      title: 'Ebeveynler için',
+      what: 'Amerikano, 13 yaş ve üzeri oyuncular için bir kağıt oyunudur. Oyuncular çevrimiçi masalarda oynar; çipler yalnızca oynamak içindir ve nakit değeri yoktur.',
+      chat: 'Masalardaki ve arkadaşlar arasındaki yazılı sohbette kelime filtresi vardır; 18 yaşından küçük oyuncular için e-posta adresleri, telefon numaraları ve bağlantılar gizlenir. Ayarlardan kapatılabilir.',
+      buy: 'Küçük yaştaki oyuncuların satın alımları mağazanın aile onayından geçer. iPhone\'da Aile Paylaşımı\'ndan Satın Alma İsteği\'ni, Android\'de Google Play\'in aile ayarlarından onayları aç. Çip paketleri 18 yaşından küçük oyunculara satılmaz.',
+      delete: 'Hesabı silmek için Ayarlar\'ı aç ve silme seçeneğini kullan ya da bize yaz.',
+      list: 'Bu hesaptaki satın alımlar',
+      none: 'Henüz satın alım yok.',
+      refunded: 'iade edildi',
+      write: 'support@alazy.app adresine yaz'
     },
 
     set: {

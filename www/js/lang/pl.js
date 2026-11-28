@@ -198,6 +198,19 @@
       replace: 'Zapisana partia zostanie zastąpiona.'
     },
 
+    parents: {
+      open: 'Dla rodziców',
+      title: 'Dla rodziców',
+      what: 'Amerikano to gra karciana dla graczy od 13 lat. Gra się przy stołach online, a żetony służą tylko do gry: nie mają wartości pieniężnej.',
+      chat: 'Czat pisany przy stołach i między znajomymi ma filtr słów, a adresy e-mail, numery telefonów i linki są ukrywane dla graczy poniżej 18 lat. Czat można wyłączyć w Ustawieniach.',
+      buy: 'Zakupy osoby niepełnoletniej wymagają rodzinnej zgody w sklepie. Na iPhonie włącz „Poproś o zakup” w Udostępnianiu rodzinnym. Na Androidzie włącz zatwierdzanie w ustawieniach rodzinnych Google Play. Pakietów żetonów nie sprzedajemy graczom poniżej 18 lat.',
+      delete: 'Aby usunąć konto, otwórz Ustawienia i użyj opcji usuwania albo napisz do nas.',
+      list: 'Zakupy na tym koncie',
+      none: 'Nie ma jeszcze zakupów.',
+      refunded: 'zwrócony',
+      write: 'Napisz na support@alazy.app'
+    },
+
     set: {
       title: 'Ustawienia',
       out: 'Wyloguj się',

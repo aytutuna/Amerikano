@@ -198,6 +198,19 @@
       replace: 'Je opgeslagen partij wordt vervangen.'
     },
 
+    parents: {
+      open: 'Voor ouders',
+      title: 'Voor ouders',
+      what: 'Amerikano is een kaartspel voor spelers vanaf 13 jaar. Je speelt aan online tafels, en fiches zijn alleen om mee te spelen: ze hebben geen geldwaarde.',
+      chat: 'De getypte chat aan tafels en tussen vrienden heeft een woordfilter, en e-mailadressen, telefoonnummers en links worden verborgen voor spelers onder de 18. Je kunt de chat uitzetten in Instellingen.',
+      buy: 'Aankopen van minderjarigen hebben de gezinsgoedkeuring van de winkel nodig. Zet op de iPhone "Vraag om aankoop" aan bij Delen met gezin. Zet op Android de goedkeuringen aan in de gezinsinstellingen van Google Play. Fichepakketten worden niet verkocht aan spelers onder de 18.',
+      delete: 'Om het account te verwijderen open je Instellingen en kies je de optie voor verwijderen, of je schrijft ons.',
+      list: 'Aankopen op dit account',
+      none: 'Nog geen aankopen.',
+      refunded: 'terugbetaald',
+      write: 'Mail support@alazy.app'
+    },
+
     set: {
       title: 'Instellingen',
       out: 'Uitloggen',

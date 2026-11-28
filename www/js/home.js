@@ -206,6 +206,27 @@ var UI = (function () {
     Settings.set(k, v);
   }
 
+  // what a parent can read: how the game treats minors and what this account has bought
+  function parents() {
+    const body = node('div', 'parents');
+    for (const k of ['what', 'chat', 'buy', 'delete']) body.appendChild(node('p', '', t('parents.' + k)));
+    body.appendChild(node('h3', '', t('parents.list')));
+    const list = node('ul', 'buys');
+    body.appendChild(list);
+    const mail = node('a', 'btn quiet', t('parents.write'));
+    mail.href = 'mailto:support@alazy.app';
+    body.appendChild(mail);
+    Account.call('GET', '/api/purchases').then(r => {
+      const day = new Intl.DateTimeFormat(I18n.lang(), { dateStyle: 'medium' });
+      for (const x of r.purchases) {
+        const what = x.product === Catalog.VIP ? t('shop.vip.name') : t('shop.count', { n: Catalog.amount(x.product) });
+        list.appendChild(node('li', '', what + ', ' + day.format(x.at) + (x.refunded ? ', ' + t('parents.refunded') : '')));
+      }
+      if (!r.purchases.length) list.appendChild(node('li', '', t('parents.none')));
+    }).catch(() => list.appendChild(node('li', '', t('net.err.lost'))));
+    Sheet.open({ kind: 'bottom', tall: true, title: t('parents.title'), body: body, actions: [{ label: t('close'), kind: 'primary' }] });
+  }
+
   function settings() {
     const form = node('div', 'form');
     let h = null;
@@ -252,6 +273,11 @@ var UI = (function () {
       form.appendChild(choice('back', t('set.back'), ['red', 'blue', 'green', 'graphite'].map(v => ({ v: v, label: t('set.' + v), pic: () => backSwatch(v) })), Settings.get('back'), v => free('back', v), 'seg pics'));
       form.appendChild(choice('felt', t('set.felt'), ['green', 'blue', 'wine', 'walnut'].map(v => ({ v: v, label: t('set.' + v), pic: () => feltSwatch(v) })), Settings.get('felt'), v => free('felt', v), 'seg pics'));
       if (Push.can() && Account.me()) form.appendChild(notes());
+      if (Account.me()) {
+        const pr = button(t('parents.open'), 'plain', parents);
+        pr.dataset.k = 'parents';
+        form.appendChild(pr);
+      }
       const acct = Account.has() && Account.me() && !App.active() ? Account.me() : null;
       const ex = node('div', 'exit');
       if (acct) {

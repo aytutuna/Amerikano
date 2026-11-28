@@ -196,6 +196,19 @@
       replace: 'Deine gespeicherte Partie wird ersetzt.'
     },
 
+    parents: {
+      open: 'Für Eltern',
+      title: 'Für Eltern',
+      what: 'Amerikano ist ein Kartenspiel für Spielerinnen und Spieler ab 13 Jahren. Gespielt wird an Online-Tischen, und Chips dienen nur zum Spielen: Sie haben keinen Geldwert.',
+      chat: 'Der getippte Chat an den Tischen und unter Freunden hat einen Wortfilter, und E-Mail-Adressen, Telefonnummern und Links werden für Spieler unter 18 ausgeblendet. In den Einstellungen lässt er sich ausschalten.',
+      buy: 'Käufe von Minderjährigen brauchen die Familienfreigabe des Stores. Auf dem iPhone schaltest du in der Familienfreigabe „Kaufanfrage“ ein, auf Android die Genehmigungen in den Familieneinstellungen von Google Play. Chip-Pakete werden nicht an Spieler unter 18 verkauft.',
+      delete: 'Um das Konto zu löschen, öffne die Einstellungen und wähle die Löschoption, oder schreib uns.',
+      list: 'Käufe in diesem Konto',
+      none: 'Noch keine Käufe.',
+      refunded: 'erstattet',
+      write: 'An support@alazy.app schreiben'
+    },
+
     set: {
       title: 'Einstellungen',
       out: 'Abmelden',

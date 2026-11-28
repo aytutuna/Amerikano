@@ -197,6 +197,19 @@
       replace: 'Ta partie enregistrée sera remplacée.'
     },
 
+    parents: {
+      open: 'Pour les parents',
+      title: 'Pour les parents',
+      what: 'Amerikano est un jeu de cartes pour les joueurs de 13 ans et plus. On y joue à des tables en ligne, et les jetons ne servent qu\'à jouer : ils n\'ont aucune valeur en argent.',
+      chat: 'Le chat écrit aux tables et entre amis a un filtre de mots, et les e-mails, numéros de téléphone et liens sont masqués pour les moins de 18 ans. Il peut être désactivé dans les Réglages.',
+      buy: 'Les achats d\'un mineur passent par l\'approbation familiale de la boutique. Sur iPhone, active « Demander l\'achat » dans le Partage familial. Sur Android, active les approbations dans les réglages famille de Google Play. Les lots de jetons ne sont pas vendus aux moins de 18 ans.',
+      delete: 'Pour supprimer le compte, ouvre les Réglages et utilise l\'option de suppression, ou écris-nous.',
+      list: 'Achats de ce compte',
+      none: 'Aucun achat pour l\'instant.',
+      refunded: 'remboursé',
+      write: 'Écrire à support@alazy.app'
+    },
+
     set: {
       title: 'Réglages',
       out: 'Se déconnecter',
