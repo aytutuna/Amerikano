@@ -1023,7 +1023,7 @@ async function apple() {
   assert.strictEqual(r.status, 200);
   const acc = r.body;
   const me = (await call('GET', '/api/me', acc)).body;
-  assert.strictEqual(me.chips, 5000);
+  assert.strictEqual(me.chips, 7500, 'the start grant and the linking bonus');
   assert.strictEqual(me.apple, true);
   assert.deepStrictEqual(row(acc.id), { apple: t.sub, apple_refresh: 'rt.c1', apple_client: APP });
   assert.strictEqual((await post('/api/apple', null, t)).status, 401);
@@ -1192,13 +1192,15 @@ async function apple() {
   r = await post('/api/apple/link', g, mine);
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.body.apple, true);
-  assert.strictEqual(r.body.chips, chips);
+  assert.strictEqual(r.body.chips, chips + 2500, 'linking pays the bonus');
+  assert.deepStrictEqual(sql("SELECT delta, ref FROM chip_log WHERE player = '" + g.id + "' AND reason = 'link'"), [{ delta: 2500, ref: 'link:' + sha('apple:' + mine.sub) }]);
   assert.strictEqual(row(g.id).apple_refresh, 'rt.l1');
   assert.strictEqual((await post('/api/apple/link', g, mine)).status, 401);
   const back = await post('/api/apple', null, await cred({ sub: mine.sub }, null, 'l2'));
   assert.strictEqual(back.body.id, g.id);
   r = await post('/api/apple/link', back.body, await cred({ sub: mine.sub }));
   assert.strictEqual(r.status, 200);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE player = '" + g.id + "' AND reason = 'link'")[0].n, 1, 'linking the same identity again pays nothing');
   r = await post('/api/apple/link', back.body, await cred({}));
   assert.strictEqual(r.status, 409);
   assert.deepStrictEqual(r.body, { k: 'linked' });
@@ -1282,7 +1284,7 @@ async function googleSignIn() {
   assert.strictEqual(r.status, 200);
   const acc = r.body;
   const me = (await call('GET', '/api/me', acc)).body;
-  assert.strictEqual(me.chips, 5000);
+  assert.strictEqual(me.chips, 7500, 'the start grant and the linking bonus');
   assert.strictEqual(me.google, true);
   assert.strictEqual(me.apple, false);
   assert.deepStrictEqual(row(acc.id), { apple: null, google: t.sub });
@@ -1315,7 +1317,7 @@ async function googleSignIn() {
   r = await post('/api/google/link', g, mine);
   assert.strictEqual(r.status, 200);
   assert.strictEqual(r.body.google, true);
-  assert.strictEqual(r.body.chips, chips);
+  assert.strictEqual(r.body.chips, chips + 2500, 'linking pays the bonus');
   assert.strictEqual((await post('/api/google/link', g, mine)).status, 401);
   r = await post('/api/google/link', g, await cred({ sub: mine.sub }));
   assert.strictEqual(r.status, 200);
@@ -1329,6 +1331,47 @@ async function googleSignIn() {
   assert.strictEqual((await call('GET', '/api/me', other)).body.google, false);
   assert.strictEqual((await post('/api/google/link', null, await cred({}))).status, 401);
   console.log('a guest keeps its chips when linking google, a subject owned by another account is refused');
+
+  // the bonus: once per identity, and it outlives the account
+  const refOf = (kind, sub) => 'link:' + crypto.createHash('sha256').update(kind + ':' + sub).digest('hex');
+  const paid = acc => sql("SELECT delta, ref FROM chip_log WHERE player = '" + acc.id + "' AND reason = 'link'");
+  assert.deepStrictEqual(paid(g), [{ delta: 2500, ref: refOf('google', mine.sub) }], 'one row, even after the same identity was linked again');
+  assert.strictEqual((await call('GET', '/api/me', g)).body.linkBonus, 2500, 'the profile says what it is');
+  const [x, y] = [await guest(), await guest()];
+  const sub = await cred({});
+  assert.strictEqual((await post('/api/google/link', x, sub)).status, 200);
+  assert.strictEqual(paid(x).length, 1);
+  assert.strictEqual((await call('DELETE', '/api/me', x)).status, 200);
+  const before = (await call('GET', '/api/me', y)).body.chips;
+  r = await post('/api/google/link', y, await cred({ sub: sub.sub }));
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual([r.body.chips, paid(y)], [before, []], 'deleting the account and linking the identity again pays nothing');
+  const both = await guest();
+  const one = await cred({});
+  const racing = await Promise.all([post('/api/google/link', both, one), post('/api/google/link', both, await cred({ sub: one.sub }))]);
+  assert.deepStrictEqual(racing.map(c => c.status), [200, 200]);
+  assert.strictEqual(paid(both).length, 1, 'two calls fired together pay once');
+  const member2 = await member();
+  const second = await cred({});
+  assert.strictEqual((await post('/api/google/link', member2, second)).status, 200);
+  assert.deepStrictEqual(paid(member2), [{ delta: 2500, ref: refOf('google', second.sub) }], 'a second identity on an account pays for itself');
+
+  // the script that records the identities of existing accounts: nothing is paid for them
+  const old = 'google-old-' + crypto.randomBytes(4).toString('hex');
+  sql("INSERT INTO players (id, secret_hash, name_seed, avatar, chips, created, google) VALUES ('" + crypto.randomBytes(16).toString('hex') + "', '', 1, '0,0,0,0', 0, 0, '" + old + "')");
+  const dump = require('os').tmpdir() + '/amk-players-' + crypto.randomBytes(4).toString('hex') + '.json';
+  fs.writeFileSync(dump, JSON.stringify([{ results: sql("SELECT apple, google FROM players WHERE google = '" + old + "'") }]));
+  const out = execFileSync(process.execPath, [__dirname + '/../scripts/backfill-linked.mjs', dump]).toString().trim();
+  fs.unlinkSync(dump);
+  assert.strictEqual(out.split(/\r?\n/).length, 1);
+  sql(out);
+  assert.strictEqual(sql("SELECT hash FROM linked_ids WHERE hash = '" + refOf('google', old).slice(5) + "'").length, 1, 'the script wrote the hash the Worker uses');
+  sql("DELETE FROM players WHERE google = '" + old + "'");
+  const late = await guest();
+  const lateChips = (await call('GET', '/api/me', late)).body.chips;
+  r = await post('/api/google/link', late, await cred({ sub: old }));
+  assert.deepStrictEqual([r.status, r.body.chips, paid(late)], [200, lateChips, []], 'a backfilled identity pays nothing');
+  console.log('the linking bonus is paid once per identity, whatever happens to the account');
 
   const now = Math.floor(Date.now() / 1000);
   const bad = [

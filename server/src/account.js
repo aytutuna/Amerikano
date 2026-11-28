@@ -9,6 +9,7 @@ import * as google from './google.js';
 
 const DAY = 86400000;
 const START = 5000;
+const LINK = 2500;
 const MIN_ROOM = 1000;
 export const STAKES = [100, 500, 2500, 10000, 50000];
 export const ENTRY = 10;
@@ -127,6 +128,16 @@ export async function credit(db, id, delta, reason, ref, claim) {
     if (ref && /UNIQUE/.test(e.message)) return true;
     throw e;
   }
+}
+
+// The bonus for the first time an identity is attached to any account. It pays once: the hash stays in linked_ids when the account is
+// deleted, so linking the same identity again pays nothing. These run right after the statement that attaches it and do nothing
+// unless that one changed a row.
+function bonusStmts(db, id, h) {
+  return [
+    db.prepare('INSERT OR IGNORE INTO linked_ids (hash, at) SELECT ?1, ?2 WHERE changes() > 0').bind(h, Date.now()),
+    ...creditStmts(db, id, LINK, 'link', 'link:' + h, { set: {}, where: 'changes() > 0', args: [] })
+  ];
 }
 
 // Several credits that stand or fall together: each one carries the guard (sql with ? marks, over rows that `done` changes), and
@@ -294,6 +305,7 @@ function profile(p, ages) {
     apple: !!p.apple,
     google: !!p.google,
     signed: signedIn(p),
+    linkBonus: LINK,
     born: !!p.born,
     minor: !adultOf(p, ages),
     // personalised ads are for adults only; no ad code reads it yet
@@ -337,6 +349,7 @@ async function guest(db, a, kind, born) {
   await db.batch([
     db.prepare("INSERT INTO players (id, secret_hash, name_seed, avatar, chips, created, apple, apple_refresh, apple_client, google, born) VALUES (?, '', ?, ?, 0, ?, ?, ?, ?, ?, ?)")
       .bind(id, Names.pick(), Avatar.random().join(','), now, apple ? apple.sub : null, apple ? apple.token : null, apple && apple.token ? apple.aud : null, kind === 'google' ? a.sub : null, born),
+    ...kind ? bonusStmts(db, id, await hash(kind + ':' + a.sub)) : [],
     ...creditStmts(db, id, START, 'start'),
     ...await sessionStmts(db, id, secret)
   ]);
@@ -410,11 +423,15 @@ async function link(env, request, p) {
   const b = await body(request);
   const a = await spendToken(env, b);
   if (!a) return fail('apple', 401);
-  if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash('apple:' + a.sub)).first()) return fail('banned', 403);
+  const h = await hash('apple:' + a.sub);
+  if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(h).first()) return fail('banned', 403);
   const token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
   try {
-    const r = await env.DB.prepare('UPDATE players SET apple = ?1, apple_refresh = COALESCE(?2, apple_refresh), apple_client = CASE WHEN ?2 IS NULL THEN apple_client ELSE ?4 END WHERE id = ?3 AND (apple IS NULL OR apple = ?1)').bind(a.sub, token, p.id, a.aud).run();
-    if (r.meta.changes !== 1) return json({ k: 'linked' }, 409);
+    const r = await env.DB.batch([
+      env.DB.prepare('UPDATE players SET apple = ?1, apple_refresh = COALESCE(?2, apple_refresh), apple_client = CASE WHEN ?2 IS NULL THEN apple_client ELSE ?4 END WHERE id = ?3 AND (apple IS NULL OR apple = ?1)').bind(a.sub, token, p.id, a.aud),
+      ...bonusStmts(env.DB, p.id, h)
+    ]);
+    if (r[0].meta.changes !== 1) return json({ k: 'linked' }, 409);
   } catch (e) {
     if (/UNIQUE/.test(e.message)) return json({ k: 'taken' }, 409);
     throw e;
@@ -424,10 +441,14 @@ async function link(env, request, p) {
 async function linkGoogle(env, request, p) {
   const a = await spendToken(env, await body(request), google.identity);
   if (!a) return fail('google', 401);
-  if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash('google:' + a.sub)).first()) return fail('banned', 403);
+  const h = await hash('google:' + a.sub);
+  if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(h).first()) return fail('banned', 403);
   try {
-    const r = await env.DB.prepare('UPDATE players SET google = ?1 WHERE id = ?2 AND (google IS NULL OR google = ?1)').bind(a.sub, p.id).run();
-    if (r.meta.changes !== 1) return json({ k: 'linked' }, 409);
+    const r = await env.DB.batch([
+      env.DB.prepare('UPDATE players SET google = ?1 WHERE id = ?2 AND (google IS NULL OR google = ?1)').bind(a.sub, p.id),
+      ...bonusStmts(env.DB, p.id, h)
+    ]);
+    if (r[0].meta.changes !== 1) return json({ k: 'linked' }, 409);
   } catch (e) {
     if (/UNIQUE/.test(e.message)) return json({ k: 'taken' }, 409);
     throw e;
