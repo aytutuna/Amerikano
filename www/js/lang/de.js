@@ -438,6 +438,19 @@
       fail: 'Das hat nicht geklappt. Versuche es noch einmal.'
     },
 
+    born: {
+      title: 'Geburtsdatum',
+      why: 'Damit legen wir die Regeln für dein Alter fest. Es lässt sich später nicht ändern.',
+      day: 'Tag',
+      month: 'Monat',
+      year: 'Jahr',
+      sure: v => 'Du hast ' + v.date + ' gewählt. Stimmt das?',
+      yes: 'Ja',
+      change: 'Ändern',
+      young: 'Dieses Spiel ist noch nichts für dich.',
+      locked: 'Dieses Konto ist wegen des angegebenen Geburtsdatums gesperrt und wird nach 30 Tagen gelöscht. Wenn das Datum falsch ist, kann ein Elternteil an support@alazy.app schreiben.'
+    },
+
     pf: {
       title: 'Profil',
       level: v => 'Level ' + v.n,

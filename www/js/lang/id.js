@@ -436,6 +436,19 @@
       fail: 'Tidak berhasil. Coba lagi.'
     },
 
+    born: {
+      title: 'Tanggal lahir',
+      why: 'Ini dipakai untuk menentukan aturan sesuai usiamu. Tidak bisa diubah nanti.',
+      day: 'Tanggal',
+      month: 'Bulan',
+      year: 'Tahun',
+      sure: v => 'Kamu memilih ' + v.date + '. Sudah benar?',
+      yes: 'Ya',
+      change: 'Ubah',
+      young: 'Game ini belum untukmu.',
+      locked: 'Akun ini ditangguhkan karena tanggal lahir yang diberikan dan akan dihapus setelah 30 hari. Jika tanggal salah, orang tua dapat menulis ke support@alazy.app.'
+    },
+
     pf: {
       title: 'Profil',
       level: v => 'Level ' + v.n,

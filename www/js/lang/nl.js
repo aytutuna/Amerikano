@@ -440,6 +440,19 @@
       fail: 'Dat is niet gelukt. Probeer het opnieuw.'
     },
 
+    born: {
+      title: 'Geboortedatum',
+      why: 'Hiermee stellen we de regels voor jouw leeftijd in. Het kan later niet worden gewijzigd.',
+      day: 'Dag',
+      month: 'Maand',
+      year: 'Jaar',
+      sure: v => 'Je koos ' + v.date + '. Klopt dat?',
+      yes: 'Ja',
+      change: 'Wijzigen',
+      young: 'Dit spel is nog niet voor jou.',
+      locked: 'Dit account is geblokkeerd vanwege de opgegeven geboortedatum en wordt na 30 dagen verwijderd. Klopt de datum niet, dan kan een ouder mailen naar support@alazy.app.'
+    },
+
     pf: {
       title: 'Profiel',
       level: v => 'Level ' + v.n,

@@ -430,6 +430,19 @@ var I18n = (function () {
       fail: 'That did not work. Try again.'
     },
 
+    born: {
+      title: 'Date of birth',
+      why: 'This sets the rules for your age. It cannot be changed later.',
+      day: 'Day',
+      month: 'Month',
+      year: 'Year',
+      sure: v => 'You chose ' + v.date + '. Is that right?',
+      yes: 'Yes',
+      change: 'Change',
+      young: 'This game is not for you yet.',
+      locked: 'This account is on hold because of the date of birth given, and will be deleted after 30 days. If the date is wrong, a parent can write to support@alazy.app.'
+    },
+
     pf: {
       title: 'Profile',
       level: v => 'Level ' + v.n,
@@ -1109,6 +1122,19 @@ var I18n = (function () {
       guest: 'Misafir olarak devam et',
       note: 'Misafir hesabı bu cihazda kalır.',
       fail: 'Giriş yapılamadı. Biraz sonra tekrar dene.'
+    },
+
+    born: {
+      title: 'Doğum tarihi',
+      why: 'Yaşına uygun kuralları belirlemek için sorulur. Sonradan değiştirilemez.',
+      day: 'Gün',
+      month: 'Ay',
+      year: 'Yıl',
+      sure: v => 'Seçtiğin tarih: ' + v.date + '. Doğru mu?',
+      yes: 'Evet',
+      change: 'Değiştir',
+      young: 'Bu oyun henüz sana göre değil.',
+      locked: 'Verilen doğum tarihi nedeniyle bu hesap askıya alındı ve 30 gün sonra silinecek. Tarih yanlışsa bir ebeveyn support@alazy.app adresine yazabilir.'
     },
 
     pf: {

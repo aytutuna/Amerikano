@@ -6,6 +6,8 @@ const { execFileSync } = require('child_process');
 const allowed = [
   // the shop asks the server to sync right after its sheet opened, gets 429 and the app waits out the gap on purpose
   /429.*\/api\/shop\/sync/,
+  // a date that is too young locks the account, and the next profile read is refused
+  /403.*\/api\/(born|me)$/,
   // the admin spec tries a wrong key first
   /401.*\/admin\/api\//,
   // the site spec asks for addresses that do not exist
@@ -31,10 +33,20 @@ const test = base.test.extend({
   },
 });
 
+// the date of birth the sign-in page asks for: nothing is preset, so each part is picked and the date confirmed
+async function pickBorn(page, iso) {
+  const [y, m, d] = (iso || '1990-01-15').split('-').map(Number);
+  await page.selectOption('[data-k=born-y]', String(y));
+  await page.selectOption('[data-k=born-m]', String(m));
+  await page.selectOption('[data-k=born-d]', String(d));
+  await page.click('[data-k=born-yes]');
+}
+
 // the sign-in page, then a guest account, then the lobby with the server connected
 async function guest(page, lang) {
   if (lang) await page.addInitScript(l => localStorage.setItem('amerikano.settings', JSON.stringify({ lang: l, speed: 'fast' })), lang);
   await page.goto(process.env.AMK_WEB + '/');
+  await pickBorn(page);
   await page.click('[data-k=guest]');
   await page.waitForSelector('[data-k=quick]');
 }
@@ -83,4 +95,4 @@ async function fakeStore(page) {
   });
 }
 
-module.exports = { test, expect: base.expect, guest, signedIn, fakeStore, sql };
+module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, sql };

@@ -1,8 +1,9 @@
-const { test, expect, guest, signedIn, fakeStore, sql } = require('./fixtures');
+const { test, expect, guest, pickBorn, signedIn, fakeStore, sql } = require('./fixtures');
 
 test('guest sign-in reaches the lobby', async ({ page }) => {
   await page.goto(process.env.AMK_WEB + '/');
   await expect(page.locator('[data-k=guest]')).toBeVisible();
+  await pickBorn(page);
   await page.click('[data-k=guest]');
   await expect(page.locator('[data-k=me]')).toBeVisible();
   await expect(page.locator('[data-k=quick]')).toBeEnabled();
@@ -178,6 +179,7 @@ async function otherGuest(browser, path) {
   await page.route('**/api/guest', route => route.continue({ headers: Object.assign({}, route.request().headers(), { 'cf-connecting-ip': ip }) }));
   await page.addInitScript(() => localStorage.setItem('amerikano.settings', JSON.stringify({ lang: 'en', speed: 'fast' })));
   await page.goto(process.env.AMK_WEB + path);
+  await pickBorn(page);
   await page.click('[data-k=guest]');
   await page.waitForSelector('[data-k=quick]');
   return { ctx, page };
@@ -261,7 +263,7 @@ async function waitingSeat(page) {
   let n = Math.floor(Math.random() * 15000);
   const account = async () => {
     n++;
-    const r = await fetch(process.env.AMK_API + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.7.' + Math.floor(n / 250) + '.' + (n % 250) } });
+    const r = await fetch(process.env.AMK_API + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.7.' + Math.floor(n / 250) + '.' + (n % 250) }, body: JSON.stringify({ born: '1990-01-15' }) });
     const g = await r.json();
     return g.id + '.' + g.secret;
   };

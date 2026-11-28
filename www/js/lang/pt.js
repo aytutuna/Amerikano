@@ -439,6 +439,19 @@
       fail: 'Não deu certo. Tente de novo.'
     },
 
+    born: {
+      title: 'Data de nascimento',
+      why: 'Serve para definir as regras para a sua idade. Não pode ser alterada depois.',
+      day: 'Dia',
+      month: 'Mês',
+      year: 'Ano',
+      sure: v => 'Você escolheu ' + v.date + '. Está certo?',
+      yes: 'Sim',
+      change: 'Alterar',
+      young: 'Este jogo ainda não é para você.',
+      locked: 'Esta conta está suspensa por causa da data de nascimento informada e será excluída em 30 dias. Se a data estiver errada, um responsável pode escrever para support@alazy.app.'
+    },
+
     pf: {
       title: 'Perfil',
       level: v => 'Nível ' + v.n,

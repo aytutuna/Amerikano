@@ -11,7 +11,7 @@ var UI = (function () {
   // set when Cancel is pressed, so a count update already on its way does not bring the sheet back
   let leaving = false;
   // net is wait, up, down or replaced
-  const at = { tab: 'rooms', net: 'wait', stakes: null, entry: 10, n: {}, gate: '' };
+  const at = { tab: 'rooms', net: 'wait', stakes: null, entry: 10, n: {}, gate: '', born: null };
 
   function button(label, kind, fn) {
     const b = node('button', 'btn ' + kind, label);
@@ -516,25 +516,26 @@ var UI = (function () {
     at.tab = 'rooms';
     at.stakes = null;
     at.gate = '';
+    at.born = null;
     draw();
   }
 
   function signApple() {
     at.gate = 'busy';
     draw();
-    Apple.signIn().then(c => Account.signIn(c)).then(enter, fail);
+    Apple.signIn().then(c => Account.signIn(c, 'apple', at.born)).then(enter, fail);
   }
 
   function signGoogle(cred) {
     at.gate = 'busy';
     draw();
-    cred.then(c => Account.signIn(c, 'google')).then(enter, fail);
+    cred.then(c => Account.signIn(c, 'google', at.born)).then(enter, fail);
   }
 
   function signGuest() {
     at.gate = 'busy';
     draw();
-    Account.ensure().then(enter, fail);
+    Account.ensure(at.born).then(enter, fail);
   }
 
   function enter() {
@@ -545,7 +546,9 @@ var UI = (function () {
   function fail(e) {
     // the account came through but its profile did not; the lobby has the offline card for that
     if (Account.has()) return enter();
-    at.gate = e.cancelled ? '' : e instanceof TypeError || e.status >= 500 ? 'down' : 'fail';
+    if (e.message === 'young') Born.refuse();
+    if (e.message === 'young' || e.message === 'born') at.born = null;
+    at.gate = e.cancelled || e.message === 'young' ? '' : e.message === 'locked' ? 'locked' : e instanceof TypeError || e.status >= 500 ? 'down' : 'fail';
     draw();
   }
 
@@ -569,27 +572,55 @@ var UI = (function () {
     const box = node('main', 'gate-box');
     const pn = node('section', 'paper gate');
     pn.appendChild(node('h2', 'gate-t', t('start.title')));
+    // a date that is too young, or an account locked for it, goes no further
+    if (at.gate === 'locked' || Born.refused()) {
+      pn.appendChild(node('p', 'gate-s', t(at.gate === 'locked' ? 'born.locked' : 'born.young')));
+      box.appendChild(pn);
+      home.appendChild(box);
+      return;
+    }
     if (down) {
       pn.appendChild(node('p', 'gate-s', t('nonet.down')));
       const p = node('p', 'note', t('nonet.downNote'));
       p.setAttribute('role', 'alert');
       pn.appendChild(p);
     } else pn.appendChild(node('p', 'gate-s', t(Apple.can() || Google.can() ? 'signin.lead' : 'signin.leadGuest')));
+    if (at.born) {
+      const line = node('p', 'note', t('born.title') + ': ' + Born.text(at.born));
+      pn.appendChild(line);
+      if (!busy) {
+        const c = button(t('born.change'), 'quiet', () => { at.born = null; draw(); });
+        c.dataset.k = 'born-edit';
+        pn.appendChild(c);
+      }
+    } else {
+      pn.appendChild(Born.picker(iso => {
+        if (Born.under(iso)) Born.refuse();
+        else at.born = iso;
+        draw();
+      }));
+      const priv = node('a', 'btn quiet', t('set.privacy'));
+      priv.href = 'https://amerikano.pages.dev/privacy.html';
+      priv.target = '_blank';
+      priv.rel = 'noopener';
+      pn.appendChild(priv);
+    }
+    const off = busy || !at.born;
     if (Apple.can()) {
       const a = appleButton(signApple);
       a.dataset.k = 'apple';
-      a.disabled = busy;
+      a.disabled = off;
       pn.appendChild(a);
     }
     if (Google.can()) {
       const gb = googleButton(signGoogle);
       gb.dataset.k = 'google';
-      hold(gb, busy);
+      hold(gb, off);
       pn.appendChild(gb);
     }
     const g = button(t('signin.guest'), 'primary', signGuest);
     g.dataset.k = 'guest';
-    g.disabled = busy;
+    g.disabled = off;
     pn.appendChild(g);
     if (down) {
       const tr = button(t('start.go'), 'quiet', setup);
@@ -940,12 +971,50 @@ var UI = (function () {
       at.net = 'wait';
       draw();
     }
-    Account.ensure().then(() => Account.refresh()).then(() => {
-      Net.up();
-      Push.start();
-      Shop.start();
-      redraw();
-    }, down);
+    Account.ensure().then(() => Account.refresh()).then(me => (me.born ? start() : askBorn(start)), e => (e.message === 'locked' ? lock() : down()));
+  }
+
+  function start() {
+    Net.up();
+    Push.start();
+    Shop.start();
+    redraw();
+  }
+
+  // An account made before the date was asked for answers once, before the lobby opens. A date that is too young locks it.
+  function askBorn(done) {
+    const body = node('div');
+    const h = Sheet.open({ kind: 'center', dismiss: false, title: t('born.title'), body: body });
+    body.appendChild(Born.picker(iso => {
+      Account.born(iso).then(() => { h.close(); done(); }, e => {
+        h.close();
+        if (e.message === 'young') lock();
+        else down();
+      });
+    }));
+  }
+
+  // the account is on hold; the only way on is to sign out
+  function lock() {
+    Born.refuse();
+    Net.cancel();
+    at.net = 'locked';
+    draw();
+  }
+
+  function lockedView() {
+    const home = $('home');
+    home.hidden = false;
+    home.textContent = '';
+    const pn = node('section', 'paper gate');
+    pn.appendChild(node('h2', 'gate-t', t('start.title')));
+    pn.appendChild(node('p', 'gate-s', t('born.locked')));
+    const out = button(t('set.out'), 'quiet', signOut);
+    out.dataset.k = 'out';
+    pn.appendChild(out);
+    const box = node('main', 'gate-box');
+    box.appendChild(pn);
+    home.appendChild(box);
   }
 
   function down() {
@@ -1452,6 +1521,7 @@ var UI = (function () {
   // The lobby is the home screen: the stake rooms, the friends and the leaderboard.
   function draw() {
     if (!Account.has()) return gate();
+    if (at.net === 'locked') return lockedView();
     if (later) {
       const c = later;
       later = null;

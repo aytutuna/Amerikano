@@ -1,4 +1,4 @@
-const { test, expect, guest } = require('./fixtures');
+const { test, expect, guest, pickBorn, sql } = require('./fixtures');
 
 // A native shell with Capacitor's Preferences plugin, backed by sessionStorage so it outlives a reload. The mode says how the
 // plugin behaves: ok, reject (every call fails) or slow (a read comes back after the splash screen has gone).
@@ -65,6 +65,7 @@ test('signing out and deleting the account clear the plugin and tell the server'
   await expect.poll(status).toBe(401);
 
   await page.reload();
+  await pickBorn(page);
   await page.click('[data-k=guest]');
   await page.waitForSelector('[data-k=quick]');
   expect(await stored(page)).not.toBeNull();
@@ -107,6 +108,7 @@ test('pressing guest while the read is out signs in as the stored account', asyn
   const made = [];
   page.on('request', r => { if (r.url().endsWith('/api/guest')) made.push(r.url()); });
   await page.reload();
+  await pickBorn(page);
   await page.click('[data-k=guest]');
   await page.waitForSelector('[data-k=quick]', { timeout: 20000 });
   expect(made).toEqual([]);
@@ -130,12 +132,81 @@ test('the google button hands its credential to the server and the account opens
   const sent = [];
   await page.route('**/api/google', async route => {
     sent.push(route.request().postDataJSON());
-    route.fulfill({ json: await (await page.request.post(process.env.AMK_API + '/api/guest', { headers: { 'cf-connecting-ip': '10.2.0.' + (1 + Math.floor(Math.random() * 250)) } })).json() });
+    route.fulfill({ json: await (await page.request.post(process.env.AMK_API + '/api/guest', { data: { born: '1990-01-15' }, headers: { 'cf-connecting-ip': '10.2.0.' + (1 + Math.floor(Math.random() * 250)) } })).json() });
   });
   await page.goto(process.env.AMK_WEB + '/');
+  await pickBorn(page);
   await page.click('[data-k=google] [data-g]');
   await page.waitForSelector('[data-k=quick]');
   expect(sent).toHaveLength(1);
   expect(sent[0].token).toBe('tok');
   expect(sent[0].nonce).toMatch(/^n\d+$/);
+  expect(sent[0].born).toBe('1990-01-15');
+});
+
+test('the sign-in buttons stay off until a date of birth is picked and confirmed', async ({ page }) => {
+  await page.goto(process.env.AMK_WEB + '/');
+  await expect(page.locator('[data-k=guest]')).toBeDisabled();
+  expect(await page.locator('[data-k=born-y]').inputValue()).toBe('');
+  // no age or limit is named next to the picker
+  expect((await page.locator('.gate p').allInnerTexts()).join(' ')).not.toMatch(/\d/);
+  await page.selectOption('[data-k=born-y]', '1990');
+  await page.selectOption('[data-k=born-m]', '1');
+  await expect(page.locator('[data-k=guest]')).toBeDisabled();
+  await page.selectOption('[data-k=born-d]', '15');
+  await expect(page.locator('.born-ask')).toContainText('1990');
+  await expect(page.locator('[data-k=guest]')).toBeDisabled();
+  await page.click('[data-k=born-change]');
+  await expect(page.locator('[data-k=born-y]')).toBeVisible();
+  await page.selectOption('[data-k=born-d]', '16');
+  await page.click('[data-k=born-yes]');
+  await expect(page.locator('[data-k=guest]')).toBeEnabled();
+  await page.click('[data-k=born-edit]');
+  await expect(page.locator('[data-k=born-y]')).toBeVisible();
+  await expect(page.locator('[data-k=guest]')).toBeDisabled();
+});
+
+test('a date that is too young is turned away on the page, sends nothing and is remembered', async ({ page }) => {
+  const sent = [];
+  page.on('request', r => { if (/\/api\/(guest|apple|google)$/.test(r.url())) sent.push(r.url()); });
+  await page.goto(process.env.AMK_WEB + '/');
+  await pickBorn(page, (new Date().getUTCFullYear() - 12) + '-12-31');
+  await expect(page.locator('.gate-s')).toContainText('not for you yet');
+  await expect(page.locator('[data-k=guest]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.gate-s')).toContainText('not for you yet');
+  await expect(page.locator('[data-k=guest]')).toHaveCount(0);
+  expect(sent).toEqual([]);
+});
+
+// an account made before the date was asked for
+async function undated(page) {
+  await guest(page);
+  const id = await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
+  sql("UPDATE players SET born = NULL WHERE id = '" + id + "'");
+  await page.reload();
+  await expect(page.locator('.sheet [data-k=born-y]')).toBeVisible();
+}
+
+test('an account without a date is asked once before the lobby opens', async ({ page }) => {
+  await undated(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sheet [data-k=born-y]')).toBeVisible();
+  await pickBorn(page);
+  await expect(page.locator('[data-k=quick]')).toBeEnabled();
+  expect(await page.evaluate(() => Account.me().born)).toBe(true);
+  await page.reload();
+  await expect(page.locator('[data-k=quick]')).toBeEnabled();
+  await expect(page.locator('.sheet')).toHaveCount(0);
+});
+
+test('an account whose owner gives a date that is too young is locked', async ({ page }) => {
+  await undated(page);
+  await pickBorn(page, (new Date().getUTCFullYear() - 12) + '-12-31');
+  await expect(page.locator('.gate-s')).toContainText('deleted after 30 days');
+  await expect(page.locator('[data-k=quick]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.gate-s')).toContainText('deleted after 30 days');
+  await page.click('[data-k=out]');
+  await expect(page.locator('.gate-s')).toContainText('not for you yet');
 });

@@ -24,6 +24,7 @@ var Net = (function () {
   }
 
   function msg(k, m) {
+    if (k === 'locked') return t('born.locked');
     const s = t('net.err.' + k, { n: m && (m.need !== undefined ? m.need : Math.ceil(m.left / 60000)) });
     return s === 'net.err.' + k ? t('net.err.other') : s;
   }

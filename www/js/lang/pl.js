@@ -440,6 +440,19 @@
       fail: 'Nie udało się. Spróbuj jeszcze raz.'
     },
 
+    born: {
+      title: 'Data urodzenia',
+      why: 'Dzięki niej ustawiamy zasady odpowiednie dla twojego wieku. Nie można jej potem zmienić.',
+      day: 'Dzień',
+      month: 'Miesiąc',
+      year: 'Rok',
+      sure: v => 'Wybrano ' + v.date + '. Czy to się zgadza?',
+      yes: 'Tak',
+      change: 'Zmień',
+      young: 'Ta gra nie jest jeszcze dla ciebie.',
+      locked: 'To konto jest wstrzymane z powodu podanej daty urodzenia i zostanie usunięte po 30 dniach. Jeśli data jest błędna, rodzic może napisać na support@alazy.app.'
+    },
+
     pf: {
       title: 'Profil',
       level: v => 'Poziom ' + v.n,

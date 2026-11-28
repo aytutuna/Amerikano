@@ -116,10 +116,10 @@ var Account = (function () {
   };
 
   // the guest account is made on first use
-  A.ensure = async () => {
+  A.ensure = async born => {
     await ready;
     if (!acc) {
-      making = making || call('POST', '/api/guest').finally(() => { making = null; });
+      making = making || call('POST', '/api/guest', { born: born }).finally(() => { making = null; });
       const g = await making;
       if (!acc) {
         acc = g;
@@ -130,9 +130,9 @@ var Account = (function () {
   };
 
   // c is {token, nonce, code} from Apple, or {token, nonce} from Google when via is 'google'; the account linked
-  // to that ID replaces the stored one
-  A.signIn = async (c, via) => {
-    const g = await call('POST', '/api/' + (via || 'apple'), c);
+  // to that ID replaces the stored one. born is the date of birth, which only a new account uses.
+  A.signIn = async (c, via, born) => {
+    const g = await call('POST', '/api/' + (via || 'apple'), Object.assign({}, c, { born: born }));
     acc = g;
     me = null;
     keep(KEY, g);
@@ -141,6 +141,9 @@ var Account = (function () {
   };
 
   A.link = async (c, via) => set(await call('POST', '/api/' + (via || 'apple') + '/link', c));
+
+  // the one-time answer of an account made before the date was asked for
+  A.born = async iso => set(await call('POST', '/api/born', { born: iso }));
 
   A.reroll = async () => set(await call('POST', '/api/name'));
   A.look = async avatar => set(await call('POST', '/api/avatar', { avatar: avatar }));

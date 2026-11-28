@@ -28,11 +28,11 @@ test('the admin page asks for the key and saves a setting', async ({ page }) => 
 test('the admin page mutes a player from the report list', async ({ page }) => {
   const api = process.env.AMK_API;
   // the server lets one address make three guests a minute
-  const made = await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.7.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) } });
+  const made = await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.7.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) }, body: JSON.stringify({ born: '1990-01-15' }) });
   const target = await made.json();
-  const sender = await (await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.8.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) } })).json();
+  const sender = await (await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.8.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) }, body: JSON.stringify({ born: '1990-01-15' }) })).json();
   // a profile report, so there is a row to pick the player from
-  const aged = await (await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.6.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) } })).json();
+  const aged = await (await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': '10.6.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250) }, body: JSON.stringify({ born: '1990-01-15' }) })).json();
   const rep = await fetch(api + '/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + aged.id + '.' + aged.secret }, body: JSON.stringify({ pid: target.id, ctx: 'profile', text: 'rude ' + target.id.slice(0, 8) }) });
   expect(rep.status).toBe(200);
   const dm = () => fetch(api + '/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + target.id + '.' + target.secret }, body: JSON.stringify({ to: sender.id, text: 'hi' }) }).then(r => r.json());
