@@ -347,7 +347,7 @@ var Shop = (function () {
         Catalog.PACKS.forEach((n, i) => grid.appendChild(packTile(n, i, draw)));
         body.appendChild(grid);
         if (!live()) body.appendChild(note(t(platform() === 'android' ? 'shop.android' : 'shop.web')));
-        else if (!me.apple) body.appendChild(note(t('shop.guest')));
+        else if (!Account.signed(me)) body.appendChild(note(t('shop.guest')));
         body.appendChild(note(t('shop.earn', { n: Catalog.MATCH, cap: Catalog.DAILY, got: state.earned })));
         body.appendChild(note(t('shop.rule')));
       } else {

@@ -69,7 +69,7 @@ var UI = (function () {
     let lv = Settings.get('level') === 'sharp' ? 'sharp' : 'relaxed';
     const me = Account.me();
     // a friend table can be for any stake in tens; a guest can only play for nothing
-    let sk = me && me.apple && me.chips >= at.entry * 100 ? 100 : 0;
+    let sk = Account.signed(me) && me.chips >= at.entry * 100 ? 100 : 0;
     const form = node('div', 'form' + (room ? ' one' : ''));
     const saved = App.saved();
 
@@ -106,7 +106,7 @@ var UI = (function () {
         });
         stake.appendChild(inp);
         stake.appendChild(node('p', 'note', t('hall.stakeHint')));
-        if (me && !me.apple) stake.appendChild(node('p', 'note', t('net.err.guest')));
+        if (me && !Account.signed(me)) stake.appendChild(node('p', 'note', t('net.err.guest')));
         form.appendChild(stake);
       }
       if (saved && !room) form.appendChild(node('p', 'note', t('setup.replace')));
@@ -124,7 +124,7 @@ var UI = (function () {
       problem: () => {
         if (!room) return null;
         if (!Number.isInteger(sk) || sk < 0 || sk % 10 || sk > 1e9) return 'hall.stakeBad';
-        if (sk && !(me && me.apple)) return 'net.err.guest';
+        if (sk && !Account.signed(me)) return 'net.err.guest';
         return me && me.chips >= at.entry * sk ? null : 'net.err.poor';
       },
       get: () => {
@@ -255,7 +255,7 @@ var UI = (function () {
       const acct = Account.has() && Account.me() && !App.active() ? Account.me() : null;
       const ex = node('div', 'exit');
       if (acct) {
-        if (acct.apple) ex.appendChild(button(t('set.out'), 'quiet', () => { h.close(); signOut(); }));
+        if (Account.signed(acct)) ex.appendChild(button(t('set.out'), 'quiet', () => { h.close(); signOut(); }));
         ex.appendChild(button(t('pf.delete'), 'quiet', () => { h.close(); profile(true); }));
       }
       // absolute, so the apps open it in the browser instead of inside the game
@@ -953,7 +953,7 @@ var UI = (function () {
   // why a table is shut to this player, as the line for its card, or null; guests sit only at the two smallest tables
   function shut(me, s) {
     if (!me) return t('hall.locked');
-    if (!me.apple && s > 500) return t('hall.lockGuest');
+    if (!Account.signed(me) && s > 500) return t('hall.lockGuest');
     if (me.level < at.gate[s]) return t('hall.level', { n: at.gate[s] });
     if (me.cool && me.cool.until > Date.now() && s >= me.cool.stake) return t('hall.cool', { n: Math.ceil((me.cool.until - Date.now()) / 60000) });
     return me.chips < at.entry * s ? t('hall.locked') : null;
@@ -1023,7 +1023,7 @@ var UI = (function () {
   function cupCards(me) {
     const list = node('div', 'rooms cups');
     for (const buy of BUYS) {
-      const why = !me ? t('hall.locked') : !me.apple ? t('hall.lockGuest') : me.level < at.cupGate[buy] ? t('hall.level', { n: at.cupGate[buy] }) : me.chips < buy ? t('hall.locked') : null;
+      const why = !me ? t('hall.locked') : !Account.signed(me) ? t('hall.lockGuest') : me.level < at.cupGate[buy] ? t('hall.level', { n: at.cupGate[buy] }) : me.chips < buy ? t('hall.locked') : null;
       const ok = !why;
       const b = raw('room', () => {
         leaving = false;

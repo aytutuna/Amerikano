@@ -103,6 +103,8 @@ var Account = (function () {
   A.has = () => !!acc;
   A.auth = () => acc && acc.id + '.' + acc.secret;
   A.me = () => me;
+  // an Apple or a Google account is behind the key; anything else is a guest
+  A.signed = p => !!(p && (p.apple || p.google));
   A.id = () => acc && acc.id;
   A.call = call;
 
