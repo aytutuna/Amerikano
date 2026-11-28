@@ -432,6 +432,10 @@ async function math() {
   assert.deepStrictEqual([cupBarred(p(1, true), 1000), cupBarred(p(10, true), 5000), cupBarred(p(20, true), 25000)], [null, null, null]);
   assert.deepStrictEqual(cupBarred(p(19, true), 25000), { k: 'level', need: 20 });
   assert.deepStrictEqual(cupBarred(p(30, false), 1000), { k: 'guest' });
+  const g = { level: 30, apple: null, google: 'x', pub_games: 10 };
+  assert.strictEqual(barred(g, 2500, false), null, 'a Google account is signed in for a friend table with a stake');
+  assert.strictEqual(barred(g, 10000, true), null);
+  assert.strictEqual(cupBarred(g, 5000), null, 'and for a cup');
   console.log('payout: the held amount back plus chips at stake/10, the worst loss is covered');
 }
 
@@ -791,6 +795,69 @@ async function accounts() {
 }
 
 const b64u = x => Buffer.from(x).toString('base64url');
+
+// The age rule is one function: a year counts as old enough only when it is more than the limit back, so no one gets in early.
+async function age() {
+  const { adultOf, youngOf, limits, validAges } = await import('../src/age.js');
+  const ages = { min: { '*': 13 }, adult: { '*': 18, KR: 19 } };
+  const now = Date.UTC(2026, 5, 1);
+  const y = 2026;
+  assert.deepStrictEqual([limits(ages, 'CA'), limits(ages, 'KR'), limits(ages, null)], [{ min: 13, adult: 18 }, { min: 13, adult: 19 }, { min: 13, adult: 18 }]);
+  const adult = (born, country) => adultOf({ born, country }, ages, now);
+  assert.strictEqual(adult(null, 'CA'), false, 'no year, not an adult');
+  assert.deepStrictEqual([y - 18, y - 19, y - 20].map(b => adult(b, 'CA')), [false, true, true], 'adult only from 19 years back');
+  assert.deepStrictEqual([y - 19, y - 20, y - 21].map(b => adult(b, 'KR')), [false, true, true], 'and 20 in South Korea');
+  assert.deepStrictEqual([y - 13, y - 14, y - 15].map(b => youngOf(b, ages, 'CA', now)), [true, false, false], 'playing from 14 years back');
+  assert.strictEqual(youngOf(y, ages, 'TR', now), true);
+  assert.strictEqual(youngOf(y - 14, ages, 'TR', now + 365 * DAY), false, 'the year turns with the clock');
+  assert.deepStrictEqual([ages, { min: { '*': 15 }, adult: { '*': 18, TR: 21 } }, { min: { '*': 13 }, adult: { '*': 19 } }].map(validAges), [true, true, true]);
+  for (const bad of [null, {}, { min: { '*': 13 } }, { min: { '*': 12 }, adult: { '*': 18 } }, { min: { '*': 13 }, adult: { '*': 17 } }, { min: { KR: 13 }, adult: { '*': 18 } }, { min: { '*': 13 }, adult: { '*': 18, kr: 19 } }, { min: { '*': 13 }, adult: { '*': 18.5 } }, { min: { '*': 13 }, adult: { '*': 18 }, x: 1 }]) {
+    assert.strictEqual(validAges(bad), false, JSON.stringify(bad));
+  }
+  console.log('age: adult and playing limits from a year, per country');
+
+  // the setting is read on every request, so an edit works for the next player
+  const a = await guest();
+  sql("UPDATE players SET born = " + (new Date().getUTCFullYear() - 19) + ", country = 'TR' WHERE id = " + who(a));
+  const prof = async () => (await call('GET', '/api/me', a)).body;
+  assert.deepStrictEqual([(await prof()).born, (await prof()).minor], [true, false]);
+  const set = v => adm('POST', 'settings', ADMIN, { key: 'ages', value: JSON.stringify(v) }, '10.9.3.1');
+  assert.strictEqual((await set({ min: { '*': 13 }, adult: { '*': 18, TR: 21 } })).status, 200);
+  assert.strictEqual((await prof()).minor, true, 'Turkey moved to 21 without a restart');
+  assert.strictEqual((await set({ min: { '*': 13 } })).status, 400, 'a bad shape is refused');
+  assert.strictEqual((await adm('POST', 'settings', ADMIN, { key: 'ages', value: 'x' }, '10.9.3.1')).status, 400);
+  assert.strictEqual((await prof()).minor, true, 'and changes nothing');
+  assert.strictEqual((await set({ min: { '*': 13 }, adult: { '*': 18, KR: 19 } })).status, 200);
+  assert.strictEqual((await prof()).minor, false);
+  const fresh = (await call('GET', '/api/me', await guest())).body;
+  assert.deepStrictEqual([fresh.born, fresh.minor, fresh.signed, fresh.google], [false, true, false, false], 'a new account has no year and counts as a minor');
+  console.log('age: the admin setting changes the limits at once');
+
+  // a Google identity is as good as an Apple one
+  const gg = await guest();
+  sql("UPDATE players SET google = 'g-" + gg.id + "' WHERE id = " + who(gg));
+  const gme = (await call('GET', '/api/me', gg)).body;
+  assert.deepStrictEqual([gme.signed, gme.google, gme.apple], [true, true, false]);
+
+  // a banned account with both identities that deletes itself keeps both hashes, and one unban lifts both
+  const both = await guest();
+  sql("UPDATE players SET apple = 'a-" + both.id + "', apple_refresh = 'rt.both', apple_client = 'x', google = 'g-" + both.id + "' WHERE id = " + who(both));
+  assert.strictEqual((await adm('POST', 'ban', ADMIN, { id: both.id }, '10.9.3.2')).status, 200);
+  assert.strictEqual((await call('DELETE', '/api/me', both)).status, 200);
+  const ids = () => sql('SELECT count(*) AS n FROM kept_ids WHERE player = ' + who(both))[0].n;
+  const hashes = sql('SELECT hash FROM kept_ids WHERE player = ' + who(both)).map(r => "'" + r.hash + "'").join(', ');
+  const banned = () => sql('SELECT count(*) AS n FROM banned_ids WHERE hash IN (' + hashes + ')')[0].n;
+  assert.deepStrictEqual([ids(), banned()], [2, 2], 'one hash for each identity');
+  const T = Date.UTC(2031, 5, 21, 3, 5);
+  sql("UPDATE kept SET until = " + (T - DAY) + " WHERE player = " + who(both));
+  await tick(T);
+  assert.strictEqual(sql('SELECT count(*) AS n FROM kept WHERE player = ' + who(both))[0].n, 1, 'the row stays while a hash is left');
+  assert.strictEqual((await adm('POST', 'unban', ADMIN, { id: both.id }, '10.9.3.2')).status, 200);
+  assert.deepStrictEqual([ids(), banned()], [0, 0]);
+  await tick(T + DAY);
+  assert.strictEqual(sql('SELECT count(*) AS n FROM kept WHERE player = ' + who(both))[0].n, 0, 'and goes once none is');
+  console.log('age: a Google account is signed in, both identities of a banned account are kept and lifted together');
+}
 
 async function apple() {
   const pair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -7089,6 +7156,7 @@ process.on('unhandledRejection', e => {
   await sec('schema', () => schema());
   await sec('math', () => math());
   await sec('accounts', () => accounts());
+  await sec('age', () => age());
   await sec('apple', () => apple());
   await sec('races', () => races());
   await sec('solo', () => solo());

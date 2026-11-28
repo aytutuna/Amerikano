@@ -2,6 +2,7 @@ import Names from '../../www/js/names.js';
 import Avatar from '../../www/js/avatar.js';
 import Catalog from '../../www/js/catalog.js';
 import { identity, refresh, revoke } from './apple.js';
+import { agesOf, adultOf } from './age.js';
 import { REGIONS, DEFAULT, regionOf } from './region.js';
 import { LANGS } from './text.js';
 
@@ -250,8 +251,8 @@ export async function who(db, id) {
 
 export const isVip = (p, now = Date.now()) => p.vip_until > now;
 
-// a guest has no Apple account behind the key
-export const signedIn = p => !!p.apple;
+// a guest has no Apple or Google account behind the key
+export const signedIn = p => !!(p.apple || p.google);
 
 // the items a player wears, by slot; the felt is only for their own table. VIP items come off when the subscription ends.
 export function worn(p, slots = Catalog.WORN, now = Date.now()) {
@@ -281,7 +282,7 @@ export function reward(p, at = Date.now()) {
   return 500 + 250 * (Math.floor(p.daily_at / DAY) === Math.floor(at / DAY) - 1 ? Math.min(p.streak + 1, 7) : 1);
 }
 
-function profile(p) {
+function profile(p, ages) {
   const last = Math.floor(p.daily_at / DAY);
   const now = today();
   return {
@@ -290,6 +291,10 @@ function profile(p) {
     daily: { ready: last < now, streak: last >= now - 1 ? p.streak : 0, reward: reward(p) },
     bailout: p.chips < MIN_ROOM && Math.floor(p.bail_at / DAY) < now,
     apple: !!p.apple,
+    google: !!p.google,
+    signed: signedIn(p),
+    born: !!p.born,
+    minor: !adultOf(p, ages),
     cool: p.cool_until > Date.now() ? { until: p.cool_until, stake: p.cool_stake } : null,
     typed: !!p.typed,
     voice: !!p.voice,
@@ -544,10 +549,13 @@ export async function api(request, env, ctx) {
     // deleting must not undo a ban: the Apple identity is kept as a hash so the same ID cannot start over, and the rows behind
     // the ban stay for a year (reports, chips, matches, leaves, flags and trade phrases of the player)
     const keep = !!p.banned;
-    const h = p.banned && p.apple ? await hash('apple:' + p.apple) : null;
+    const ids = [];
+    if (keep && p.apple) ids.push(await hash('apple:' + p.apple));
+    if (keep && p.google) ids.push(await hash('google:' + p.google));
     await db.batch([
-      ...(h ? [db.prepare('INSERT OR IGNORE INTO banned_ids (hash, at) VALUES (?, ?)').bind(h, Date.now())] : []),
-      ...(keep ? [db.prepare('INSERT OR REPLACE INTO kept (player, hash, until) VALUES (?, ?, ?)').bind(p.id, h, Date.now() + 365 * 86400000)] : []),
+      ...ids.map(h => db.prepare('INSERT OR IGNORE INTO banned_ids (hash, at) VALUES (?, ?)').bind(h, Date.now())),
+      ...ids.map(h => db.prepare('INSERT OR IGNORE INTO kept_ids (player, hash) VALUES (?, ?)').bind(p.id, h)),
+      ...(keep ? [db.prepare('INSERT OR REPLACE INTO kept (player, until) VALUES (?, ?)').bind(p.id, Date.now() + 365 * 86400000)] : []),
       db.prepare('DELETE FROM sessions WHERE player = ?').bind(p.id),
       db.prepare('DELETE FROM devices WHERE player = ?').bind(p.id),
       ...(keep ? [] : [db.prepare('DELETE FROM chip_log WHERE player = ?').bind(p.id)]),
@@ -573,7 +581,7 @@ export async function api(request, env, ctx) {
     // an old client that did not warn can still tell the player the subscription is theirs to stop
     return json({ ok: true, vip: isVip(p) });
   }
-  if (path === '/api/me' && method === 'GET') return json(profile(p));
+  if (path === '/api/me' && method === 'GET') return json(profile(p, await agesOf(db)));
   if (path === '/api/signout' && method === 'POST') return signout(env, p, request);
   if (path === '/api/device' && method === 'DELETE') {
     const b = await body(request);
@@ -599,5 +607,5 @@ export async function api(request, env, ctx) {
   else return fail('nope', 404);
   if (err) return err;
   const row = await db.prepare('SELECT * FROM players WHERE id = ?').bind(p.id).first();
-  return row ? json(profile(row)) : fail('auth', 401);
+  return row ? json(profile(row, await agesOf(db))) : fail('auth', 401);
 }

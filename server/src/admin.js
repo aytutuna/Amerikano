@@ -2,8 +2,9 @@ import { json, fail, credit } from './account.js';
 import { middle } from './flow.js';
 import { releaseHeld, returnHeld } from './friend.js';
 import { wipe, sandboxers } from './shop.js';
+import { validAges } from './age.js';
 
-const KEYS = ['strong', 'chipsoff'];
+const KEYS = ['strong', 'chipsoff', 'ages'];
 const STRONG = ['100', '500', '2500', '10000', '50000', 'cup1000', 'cup5000', 'cup25000'];
 const ID = /^[0-9a-f]{32}$/;
 const DAY = 86400000;
@@ -24,6 +25,7 @@ function valid(key, value) {
   if (key === 'chipsoff') return /^([A-Z]{2}(,[A-Z]{2})*)?$/.test(value);
   try {
     const o = JSON.parse(value);
+    if (key === 'ages') return validAges(o);
     return !!o && typeof o === 'object' && Object.keys(o).length === STRONG.length && STRONG.every(k => Number.isInteger(o[k]) && o[k] >= 0 && o[k] <= 9);
   } catch (e) {
     return false;
@@ -154,11 +156,11 @@ async function unban(env, b) {
   const p = await find(env.DB, b.id);
   if (!p) {
     // a banned account that deleted itself leaves only the hash of its identity; lifting removes that
-    const k = ID.test(b.id) ? await env.DB.prepare('SELECT hash FROM kept WHERE player = ?').bind(b.id).first() : null;
-    if (!k || !k.hash) return fail('nobody', 404);
+    const k = ID.test(b.id) ? await env.DB.prepare('SELECT 1 FROM kept_ids WHERE player = ?').bind(b.id).first() : null;
+    if (!k) return fail('nobody', 404);
     await env.DB.batch([
-      env.DB.prepare('DELETE FROM banned_ids WHERE hash = ?').bind(k.hash),
-      env.DB.prepare('UPDATE kept SET hash = NULL WHERE player = ?').bind(b.id)
+      env.DB.prepare('DELETE FROM banned_ids WHERE hash IN (SELECT hash FROM kept_ids WHERE player = ?)').bind(b.id),
+      env.DB.prepare('DELETE FROM kept_ids WHERE player = ?').bind(b.id)
     ]);
     await logAdmin(env.DB, 'admin', 'unban', b.id, { deleted: true });
     return json({ ok: true });
