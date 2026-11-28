@@ -886,6 +886,18 @@ async function apple() {
   assert.strictEqual(sql("SELECT count(*) AS n FROM players WHERE id = '" + bd.body.id + "'")[0].n, 0);
   assert.deepStrictEqual(evidence(bd.body.id), before, 'the records behind the ban stay');
   assert.strictEqual(heldRows(), 1, 'so do the chips held for the admin');
+  // with nobody left to credit, Release fails and the row stays held; Return still settles it
+  const bdHeld = () => sql("SELECT state FROM held WHERE player = '" + bd.body.id + "'")[0].state;
+  const bdId = sql("SELECT id FROM held WHERE player = '" + bd.body.id + "'")[0].id;
+  assert.strictEqual((await adm('POST', 'release', ADMIN, { id: bdId }, '10.9.2.2')).status, 409, 'release of a deleted account fails');
+  assert.strictEqual(bdHeld(), 'held', 'and leaves the row held');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM admin_log WHERE action = 'release' AND target = '" + bd.body.id + "'")[0].n, 0, 'with nothing logged');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE ref = 'held:" + bdId + "'")[0].n, 0, 'and nothing credited');
+  const loser = await guest();
+  sql("INSERT INTO match_seat (match, code, kind, stake, player, fake, seat, at, net) VALUES ('bdm', 'BDBD', 'friend', 100, '" + loser.id + "', 0, 1, " + Date.now() + ', -105)');
+  assert.strictEqual((await adm('POST', 'return', ADMIN, { id: bdId }, '10.9.2.3')).status, 200, 'return gives it to the one who lost it');
+  assert.strictEqual(bdHeld(), 'returned');
+  sql("DELETE FROM match_seat WHERE match = 'bdm'");
   assert.strictEqual(sql("SELECT count(*) AS n FROM sessions WHERE player = '" + bd.body.id + "'")[0].n, 0, 'the rest is gone');
   const relog = await post('/api/apple', null, await cred({ sub: bdSub }, null, 'bd2'));
   assert.deepStrictEqual([relog.status, relog.body.error], [403, 'banned'], 'the same Apple ID cannot start over');

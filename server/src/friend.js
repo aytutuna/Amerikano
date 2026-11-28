@@ -38,7 +38,8 @@ const still = "EXISTS (SELECT 1 FROM held WHERE id = ? AND state = 'held')";
 export async function releaseHeld(db, id) {
   const h = await db.prepare("SELECT * FROM held WHERE id = ? AND state = 'held'").bind(id).first();
   if (!h) return null;
-  const done = db.prepare("UPDATE held SET state = 'released', done = ? WHERE id = ? AND state = 'held'").bind(Date.now(), id);
+  // an account that deleted itself has nobody to credit, so the row stays held for a return
+  const done = db.prepare("UPDATE held SET state = 'released', done = ? WHERE id = ? AND state = 'held' AND EXISTS (SELECT 1 FROM chip_log WHERE ref = ?)").bind(Date.now(), id, 'held:' + id);
   return await creditAll(db, [{ id: h.player, delta: h.amount, reason: 'release', ref: 'held:' + id }], still, [id], done) ? h : null;
 }
 
