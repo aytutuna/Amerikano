@@ -55,3 +55,35 @@ test('the admin page mutes a player from the report list', async ({ page }) => {
   await expect(row.locator('td[data-id="' + target.id + '"]')).not.toContainText('muted');
   expect((await dm()).error).toBe('nodm');
 });
+
+test('the admin page deletes a guest against its code and logs an order', async ({ page }) => {
+  const api = process.env.AMK_API;
+  const ip = () => '10.5.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250);
+  const g = await (await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': ip() }, body: JSON.stringify({ born: '1990-01-15' }) })).json();
+  const mine = { Authorization: 'Bearer ' + g.id + '.' + g.secret };
+  const { code } = await (await fetch(api + '/api/me/code', { headers: mine })).json();
+  expect(code).toMatch(/^[0-9a-f]{10}$/);
+
+  await page.goto(api + '/admin');
+  await page.fill('#key', process.env.AMK_ADMIN);
+  await page.click('#go');
+  await page.fill('#pid', g.id);
+  const answers = ['0000000000', code];
+  page.on('dialog', d => d.accept(answers.shift()));
+  await page.click('button[data-do=delete]');
+  await expect(page.locator('#msg')).toHaveText('delete: code');
+  expect((await fetch(api + '/api/me', { headers: mine })).status).toBe(200);
+  await page.click('button[data-do=delete]');
+  await expect(page.locator('#log tr', { hasText: 'delete' }).filter({ hasText: g.id }).first()).toBeVisible();
+  expect((await fetch(api + '/api/me', { headers: mine })).status).toBe(401);
+
+  await page.fill('#pid', '');
+  await page.click('#order');
+  await expect(page.locator('#msg')).toHaveText('order: order');
+  await page.fill('#oauth', 'Istanbul court');
+  await page.fill('#oasked', 'remove a name');
+  await page.fill('#odone', 'name changed');
+  await page.click('#order');
+  await expect(page.locator('#log tr', { hasText: 'order' }).filter({ hasText: 'Istanbul court' }).first()).toBeVisible();
+  await expect(page.locator('#oauth')).toHaveValue('');
+});

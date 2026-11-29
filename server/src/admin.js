@@ -316,12 +316,18 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <h2>Chip trade phrases</h2><table id="trades"></table>
 <h2>Player</h2>
 <input id="pid" placeholder="Player id">
-<button data-do="mute">Mute 24 h</button> <button data-do="unmute">Unmute</button> <button data-do="ban">Ban</button> <button data-do="unban">Unban</button> <button data-do="born">Set birth date</button>
+<button data-do="mute">Mute 24 h</button> <button data-do="unmute">Unmute</button> <button data-do="ban">Ban</button> <button data-do="unban">Unban</button> <button data-do="born">Set birth date</button> <button data-do="delete">Delete account</button>
 <input id="amount" placeholder="Chips to add or take (negative)" inputmode="numeric">
 <input id="ref" placeholder="Reference, one use only">
 <button data-do="balance">Correct balance</button>
 <input id="mid" placeholder="Message id" inputmode="numeric">
 <button data-do="unsay">Delete message</button>
+<h2>Request or order from an authority</h2>
+<input id="oauth" placeholder="Who asked (court, BTK, parent)">
+<textarea id="oasked" rows="2" placeholder="What was asked"></textarea>
+<textarea id="odone" rows="2" placeholder="What was done"></textarea>
+<input id="odate" placeholder="Date, YYYY-MM-DD (today if empty)">
+<button id="order">Log it</button> The player id above is written on the entry if it is filled in.
 <h2>Sandbox purchases</h2>
 <button data-do="wipe">Wipe this player</button>
 <input id="keep" placeholder="Player ids to keep, separated by commas">
@@ -332,6 +338,7 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <h2>Held friend-table winnings</h2><table id="held"></table>
 <h2>Flags</h2><table id="flags"></table>
 <h2>Leavers, last 7 days</h2><table id="leavers"></table>
+<h2>Players by country, last 14 days</h2><table id="countries"></table>
 <h2>Log</h2><table id="log"></table>
 </div>
 <script>
@@ -358,6 +365,14 @@ async function show() {
   $('leavers').innerHTML = '<tr><th>Player</th><th>Leaves</th><th>Last</th><th>Cooling until</th></tr>' + v.map(x => '<tr><td>' + esc(x.id) + '</td><td>' + x.n + '</td><td>' + new Date(x.last).toISOString().slice(0, 16).replace('T', ' ') + '</td><td>' + (x.cool > Date.now() ? new Date(x.cool).toISOString().slice(0, 16).replace('T', ' ') + ' from ' + x.stake : '') + '</td></tr>').join('');
   $('flow').innerHTML = '<tr><th>Table</th><th>Matches</th><th>Players</th><th>Middle half, units of the stake</th><th>Sharp seats</th></tr>' + o.flow.map(x => '<tr><td>' + esc(x.kind) + ' ' + x.stake + '</td><td>' + x.matches + '</td><td>' + x.players + '</td><td>' + (x.mid == null ? '' : x.mid.toFixed(2)) + '</td><td>' + x.sharp.toFixed(1) + '</td></tr>').join('');
   $('days').innerHTML = '<tr><th>Day</th><th>Table</th><th>Matches</th><th>Units</th><th>Wins</th><th>People stayed</th><th>Computer players stayed</th></tr>' + o.days.map(x => '<tr><td>' + new Date(x.day * 86400000).toISOString().slice(0, 10) + '</td><td>' + esc(x.kind) + ' ' + x.stake + '</td><td>' + x.matches + '</td><td>' + x.units.toFixed(2) + '</td><td>' + x.wins + '</td><td>' + x.rm_human_yes + ' of ' + x.rm_human + '</td><td>' + x.rm_fake_yes + ' of ' + x.rm_fake + '</td></tr>').join('');
+  const top = {};
+  const lastDay = Math.max(0, ...o.countries.map(x => x.day));
+  for (const x of o.countries) {
+    const c = top[x.country] || (top[x.country] = { last: 0, most: 0 });
+    c.most = Math.max(c.most, x.n);
+    if (x.day === lastDay) c.last = x.n;
+  }
+  $('countries').innerHTML = '<tr><th>Country</th><th>Latest day' + (lastDay ? ' (' + new Date(lastDay * 86400000).toISOString().slice(0, 10) + ')' : '') + '</th><th>Most in one day</th></tr>' + Object.keys(top).sort((a, b) => top[b].most - top[a].most).map(k => '<tr><td>' + esc(k) + '</td><td>' + top[k].last + '</td><td>' + top[k].most + '</td></tr>').join('');
   const l = o.log;
   $('log').innerHTML = '<tr><th>Time</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr>' + l.map(x => '<tr><td>' + new Date(x.at).toISOString().slice(0, 16).replace('T', ' ') + '</td><td>' + esc(x.who) + '</td><td>' + esc(x.action) + '</td><td>' + esc(x.target) + '</td><td>' + esc(x.detail) + '</td></tr>').join('');
 }
@@ -409,6 +424,13 @@ document.querySelector('[data-do=mute]').parentNode.addEventListener('click', as
     body.born = prompt('Date of birth, YYYY-MM-DD');
     body.reason = prompt('Why?');
   }
+  if (what === 'delete') {
+    const code = prompt('The deletion code from Settings of the guest. Leave empty for a signed-in account.');
+    if (code === null) return;
+    if (code.trim()) body.code = code.trim();
+    else if (confirm('Delete this signed-in account? Do it only when its owner has asked for it.')) body.confirm = true;
+    else return;
+  }
   if (what === 'wipe' || what === 'wipeall') {
     if (!confirm(what === 'wipe' ? 'Wipe the sandbox purchases of this player?' : 'Wipe the sandbox purchases of every account except the ones kept?')) return;
     body.confirm = true;
@@ -422,5 +444,15 @@ document.querySelector('[data-do=mute]').parentNode.addEventListener('click', as
     $('msg').textContent = what + ': ' + err.message;
   }
 });
+$('order').onclick = async () => {
+  try {
+    await api('order', { authority: $('oauth').value, asked: $('oasked').value, done: $('odone').value, date: $('odate').value.trim() || undefined, id: $('pid').value.trim() || undefined });
+    for (const k of ['oauth', 'oasked', 'odone', 'odate']) $(k).value = '';
+    $('msg').textContent = '';
+    await show();
+  } catch (err) {
+    $('msg').textContent = 'order: ' + err.message;
+  }
+};
 if (key) open();
 </script></body></html>`;
