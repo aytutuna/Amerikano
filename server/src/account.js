@@ -636,7 +636,12 @@ export async function api(request, env, ctx) {
     const bad = await bornBad(env, request, b.born);
     if (bad) return bad;
     if (await limited(env, request)) return fail('slow', 429);
-    return guest(db, null, null, b.born);
+    const made = await guest(db, null, null, b.born);
+    // the dev server can make an account that already has an identity, which saves the tests a database call each
+    if (env.PACE && request.headers.get('X-Test-Signed')) {
+      await db.prepare("UPDATE players SET apple = 'test-' || id WHERE id = ?").bind((await made.clone().json()).id).run();
+    }
+    return made;
   }
   if (path.startsWith('/api/apple') && !env.APPLE_KEY) return fail('apple', 503);
   if (path.startsWith('/api/google') && !google.configured(env)) return fail('google', 503);
