@@ -120,6 +120,26 @@ for (const page of ['privacy', 'terms']) {
   }
 }
 
+// the page that deletes an account on the web: English and Turkish, each with the controls the script looks for, and nothing inline
+{
+  const h = read('www/delete.html');
+  const en = part(h, 'en');
+  const tr = part(h, 'tr');
+  if (!en || !tr) fail('www/delete.html lacks an English or a Turkish section');
+  if (shape(en) !== shape(tr)) fail('www/delete.html: English has ' + shape(en) + ' headings, lists and paragraphs, Turkish has ' + shape(tr));
+  for (const [code, text] of [['en', en], ['tr', tr]]) {
+    if (!text.includes('<div class="web" data-l="' + code + '">')) fail('www/delete.html (' + code + ') has no web block');
+    for (const c of ['apple', 'google', 'sure', 'go', 'stop', 'status']) if (!new RegExp('class="' + c + '[" ]').test(text)) fail('www/delete.html (' + code + ') lacks .' + c);
+    if (!text.includes('support@alazy.app')) fail('www/delete.html (' + code + ') lacks the support address');
+  }
+  for (const s of ['account', 'apple', 'google', 'delete']) if (!h.includes('<script src="/js/' + s + '.js"></script>')) fail('www/delete.html does not load ' + s + '.js');
+  if (/<script(?![^>]*src=)|\sstyle=|\son\w+=/.test(h)) fail('www/delete.html has inline script or style, which the page policy refuses');
+  if (/ALAZY INC|Aytu/.test(h)) fail('www/delete.html names the company in capitals or a person');
+  const js = read('www/js/delete.js');
+  if ((js.match(/existing: true/g) || []).length !== 1 || !/Account\.call\('POST', '\/api\/' \+ via/.test(js)) fail('www/delete.js must sign in only with existing: true');
+  for (const m of h.matchAll(/href="(\/[^"#]*)"/g)) if (!fs.existsSync(path.join(root, 'www', m[1]))) fail('www/delete.html links to ' + m[1] + ', which is not in www');
+}
+
 // the sign-in line names both pages in every language, and the links in the game and the shop open pages that exist
 for (const code of ['en', 'tr', ...OTHERS]) {
   if (code !== 'en' && code !== 'tr') vm.runInContext(read('www/js/lang/' + code + '.js'), cx, { filename: code + '.js' });

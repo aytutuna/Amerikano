@@ -17,7 +17,7 @@ test('an old table link is not a way in any more', async ({ page }) => {
 });
 
 test('every page carries the security headers', async ({ page }) => {
-  for (const p of ['/', '/t/ABCD', '/privacy.html', '/terms.html', '/legal/terms-ar.html', '/missing']) {
+  for (const p of ['/', '/t/ABCD', '/privacy.html', '/terms.html', '/delete.html', '/legal/terms-ar.html', '/missing']) {
     const h = (await page.goto(process.env.AMK_WEB + p)).headers();
     expect(h['x-content-type-options'], p).toBe('nosniff');
     expect(h['referrer-policy'], p).toBe('strict-origin-when-cross-origin');

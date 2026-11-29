@@ -62,15 +62,17 @@ var Account = (function () {
     return dev ? 'http://localhost:8787' : 'https://amerikano.aytu-tuna.workers.dev';
   }
 
-  async function call(method, path, body) {
+  // as is a key to use instead of the stored one (the deletion page's, which is never kept)
+  async function call(method, path, body, as) {
     if (!loaded) await ready;
     const h = {};
     if (body) h['Content-Type'] = 'application/json';
-    if (acc && path !== '/api/guest' && path !== '/api/apple' && path !== '/api/google') h.Authorization = 'Bearer ' + acc.id + '.' + acc.secret;
-    const sent = acc;
+    if (as) h.Authorization = 'Bearer ' + as.id + '.' + as.secret;
+    else if (acc && path !== '/api/guest' && path !== '/api/apple' && path !== '/api/google') h.Authorization = 'Bearer ' + acc.id + '.' + acc.secret;
+    const sent = as ? null : acc;
     const r = await fetch(base() + path, { method: method, headers: h, body: body && JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
-    if (r.status === 401 && acc && acc === sent && d.error === 'auth') forget(true);
+    if (r.status === 401 && sent && acc === sent && d.error === 'auth') forget(true);
     if (!r.ok) throw Object.assign(new Error(d.error || d.k || 'api'), { status: r.status });
     return d;
   }

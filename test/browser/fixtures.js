@@ -12,6 +12,10 @@ const allowed = [
   /409.*\/api\/(apple|google)\/link$/,
   // the admin spec tries a wrong key first
   /401.*\/admin\/api\//,
+  // a wrong deletion code, an empty order
+  /40[03].*\/admin\/api\/(delete|order)$/,
+  // the deletion page is told there is no account for a sign-in
+  /404.*\/api\/apple$/,
   // the site spec asks for addresses that do not exist
   /404.*\/(no\/such\/page|missing|t\/ABCD)$/,
 ];

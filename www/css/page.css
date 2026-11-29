@@ -19,3 +19,7 @@ h3 { font-size: 1.05em; margin: 1.6em 0 .4em; }
 .note { color: var(--mute); font-style: italic; }
 .more { margin-top: 2em; }
 nav a { white-space: nowrap; }
+.web { margin: 1em 0; }
+.web button { font: inherit; padding: .5em 1.1em; border: 2px solid var(--fg); border-radius: 8px; background: var(--rule); color: var(--fg); cursor: pointer; }
+.web .go { background: #a23c2f; border-color: #a23c2f; color: #fff; }
+.web .status { min-height: 1.5em; color: var(--mute); }
