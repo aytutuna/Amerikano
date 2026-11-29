@@ -13,6 +13,7 @@ const sources = {
   'www/js/i18n.js': between(i18n, 'const tr = {', 'const S = {'),
   'www/js/game.js': read('www/js/game.js').split(/\r?\n/).filter(l => /\b(tr|gl): '/.test(l)).join('\n'),
   'www/privacy.html': between(read('www/privacy.html'), '<section id="tr"', '</section>'),
+  'www/terms.html': between(read('www/terms.html'), '<section id="tr"', '</section>'),
   'www/404.html': between(read('www/404.html'), '<section id="tr"', '</section>'),
   'server/src/push.js': between(read('server/src/push.js'), '  tr: {', '\n  }\n};')
 };

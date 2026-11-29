@@ -72,10 +72,52 @@ for (const [k, v] of Object.entries(one)) {
 }
 if (!/penalty card/.test(S.en.claimBody({ left: 2 }))) fail('claimBody does not name the cost');
 
-// what the privacy page has to name
-const page = read('www/privacy.html');
-for (const w of ['35 days', '90 days', 'Resend', 'player number', 'trade-word', 'the country your internet address belongs to', '35 gün', '90 gün', 'çip alım satımı']) {
-  if (!page.includes(w)) fail('the privacy page lacks: ' + w);
+// the terms and the privacy page: English and Turkish in one file, the other sixteen languages in www/legal
+const OTHERS = ['es', 'pt', 'fr', 'it', 'nl', 'de', 'pl', 'ru', 'uk', 'ar', 'hi', 'id', 'ja', 'ko', 'zh-Hans', 'zh-Hant'];
+const shape = h => ['<h2>', '<h3>', '<li>', '<p>'].map(t => h.split(t).length - 1).join('/');
+const part = (h, id) => {
+  const i = h.indexOf('<section id="' + id + '"');
+  return i < 0 ? '' : h.slice(i, h.indexOf('</section>', i));
+};
+const WORDS = {
+  privacy: {
+    en: ['date of birth', 'Google', '2,500', 'hash', 'Resend', 'RevenueCat', 'Cloudflare', 'AdMob', '12 months', '30 days', '35 days', '90 days', 'computer players', 'player number', 'trade-word', 'the country your internet address belongs to', 'South Korea'],
+    tr: ['doğum tarihi', 'Google', '2.500', 'hash', 'Resend', 'RevenueCat', 'Cloudflare', 'AdMob', '12 ay', '30 gün', '35 gün', '90 gün', 'bilgisayar oyuncuları', 'oyuncu numarası', 'çip alım satımı', '6698', '11. maddesi', 'Güney Kore']
+  },
+  terms: {
+    en: ['computer players', 'no cash value', 'Ontario', 'refund', 'South Korea', 'Turkey'],
+    tr: ['bilgisayar oyuncuları', 'Nakit değerleri yoktur', 'Tüketici Hakem Heyeti', '6502', 'Tüketici Mahkemesi', 'Güney Kore']
+  }
+};
+for (const page of ['privacy', 'terms']) {
+  const h = read('www/' + page + '.html');
+  const en = part(h, 'en');
+  const tr = part(h, 'tr');
+  if (!en || !tr) fail('www/' + page + '.html lacks an English or a Turkish section');
+  if (shape(en) !== shape(tr)) fail('www/' + page + '.html: English has ' + shape(en) + ' headings, lists and paragraphs, Turkish has ' + shape(tr));
+  for (const [code, text] of [['en', en], ['tr', tr]]) {
+    for (const w of WORDS[page][code]) if (!text.includes(w)) fail(page + ' page (' + code + ') lacks: ' + w);
+  }
+  if (/Ontario|Kanada hukuk|Kanada mahkeme|Kanada'nın mahkeme/.test(tr)) fail(page + ' page: the Turkish part names Ontario or a Canadian court');
+  for (const code of OTHERS) {
+    const f = 'www/legal/' + page + '-' + code + '.html';
+    if (!fs.existsSync(path.join(root, f))) { fail('missing ' + f); continue; }
+    const t = read(f);
+    if (shape(part(t, code)) !== shape(en)) fail(f + ' has ' + shape(part(t, code)) + ' headings, lists and paragraphs, English has ' + shape(en));
+    if (!t.includes('<html lang="' + code + '"')) fail(f + ' does not name its language');
+    if (code === 'ar' && !t.includes('dir="rtl"')) fail(f + ' is not right to left');
+    if (!t.includes('<p class="note">')) fail(f + ' does not say it is a translation');
+  }
+  for (const f of [page + '.html', ...OTHERS.map(c => 'legal/' + page + '-' + c + '.html')]) {
+    const t = read('www/' + f);
+    for (const w of ['Alazy Inc.', '99 Earl St, Kingston, ON K7L 2G8', 'support@alazy.app']) if (!t.includes(w)) fail(f + ' lacks: ' + w);
+    if (/ALAZY INC|Aytu/.test(t)) fail(f + ' names the company in capitals or a person');
+    // every link to another page of the site has a file to open
+    for (const m of t.matchAll(/href="(\/[^"#]*)"/g)) {
+      if (m[1] === '/' || m[1].endsWith('.css')) continue;
+      if (!fs.existsSync(path.join(root, 'www', m[1]))) fail(f + ' links to ' + m[1] + ', which is not in www');
+    }
+  }
 }
 
 if (bad.length) {

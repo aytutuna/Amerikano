@@ -17,7 +17,7 @@ test('an old table link is not a way in any more', async ({ page }) => {
 });
 
 test('every page carries the security headers', async ({ page }) => {
-  for (const p of ['/', '/t/ABCD', '/privacy.html', '/missing']) {
+  for (const p of ['/', '/t/ABCD', '/privacy.html', '/terms.html', '/legal/terms-ar.html', '/missing']) {
     const h = (await page.goto(process.env.AMK_WEB + p)).headers();
     expect(h['x-content-type-options'], p).toBe('nosniff');
     expect(h['referrer-policy'], p).toBe('strict-origin-when-cross-origin');
@@ -38,4 +38,32 @@ test('the privacy page keeps its look without an inline style', async ({ page })
   await page.goto(process.env.AMK_WEB + '/privacy.html');
   expect(await page.locator('style').count()).toBe(0);
   expect(await page.locator('h1').first().evaluate(e => getComputedStyle(e).fontFamily)).toContain('Yeseva One');
+});
+
+test('the terms and the privacy page read in English, Turkish and each other language', async ({ page }) => {
+  for (const [file, h1] of [['terms', 'Terms of Use'], ['privacy', 'Privacy policy']]) {
+    const r = await page.goto(process.env.AMK_WEB + '/' + file + '.html');
+    expect(r.status()).toBe(200);
+    await expect(page.locator('#en h1')).toHaveText(h1);
+    await expect(page.locator('#tr h1')).toHaveText(file === 'terms' ? 'Kullanım Koşulları' : 'Gizlilik politikası');
+    // eighteen languages are offered from each, the page's own left out
+    await expect(page.locator('#en nav a')).toHaveCount(17);
+    await expect(page.locator('#tr nav a')).toHaveCount(17);
+    expect(await page.locator('style').count()).toBe(0);
+    expect(await page.locator('h1').first().evaluate(e => getComputedStyle(e).fontFamily)).toContain('Yeseva One');
+    const de = await page.goto(process.env.AMK_WEB + '/legal/' + file + '-de.html');
+    expect(de.status()).toBe(200);
+    await expect(page.locator('p.note')).toContainText('englischen');
+  }
+});
+
+test('Arabic and the other translations carry their language and direction and link back', async ({ page }) => {
+  await page.goto(process.env.AMK_WEB + '/legal/terms-ar.html');
+  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
+  expect(await page.locator('html').getAttribute('lang')).toBe('ar');
+  await page.locator('nav a[hreflang=en]').click();
+  await expect(page.locator('#en h1')).toHaveText('Terms of Use');
+  await page.goto(process.env.AMK_WEB + '/legal/privacy-ja.html');
+  await page.locator('p.more a').click();
+  await expect(page).toHaveURL(/\/legal\/terms-ja\.html$/);
 });
