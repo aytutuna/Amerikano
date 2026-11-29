@@ -6588,7 +6588,7 @@ async function friendLimits() {
   host.ws.close();
   console.log('friendLimits: create and join need 10 public matches');
 
-  // an opened room: sit by code and quick play meet the same rule, a computer player does not
+  // an opened room: quick play meets the friend table's rule, a computer player does not, and a code seats nobody
   // the accounts first: the table fills with computer players a few seconds after it opens
   const [young, vet, hostAcc] = [await mk(9, 4), await mk(10, 4), await mk(10, 4)];
   // the window is stretched, so the sits below land inside it however slow the machine
@@ -6597,12 +6597,12 @@ async function friendLimits() {
   oc.send({ t: 'start' });
   await opened;
   const sit = await ask(young, { t: 'sit', code: op.code });
-  assert.deepStrictEqual([sit.k, sit.need], ['games', 10], 'sit by code');
+  assert.strictEqual(sit.k, 'nocode', 'sit by code');
+  const old = await ask(vet, { t: 'quick', stake: 500 });
+  assert.strictEqual(old.code, op.code, 'ten are placed there: ' + JSON.stringify(old));
   const quick = await ask(young, { t: 'quick', stake: 500 });
   assert.strictEqual(quick.t, 'seated');
   assert.notStrictEqual(quick.code, op.code, 'quick play finds the young account a public table, not the friend room');
-  const old = await ask(vet, { t: 'sit', code: op.code });
-  assert.strictEqual(old.t, 'seated', 'ten can sit there: ' + JSON.stringify(old));
   oc.ws.close();
   console.log('friendLimits: an opened room and quick play meet the same rule');
 
@@ -7307,7 +7307,7 @@ async function gates() {
   j.ws.close();
   host.ws.close();
 
-  // an opened friend table: sitting by its code meets the same gate, while the computer players are still arriving
+  // an opened friend table: quick play meets the same gate, while the computer players are still arriving
   const [hl, hk] = [await hub(await acct(3)), await hub(await acct(4))];
   const [op, oc] = await made(await acct(4), 500);
   const opened = oc.next(m => m.t === 'room' && m.finding === 2);
@@ -7315,10 +7315,10 @@ async function gates() {
   await opened;
   const sitNo = hl.next(m => m.t === 'error');
   const sitOk = hk.next(m => m.t === 'seated' || m.t === 'error');
-  hl.send({ t: 'sit', code: op.code });
-  hk.send({ t: 'sit', code: op.code });
+  hl.send({ t: 'quick', stake: 500 });
+  hk.send({ t: 'quick', stake: 500 });
   const no2 = await sitNo;
-  assert.deepStrictEqual([no2.k, no2.need], ['level', 4], 'sit by code');
+  assert.deepStrictEqual([no2.k, no2.need], ['level', 4], 'quick play');
   assert.strictEqual((await sitOk).t, 'seated');
   for (const x of [oc, hl, hk]) x.ws.close();
   console.log('gates: friend tables and opened rooms use the gate of their stake');
