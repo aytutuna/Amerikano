@@ -310,7 +310,8 @@ async function waitingSeat(page) {
   const host = ws('/ws/new');
   const first = await talk(host, { t: 'create', auth: a, players: 4, games: 4, stake: 0 });
   const other = ws('/ws/' + first.code);
-  const second = await talk(other, { t: 'join', auth: b });
+  // the dev server seats a join without an invitation when the test says so
+  const second = await talk(other, { t: 'join', auth: b, pass: true });
   let release = null;
   await page.routeWebSocket(/\/ws\/hub$/, route => {
     const server = route.connectToServer();
