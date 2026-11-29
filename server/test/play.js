@@ -2599,11 +2599,12 @@ async function strong() {
   for (let i = 0; i < 7; i++) accs.push(await mk());
   const quick = [];
   for (const stake of [100, 500, 2500, 10000]) quick.push({ acc: accs[quick.length], stake: stake, want: quick.length, run: await quickAt(accs[quick.length], stake) });
-  const f3000 = { acc: accs[4], stake: 3000, want: 2 };
-  f3000.run = await friendAt(f3000.acc, 4, 3000);
-  const f50 = { acc: accs[5], stake: 50, want: 0 };
-  f50.run = await friendAt(f50.acc, 3, 50);
-  const all = [...quick, f3000, f50];
+  // a friend table opened to others is at a public stake, and follows the ladder of that stake
+  const f2500 = { acc: accs[4], stake: 2500, want: 2 };
+  f2500.run = await friendAt(f2500.acc, 4, 2500);
+  const f100 = { acc: accs[5], stake: 100, want: 0 };
+  f100.run = await friendAt(f100.acc, 3, 100);
+  const all = [...quick, f2500, f100];
   const states = await Promise.all(all.map(x => x.run.first));
   for (const m of states) {
     leakCheck(m);
@@ -2626,7 +2627,7 @@ async function strong() {
     assert.strictEqual(row.sharp, x.want, 'sharp seats at ' + x.stake + ': ' + row.sharp);
     assert.strictEqual(row.fakes, x.run.r.st.players.filter(p => personaIds([p.pid]) === 1).length);
   }
-  console.log('strong: 0, 1, 2 and all computer seats sharp at 100, 500, 2,500 and 10,000, by stake at a friend table, and the ladder is editable');
+  console.log('strong: 0, 1, 2 and all computer seats sharp at 100, 500, 2,500 and 10,000, the same at an opened friend table, and the ladder is editable');
   for (const x of ran) {
     x.run.r.ws.close();
     if (x.run.h) x.run.h.ws.close();
