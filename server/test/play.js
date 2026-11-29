@@ -140,7 +140,8 @@ function client(path, origin, extra) {
     c.recent = c.recent.concat(d.toString().slice(0, 120)).slice(-12);
     for (const h of c.handlers.slice()) h(m);
   });
-  c.send = o => c.ws.send(JSON.stringify(o));
+  // a join for a seat nobody invited the account to is let in by the dev server when the test says so; a test of the invite rule sends pass: false
+  c.send = o => c.ws.send(JSON.stringify(o.t === 'join' && o.pass === undefined ? Object.assign({ pass: true }, o) : o));
   c.next = (pred, ms) => {
     const what = String(pred).replace(/\s+/g, ' ').slice(0, 90);
     const p = new Promise((res, rej) => {
@@ -1793,27 +1794,46 @@ async function gifts() {
   g.b.ws.close();
 }
 
+// a join as a player the table has not admitted: the dev server's let-through is switched off
+async function tryJoin(code, acc) {
+  const c = client('/ws/' + code);
+  await c.ready;
+  const e = c.next(m => m.t === 'error' || m.t === 'joined');
+  c.send({ t: 'join', auth: acc.auth, pass: false });
+  const m = await e;
+  return [m.k || m.t, c];
+}
+
+// a seat through the hub by code
+async function sitBy(acc, code) {
+  const h = await hub(acc);
+  const e = h.next(m => m.t === 'error' || m.t === 'seated');
+  h.send({ t: 'sit', code: code });
+  const m = await e;
+  h.ws.close();
+  return m.k || m.t;
+}
+
+// who may sit at a friend table: the host, a friend a seated player invited (the app open or closed), and nobody else
 async function invites() {
-  const g = await pair(3, 3);
-  const f = link(await member());
-  const n = await member();
-  await call('POST', '/api/friend', g.accA, { id: f.id });
-  await call('POST', '/api/friend', f, { id: g.accA.id });
+  const g = await pair(5, 5);
+  const [f, p, u, v, n] = [link(await member()), link(await member()), link(await member()), link(await member()), await member()];
+  for (const y of [f, p, u, v]) await befriend(g.accA, y);
   const hf = await hub(f);
-  const hn = await hub(n);
+  const hu = await hub(u);
   const fl = (await call('GET', '/api/friends', g.accA)).body.friends;
-  assert.deepStrictEqual(fl.map(x => [x.id, x.online]), [[f.id, true]], 'a friend in the lobby shows as online');
-  assert.deepStrictEqual(fl[0].at, { w: 'lobby' });
+  assert.deepStrictEqual(fl.map(y => y.id).sort(), [f.id, p.id, u.id, v.id].sort());
+  assert.deepStrictEqual(fl.find(y => y.id === f.id).at, { w: 'lobby' });
   hf.send({ t: 'at', at: 'training' });
   await sleep(100);
-  assert.deepStrictEqual((await call('GET', '/api/friends', g.accA)).body.friends[0].at, { w: 'training' });
-  g.b.ws.close();
+  assert.deepStrictEqual((await call('GET', '/api/friends', g.accA)).body.friends.find(y => y.id === f.id).at, { w: 'training' });
 
   sql('UPDATE players SET chips = 500 WHERE id = ' + who(f));
   const poor = g.a.next(m => m.t === 'sent');
   g.a.send({ t: 'invite', to: f.id });
   assert.strictEqual((await poor).ok, false, 'a friend who cannot cover the stake is not invited');
   sql('UPDATE players SET chips = 5000 WHERE id = ' + who(f));
+  assert.strictEqual((await tryJoin(g.code, f))[0], 'nocode', 'a refused invitation lets nobody in');
   await sleep(2100);
 
   const inv = hf.next(m => m.t === 'invited');
@@ -1823,20 +1843,56 @@ async function invites() {
   assert.deepStrictEqual([m.code, m.stake, m.pub, m.from.pid], [g.code, 100, false, g.accA.id]);
   assert.deepStrictEqual(await ack, { t: 'sent', to: f.id, ok: true });
   let twice = 0;
-  hf.handlers.push(x => { if (x.t === 'invited') twice++; });
-  const dup = g.a.next(x => x.t === 'sent');
+  hf.handlers.push(y => { if (y.t === 'invited') twice++; });
+  const dup = g.a.next(y => y.t === 'sent');
   g.a.send({ t: 'invite', to: f.id });
   assert.deepStrictEqual(await dup, { t: 'sent', to: f.id, ok: true });
   assert.strictEqual(twice, 0, 'the same friend is not invited twice within a few seconds');
-  const miss = g.a.next(x => x.t === 'sent');
+
+  // the inviter hears the same from a stranger and from a friend whose app is closed
+  const miss = g.a.next(y => y.t === 'sent');
   g.a.send({ t: 'invite', to: n.id });
   assert.strictEqual((await miss).ok, false, 'a stranger gets nothing');
-  hf.ws.close();
-  await sleep(300);
-  assert.strictEqual((await call('GET', '/api/friends', g.accA)).body.friends[0].online, false);
-  hn.ws.close();
-  console.log('invite: delivered to a friend in training, once, nothing to a stranger');
-  g.a.ws.close();
+  // a seat's messages are paced
+  await sleep(2500);
+  const closed = g.a.next(y => y.t === 'sent');
+  g.a.send({ t: 'invite', to: p.id });
+  assert.deepStrictEqual(await closed, { t: 'sent', to: p.id, ok: false }, 'a friend with a closed app looks like a stranger to the inviter');
+
+  // the code alone opens nothing: a stranger, a friend nobody invited and a code nobody made get the same answer, by join and by sit
+  assert.strictEqual((await tryJoin(g.code, n))[0], 'nocode', 'a stranger');
+  assert.strictEqual((await tryJoin(g.code, v))[0], 'nocode', 'a friend who was not invited');
+  assert.strictEqual((await tryJoin(unknownCode(), v))[0], 'nocode', 'a code nobody made');
+  assert.strictEqual(await sitBy(v, g.code), 'nocode', 'through the hub');
+  assert.strictEqual(await sitBy(n, g.code), 'nocode');
+  assert.deepStrictEqual((await call('GET', '/api/friends', g.accA)).body.friends.find(y => y.id === f.id).at, { w: 'training' });
+
+  // the invited friend and the one invited by push both get in
+  const [jf, cf] = await tryJoin(g.code, f);
+  assert.strictEqual(jf, 'joined', 'a friend invited with the app open');
+  const [jp, cp] = await tryJoin(g.code, p);
+  assert.strictEqual(jp, 'joined', 'a friend invited by push while the app was closed');
+  await sleep(150);
+  assert.deepStrictEqual((await call('GET', '/api/friends', g.accA)).body.friends.find(y => y.id === f.id).at, { w: 'table', pub: false }, 'a private table gives no code to the friends list');
+  console.log('invite: delivered to a friend in training, pushed to a closed app, a code opens nothing');
+
+  // the invitation stops once the table starts
+  await sleep(2500);
+  const ia = g.a.next(y => y.t === 'sent');
+  g.a.send({ t: 'invite', to: u.id });
+  assert.strictEqual((await ia).ok, true);
+  const four = link(await member());
+  const c4 = client('/ws/' + g.code);
+  await c4.ready;
+  const e4 = c4.next(y => y.t === 'joined');
+  c4.send({ t: 'join', auth: four.auth });
+  await e4;
+  const sa = g.a.next(y => y.t === 'state');
+  g.a.send({ t: 'start' });
+  await sa;
+  assert.strictEqual((await tryJoin(g.code, u))[0], 'nocode', 'an invitation does not outlive the start');
+  for (const c of [g.a, g.b, cf, cp, c4, hf, hu]) c.ws.close();
+  console.log('invite: nothing after the start');
 }
 
 function personaIds(ids) {
@@ -2014,7 +2070,7 @@ async function whereabouts() {
   // the public table can start before the sockets close, and leaving then costs the stake
   sql("UPDATE players SET chips = 5000 WHERE id IN ('" + a.id + "', '" + f.id + "')");
 
-  // a private room is joined by its code, with the same chip check
+  // a seat at a private room keeps the chip check
   link(a, f, poor);
   const host = client('/ws/new');
   await host.ready;
@@ -2022,7 +2078,7 @@ async function whereabouts() {
   const ja = await host.next(m => m.t === 'joined');
   await sleep(100);
   const w = (await call('GET', '/api/friends', f)).body.friends.find(x => x.id === a.id).at;
-  assert.deepStrictEqual(w, { w: 'table', code: ja.code, pub: false, stake: 500, free: 2, started: false });
+  assert.deepStrictEqual(w, { w: 'table', pub: false }, 'a private table is listed without its code');
   const hub2 = await hub(f);
   const no2 = hub2.next(m => m.t === 'error');
   hub2.send({ t: 'sit', code: ja.code });
@@ -2037,7 +2093,7 @@ async function whereabouts() {
   await fc.next(m => m.t === 'joined');
   await sleep(100);
   assert.strictEqual((await call('GET', '/api/friends', c)).body.friends.length, 1);
-  assert.strictEqual((await call('GET', '/api/friends', a)).body.friends.find(x => x.id === f.id).at.code, ja.code);
+  assert.deepStrictEqual((await call('GET', '/api/friends', a)).body.friends.find(x => x.id === f.id).at, { w: 'table', pub: false });
   // the host starts with an empty seat and it is looked for in the pool
   const st = host.next(m => m.t === 'state');
   const finding = host.next(m => m.t === 'room' && m.finding === 1);
@@ -2054,9 +2110,8 @@ async function whereabouts() {
   const view = await st;
   assert.strictEqual(personaIds(view.players.map(p => p.pid)), 1);
   leakCheck(view);
-  const started = (await call('GET', '/api/friends', a)).body.friends.find(x => x.id === f.id).at;
-  assert.strictEqual(started.started, true);
-  console.log('join a friend: private room by code, host start fills the empty seat');
+  assert.deepStrictEqual((await call('GET', '/api/friends', a)).body.friends.find(x => x.id === f.id).at, { w: 'table', pub: false });
+  console.log('join a friend: private room, host start fills the empty seat');
   host.ws.close();
   fc.ws.close();
   hub2.ws.close();
@@ -6184,130 +6239,99 @@ async function limits() {
   console.log('limits: 10 new tables and 300 sockets a minute per address');
 }
 
-async function probe() {
+// A code is no way in. A friend table opened to strangers is reached through quick play, at one of the public stakes.
+async function nocode() {
   const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-  // a join that goes nowhere answers the same, whether the code is unknown, full or started
-  const tryJoin = async (acc, code, extra) => {
-    const c = client('/ws/' + code, null, extra);
-    await c.ready;
-    const e = c.next(m => m.t === 'error' || m.t === 'joined');
-    c.send({ t: 'join', auth: acc.auth });
-    const m = await e;
-    return [m.k || m.t, c];
-  };
-  const [host, p1, p2, s1, s2, s3] = [await member(), await member(), await member(), await member(), await member(), await member()];
-  const made = async (acc, n) => {
+  const made = async (acc, n, stake, scale) => {
     const a = client('/ws/new');
     await a.ready;
-    a.send({ t: 'create', auth: acc.auth, players: n, games: n });
+    a.send({ t: 'create', auth: acc.auth, players: n, games: n, stake: stake, scale: scale });
     const j = await a.next(m => m.t === 'joined');
     return [a, j.code];
   };
+
+  // an unknown, a full and a started table answer alike, and so does one that has room but did not invite you
+  const [host, p1, p2, s1, s2, s3, s4] = [await member(), await member(), await member(), await member(), await member(), await member(), await member()];
   const [a, code] = await made(host, 3);
-  const [jb, cb] = await tryJoin(p1, code);
-  assert.strictEqual(jb, 'joined');
-  const [jb2, cb2] = await tryJoin(p2, code);
-  assert.strictEqual(jb2, 'joined');
-  assert.strictEqual((await tryJoin(s1, code))[0], 'nocode', 'a full table');
+  assert.strictEqual((await tryJoin(code, s4))[0], 'nocode', 'a table with room that did not invite you');
+  const cb = client('/ws/' + code);
+  await cb.ready;
+  cb.send({ t: 'join', auth: p1.auth });
+  await cb.next(m => m.t === 'joined');
+  const cb2 = client('/ws/' + code);
+  await cb2.ready;
+  cb2.send({ t: 'join', auth: p2.auth });
+  await cb2.next(m => m.t === 'joined');
+  assert.strictEqual((await tryJoin(code, s1))[0], 'nocode', 'a full table');
   const st = a.next(m => m.t === 'state');
   a.send({ t: 'start' });
   await st;
-  assert.strictEqual((await tryJoin(s2, code))[0], 'nocode', 'a started table');
-  assert.strictEqual((await tryJoin(s3, unknownCode()))[0], 'nocode', 'a code nobody made');
+  assert.strictEqual((await tryJoin(code, s2))[0], 'nocode', 'a started table');
+  assert.strictEqual((await tryJoin(unknownCode(), s3))[0], 'nocode', 'a code nobody made');
   a.ws.close();
   cb.ws.close();
   cb2.ws.close();
-  console.log('probe: unknown, full and started codes answer alike');
+  console.log('nocode: unknown, full, started and uninvited tables answer alike');
 
-  // an account's failed joins are counted: after 10 in 10 minutes even a good code is refused, another account is not affected
+  // no budget on guesses any more: the rate limit binding is gone and a long run of misses never shuts a good seat
+  assert(!/PROBES/.test(fs.readFileSync(__dirname + '/../wrangler.toml', 'utf8')), 'the PROBES binding is gone');
   const flood = await member();
-  for (let i = 0; i < 15; i++) assert.strictEqual((await tryJoin(flood, unknownCode()))[0], 'nocode');
-  const [h2, c2] = await made(await member(), 5);
-  assert.strictEqual((await tryJoin(flood, c2))[0], 'nocode', 'past the budget a good code is refused as well');
-  const [r, jc] = await tryJoin(await member(), c2);
-  assert.strictEqual(r, 'joined', 'a second account is unaffected');
-  jc.ws.close();
-  console.log('probe: 15 joins to random codes from one account are cut off');
-
-  // the address has a budget of its own: 5 failed joins a minute
-  const X = { 'X-Addr': addr() };
-  for (let i = 0; i < 8; i++) assert.strictEqual((await tryJoin(await member(), unknownCode(), X))[0], 'nocode');
-  assert.strictEqual((await tryJoin(await member(), c2, X))[0], 'nocode', 'an address past its budget gets nothing');
-  const [ok, jd] = await tryJoin(await member(), c2, { 'X-Addr': addr() });
-  assert.strictEqual(ok, 'joined', 'another address is fine');
-  jd.ws.close();
+  for (let i = 0; i < 12; i++) assert.strictEqual((await tryJoin(unknownCode(), flood))[0], 'nocode');
+  const [h2, c2] = await made(flood, 3);
   h2.ws.close();
-  console.log('probe: an address past 5 failed joins a minute is refused');
+  console.log('nocode: a long run of misses does not shut the account out of its own table');
 
-  // refusals for a guest, a level or too few matches are ordinary: they do not shut an address that many phones may share
-  const host2 = level(4, link(await member()));
-  const stakeTable = client('/ws/new');
-  await stakeTable.ready;
-  stakeTable.send({ t: 'create', auth: host2.auth, players: 3, games: 3, stake: 500 });
-  const sj = await stakeTable.next(m => m.t === 'joined');
-  const [plain, pcode] = await made(await member(), 3);
-  const Y = { 'X-Addr': addr() };
-  for (let i = 0; i < 8; i++) assert.strictEqual((await tryJoin(await guest(), sj.code, Y))[0], 'guest');
-  const [okY, jy] = await tryJoin(await member(), pcode, Y);
-  assert.strictEqual(okY, 'joined', 'the address is not shut by ordinary refusals');
-  jy.ws.close();
-  plain.ws.close();
-  stakeTable.ws.close();
-  console.log('probe: ordinary refusals do not count against an address');
+  // a table opened to strangers is reached through quick play only, and only at a public stake
+  const owner = level(10, link(await member()));
+  const [o, ocode] = await made(owner, 3, 100, 200);
+  const full = o.next(m => m.t === 'room' && m.finding > 0);
+  o.send({ t: 'start' });
+  await full;
+  // the table tells the hub after it tells its players
+  await sleep(300);
+  const [stranger, publess, newbie] = [level(10, link(await member())), level(10, await member()), level(1, link(await member()))];
+  assert.strictEqual((await tryJoin(ocode, stranger))[0], 'nocode', 'a code does not seat anyone at an opened table');
+  assert.strictEqual(await sitBy(stranger, ocode), 'nocode', 'nor does sit');
+  const hs = await hub(stranger);
+  const sat = hs.next(m => m.t === 'seated');
+  hs.send({ t: 'quick', stake: 100 });
+  assert.strictEqual((await sat).code, ocode, 'quick play fills the opened table first');
+  // the friend table's own rule still holds: ten public matches are needed
+  const hp = await hub(publess);
+  const sat2 = hp.next(m => m.t === 'seated');
+  hp.send({ t: 'quick', stake: 100 });
+  assert.notStrictEqual((await sat2).code, ocode, 'an account without 10 public matches is not placed at a friend table');
+  const hn = await hub(newbie);
+  const no = hn.next(m => m.t === 'error');
+  hn.send({ t: 'quick', stake: 500 });
+  assert.strictEqual((await no).k, 'level', 'the level gate of the stake holds');
+  for (const c of [o, hs, hp, hn]) c.ws.close();
 
-  // an invite tapped after a public table started or filled is charged to the account only, through the hub as through a room
-  const four = [];
-  for (let i = 0; i < 4; i++) four.push(await member());
-  const socks = [];
-  const states = [];
-  let pubCode;
-  for (const x of four) {
-    const h = await hub(x);
-    const sat = h.next(m => m.t === 'seated');
-    h.send({ t: 'quick', stake: 100 });
-    const m = await sat;
-    pubCode = m.code;
-    const r = seated(m);
-    states.push(r.next(m2 => m2.t === 'state'));
-    socks.push(h, r);
-  }
-  await Promise.all(states);
-  const Z = { 'X-Addr': addr() };
-  for (let i = 0; i < 8; i++) {
-    const x = await member();
-    const c = client('/ws/hub', null, Z);
-    await c.ready;
-    const w = c.next(m => m.t === 'hub');
-    c.send({ t: 'hello', auth: x.auth });
-    await w;
-    const e = c.next(m => m.t === 'error');
-    c.send({ t: 'sit', code: pubCode });
-    assert.strictEqual((await e).k, 'nocode', 'a started public table');
-    c.ws.close();
-  }
-  const [pl2, pcode2] = await made(await member(), 3);
-  const [okZ, jz] = await tryJoin(await member(), pcode2, Z);
-  assert.strictEqual(okZ, 'joined', 'the address is not shut by late invites');
-  jz.ws.close();
-  pl2.ws.close();
-  for (const c of socks) c.ws.close();
-  console.log('probe: late invites to a public table do not count against an address');
-
-  // a rejoin with a seat token that no longer matches (the seat was released, say by a ban) is not a guess at a code
-  const W = { 'X-Addr': addr() };
-  const [pl3, pcode3] = await made(await member(), 3);
-  for (let i = 0; i < 8; i++) {
-    const c = client('/ws/' + pcode3, null, W);
-    await c.ready;
-    const e = c.next(m => m.t === 'error');
-    c.send({ t: 'join', token: crypto.randomBytes(16).toString('hex') });
-    assert.strictEqual((await e).k, 'nocode');
-  }
-  const [okW, jw] = await tryJoin(await member(), pcode3, W);
-  assert.strictEqual(okW, 'joined', 'the address is not shut by stale tokens');
-  jw.ws.close();
-  pl3.ws.close();
-  console.log('probe: stale seat tokens do not count against an address');
+  // opening needs a public stake, picked by the host when it is not the table's own
+  const owner2 = link(await member());
+  const [o2, o2code] = await made(owner2, 3, 0, 200);
+  const e1 = o2.next(m => m.t === 'error');
+  o2.send({ t: 'start' });
+  assert.strictEqual((await e1).k, 'openStake', 'a table without chips cannot be opened');
+  const e2 = o2.next(m => m.t === 'error');
+  o2.send({ t: 'start', stake: 3000 });
+  assert.strictEqual((await e2).k, 'openStake', 'nor at a stake that is no public one');
+  const e3 = o2.next(m => m.t === 'error');
+  o2.send({ t: 'start', stake: 500 });
+  assert.strictEqual((await e3).k, 'stakeSeat', 'a seated player below the level of that stake blocks it');
+  level(4, owner2);
+  const open = o2.next(m => m.t === 'room' && m.stake === 500);
+  o2.send({ t: 'start', stake: 500 });
+  await open;
+  await sleep(300);
+  const buyer = level(4, link(await member()));
+  const hb = await hub(buyer);
+  const sat3 = hb.next(m => m.t === 'seated');
+  hb.send({ t: 'quick', stake: 500 });
+  assert.strictEqual((await sat3).code, o2code, 'the table opened at 500 is a 500 table to quick play');
+  hb.ws.close();
+  o2.ws.close();
+  console.log('nocode: an opened friend table is matched like a public one at a public stake, and no code seats anyone');
 
   // a table can only be made at a code /ws/new handed out
   const acc = await member();
@@ -6318,12 +6342,12 @@ async function probe() {
   assert.strictEqual((await e).k, 'nocode');
   const forged = client('/ws/' + unknownCode(), null, { 'X-Amk-New': '1' });
   await forged.ready;
-  const e2 = forged.next(m => m.t === 'error');
+  const e2b = forged.next(m => m.t === 'error');
   forged.send({ t: 'create', auth: acc.auth, players: 3, games: 3 });
-  assert.strictEqual((await e2).k, 'nocode', 'a client cannot claim to have been handed the code');
-  console.log('probe: create at a made-up code is refused');
+  assert.strictEqual((await e2b).k, 'nocode', 'a client cannot claim to have been handed the code');
+  console.log('nocode: create at a made-up code is refused');
 
-  // codes keep their alphabet and length
+  // codes keep their alphabet and length, which the host still gets
   const lead = new Set();
   for (let i = 0; i < 6; i++) {
     const [t, code2] = await made(await member(), 3);
@@ -6333,7 +6357,7 @@ async function probe() {
     t.ws.close();
   }
   assert(lead.size > 1, 'the codes are not all alike');
-  console.log('probe: the code alphabet and length are unchanged');
+  console.log('nocode: the code alphabet and length are unchanged');
 }
 
 // a computer player is never below the level the table asks of a person
@@ -6833,11 +6857,13 @@ async function fee() {
   ha.ws.close();
   hb.ws.close();
 
-  // a table under 100 pays 5 % of the stake rounded down: nothing at 10, 1 at 20, and none at a stake of 0
+  // a table under 100 pays 5 % of the stake rounded down: nothing at 10, 1 at 20, and none at a stake of 0; it cannot be opened to
+  // strangers, so all three seats are people
   for (const [stake, want] of [[10, 0], [20, 1], [0, 0]]) {
-    [a, b] = [await mk(), await mk()];
+    [a, b, c] = [await mk(), await mk(), await mk()];
     const [x, j] = await open(a, { stake: stake });
     const y = await sit(j.code, b);
+    const z = await sit(j.code, c);
     const st = x.next(m => m.t === 'state');
     x.send({ t: 'start' });
     const f = await st;
@@ -6846,6 +6872,7 @@ async function fee() {
     assert.deepStrictEqual(fees.map(r => r.delta), want ? [-want] : [], 'stake ' + stake);
     x.ws.close();
     y.ws.close();
+    z.ws.close();
   }
   console.log('fee: 5 % of a stake under 100, rounded down, and nothing at 0');
 
@@ -7638,7 +7665,7 @@ process.on('unhandledRejection', e => {
   await sec('friends', () => friends());
   await sec('silent', () => silent());
   await sec('limits', () => limits());
-  await sec('probe', () => probe());
+  await sec('nocode', () => nocode());
   await sec('tables', () => tables());
   await sec('busy', () => busy());
   await sec('lone', () => lone());

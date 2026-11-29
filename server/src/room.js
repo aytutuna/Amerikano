@@ -3,7 +3,7 @@ import Game from '../../www/js/game.js';
 import Names from '../../www/js/names.js';
 import Chat from '../../www/js/chat.js';
 import Catalog from '../../www/js/catalog.js';
-import { verify, refusal, player, award, seat, credit, charge, strike, unstrike, grantTokens, gainOf, hold, feeFor, barred, prizes, signedIn, stakeOk, strongFor, ENTRY } from './account.js';
+import { verify, refusal, player, award, seat, credit, charge, strike, unstrike, grantTokens, gainOf, hold, feeFor, barred, prizes, signedIn, stakeOk, strongFor, STAKES, ENTRY } from './account.js';
 import { owns } from './shop.js';
 import { won, personaWeek, rel, apart } from './social.js';
 import { clean, mask, contact, scrub } from './filter.js';
@@ -237,7 +237,7 @@ export class Room extends DurableObject {
     if (m.t === 'create') return this.create(ws, a, m);
     if (m.t === 'join') return this.join(ws, a, m);
     if (a.seat < 0) return this.fail(ws, 'join');
-    if (m.t === 'start') return this.start(ws, a.seat);
+    if (m.t === 'start') return this.start(ws, a.seat, m);
     if (m.t === 'leave') return this.leave(ws, a);
     if (m.t === 'back') return this.back(a.seat);
     if (m.t === 'rematch') return this.rematch(ws, a.seat);
@@ -310,21 +310,9 @@ export class Room extends DurableObject {
     return this.env.HUB.get(this.env.HUB.idFromName('h'));
   }
 
-  // A join that failed counts against the account and the address; past the budget even a good code is refused. An unknown, full
-  // or started table gets the same answer. A code that exists says why its seat is refused (level, chips), since the invited need
-  // to know; guessing codes is held back by the address budget on the misses.
-  async miss(ws, a, p, k, more, late) {
-    // only an unknown code is a probe; a full or started table (an invite tapped too late) and a refusal for level, games, chips or
-    // a busy account are ordinary ones, charged to the account alone so people sharing an address are not shut out by each other
-    const probe = !late && (!k || ['nocode', 'auth', 'banned'].includes(k));
-    const over = probe && !!a.ip && !!this.env.PROBES && !(await this.env.PROBES.limit({ key: a.ip })).success;
-    await this.hub().miss(p ? p.id : null, probe ? a.ip : null, over).catch(() => {});
-    this.refuse(ws, k || 'nocode', more);
-  }
-
   async create(ws, a, m) {
     // only a code handed out by /ws/new may be made, so a code cannot be tried by making it
-    if (!a.made) return this.miss(ws, a, null);
+    if (!a.made) return this.refuse(ws, 'nocode');
     if (this.r) return this.refuse(ws, 'taken');
     const n = m.players;
     const g = m.games;
@@ -344,38 +332,44 @@ export class Room extends DurableObject {
       code: a.code, n: n, games: g, pub: false, stake: stake, region: p.region || DEFAULT, host: -1, scale: this.env.PACE ? Number(m.scale) || undefined : undefined,
       seats: Array(n).fill(null), started: false, over: false, since: 0, ready: [], dead: 0
     };
-    this.join(ws, a, m, p);
+    this.join(ws, a, m, p, true);
   }
 
-  async join(ws, a, m, p) {
+  // A seat without a token is for the host, a player a seated friend invited, or one already seated. Everyone else gets the answer
+  // an unknown code gets, so a code alone opens nothing.
+  admitted(p, m) {
+    const r = this.r;
+    return r.seats.some(s => s && s.pid === p.id) || (r.invited || []).includes(p.id) || !!this.env.PACE && m.pass === true;
+  }
+
+  async join(ws, a, m, p, host) {
     if (a.seat >= 0) return;
     // the account is looked at first, so a code that exists and one that does not get the same answer
     if (!m.token && !p) {
       p = await verify(this.env.DB, m.auth);
       if (ws.readyState !== 1) return;
-      if (!p) return this.miss(ws, a, null, await refusal(this.env.DB, m.auth));
-      if (await this.hub().probing(p.id, a.ip).catch(() => false)) return this.refuse(ws, 'nocode');
+      if (!p) return this.refuse(ws, await refusal(this.env.DB, m.auth));
     }
-    // a token is a seat's own secret and cannot be guessed, so a rejoin that finds nothing is no probe of the address
-    if (!this.r || this.r.pub && !m.token) return this.miss(ws, a, p, null, null, !!m.token);
+    if (!this.r || this.r.pub && !m.token) return this.refuse(ws, 'nocode');
+    if (!m.token && !host && !this.admitted(p, m)) return this.refuse(ws, 'nocode');
     const rejoin = typeof m.token === 'string' && this.r.seats.some(s => s && s.token === m.token);
     // an opened room takes a seat from the same pool as a public table
-    if (!rejoin && !m.token && this.r.open && !this.r.started && await this.hub().holds(p.id, this.r.code)) return this.miss(ws, a, p, 'busy');
+    if (!rejoin && !m.token && this.r.open && !this.r.started && await this.hub().holds(p.id, this.r.code)) return this.refuse(ws, 'busy');
     const r = this.r;
-    if (!r) return this.miss(ws, a, p);
+    if (!r) return this.refuse(ws, 'nocode');
     let i = typeof m.token === 'string' ? r.seats.findIndex(s => s && s.token === m.token) : -1;
     if (i < 0) {
-      if (m.token) return this.miss(ws, a, p, null, null, true);
+      if (m.token) return this.refuse(ws, 'nocode');
       i = r.seats.findIndex(s => s && s.pid === p.id);
       // a seat the player left is played on by a stand-in and is not theirs any more
       if (i >= 0 && r.seats[i].bot && !r.seats[i].fake) return this.refuse(ws, 'left');
       if (i < 0) {
-        if (r.started) return this.miss(ws, a, p, 'nocode', null, true);
+        if (r.started) return this.refuse(ws, 'nocode');
         const no = barred(p, r.stake, false);
-        if (no) return this.miss(ws, a, p, no.k, no);
-        if (p.chips < ENTRY * r.stake) return this.miss(ws, a, p, 'poor');
+        if (no) return this.refuse(ws, no.k, no);
+        if (p.chips < ENTRY * r.stake) return this.refuse(ws, 'poor');
         i = r.seats.indexOf(null);
-        if (i < 0) return this.miss(ws, a, p, 'nocode', null, true);
+        if (i < 0) return this.refuse(ws, 'nocode');
         r.seats[i] = human(seat(p), 0);
         if (r.host < 0) r.host = i;
       }
@@ -395,7 +389,7 @@ export class Room extends DurableObject {
   }
 
   // a private room whose host starts with empty seats looks for players like a public table
-  async start(ws, i) {
+  async start(ws, i, m) {
     const r = this.r;
     if (i !== r.host || r.started) return this.fail(ws, 'host');
     if (r.open) return;
@@ -408,6 +402,19 @@ export class Room extends DurableObject {
     }
     if (r.open || r.started) return;
     if (r.seats.every(Boolean)) return this.go();
+    // opened to strangers, the table is matched like a public one at its stake, so that stake is one of the public ones; the host
+    // may pick it now if every seated player can take it
+    const stake = m && m.stake !== undefined ? m.stake : r.stake;
+    if (!STAKES.includes(stake)) return this.fail(ws, 'openStake');
+    if (stake !== r.stake) {
+      for (const s of r.seats) {
+        if (!s) continue;
+        const p = await player(this.env.DB, s.pid);
+        if (!p || barred(p, stake, false) || p.chips < ENTRY * stake) return this.fail(ws, 'stakeSeat');
+      }
+      if (r.open || r.started || this.r !== r) return;
+      r.stake = stake;
+    }
     r.open = true;
     this.window();
     this.save();
@@ -1021,9 +1028,14 @@ export class Room extends DurableObject {
     if (r.started || !r.seats.includes(null) || !this.allow(i)) return reply(false);
     if (Date.now() - (this.asked[m.to] || 0) < GAP) return reply(true);
     const hub = this.env.HUB.get(this.env.HUB.idFromName('h'));
-    const ok = await hub.invite({ pid: s.pid, seed: s.seed, av: s.av, level: s.level }, m.to, r.code, r.stake, r.pub).catch(() => false);
-    if (ok) this.asked[m.to] = Date.now();
-    reply(ok);
+    const did = await hub.invite({ pid: s.pid, seed: s.seed, av: s.av, level: s.level }, m.to, r.code, r.stake, r.pub).catch(() => 'refused');
+    // a push to a closed app lets that friend in as well; the inviter only hears whether it arrived
+    if (did !== 'refused' && !r.started && !(r.invited || []).includes(m.to)) {
+      r.invited = (r.invited || []).concat(m.to);
+      this.save();
+    }
+    if (did === 'delivered') this.asked[m.to] = Date.now();
+    reply(did === 'delivered');
   }
 
   apply(m) {
@@ -1378,10 +1390,10 @@ export class Room extends DurableObject {
     this.ctx.storage.delete('st');
     if (r.seats.every(Boolean)) return this.go();
     if (!r.pub) {
-      r.open = true;
+      r.open = STAKES.includes(r.stake);
       r.host = this.firstHuman();
     }
-    this.window();
+    if (this.pooled()) this.window();
     this.save();
     this.send();
     this.arm();

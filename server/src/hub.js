@@ -19,9 +19,6 @@ const HELLO = 4000;
 const SILENT = 2000;
 const PER_SILENT = 20;
 const PER_KNOWN = 200;
-const MISSES = 10;
-const MISS_SPAN = 600000;
-const SHUT = 60000;
 const CUP = 8;
 const WAIT = 20000;
 const JOIN = 4000;
@@ -58,8 +55,6 @@ export class Hub extends DurableObject {
     this.calls = new Map();
     this.dialed = new Map();
     this.limit = new Map();
-    this.misses = new Map();
-    this.shut = new Map();
     this.rooms = {};
     this.k = Number(env.PACE) || 1;
     // the test clock is no shorter than this, or a busy machine would lose its clients
@@ -251,11 +246,12 @@ export class Hub extends DurableObject {
     }
     // a player waiting for the final is still at the table of the first round
     for (const c of Object.values(this.cups.run)) {
-      if (!c.aborting) for (const m of c.mem) if (at[m.pid] && m.at && c.held.includes(m.pid)) at[m.pid] = { w: 'table', code: m.at.code, pub: false, stake: 0, free: 0, started: true };
+      if (!c.aborting) for (const m of c.mem) if (at[m.pid] && m.at && c.held.includes(m.pid)) at[m.pid] = { w: 'table', pub: false };
     }
     for (const [code, t] of Object.entries(this.tables)) {
       const free = t.seats.filter(x => !x).length;
-      for (const pid of t.pids) if (pid) at[pid] = { w: 'table', code: code, pub: t.pub, stake: t.stake, free: free, started: t.started };
+      // only a public table can be joined from the list; a private one is entered by invitation, so its code stays here
+      for (const pid of t.pids) if (pid) at[pid] = t.pub ? { w: 'table', code: code, pub: true, stake: t.stake, free: free, started: t.started } : { w: 'table', pub: false };
     }
     const out = {};
     for (const id of ids) if (at[id]) out[id] = at[id];
@@ -366,19 +362,20 @@ export class Hub extends DurableObject {
   }
 
   // A table sends this for one of its players. Only a friend gets it, by socket wherever they are, and one whose app is closed gets a push
-  // after the answer. The answer is false for both, whatever the push does, so the sender cannot tell why one is missing.
+  // after the answer. The table hears delivered, pushed or refused and tells its player only whether it arrived, so the sender cannot
+  // tell why one is missing.
   async invite(from, to, code, stake, pub) {
     const socks = this.ctx.getWebSockets().filter(w => w.readyState === 1 && w.deserializeAttachment().pid === to);
-    if (this.inCup(to) || await rel(this.env.DB, from.pid, to) !== 'friend') return false;
+    if (this.inCup(to) || await rel(this.env.DB, from.pid, to) !== 'friend') return 'refused';
     const p = await player(this.env.DB, to);
-    if (!p || p.chips < ENTRY * stake || barred(p, stake, pub)) return false;
+    if (!p || p.chips < ENTRY * stake || barred(p, stake, pub)) return 'refused';
     if (!socks.length) {
       this.ctx.waitUntil(this.ring(from.pid, to, 'invite', { seed: from.seed, code: code }).catch(() => {}));
-      return false;
+      return 'pushed';
     }
     const msg = JSON.stringify({ t: 'invited', from: from, code: code, stake: stake, pub: pub });
     for (const w of socks) w.send(msg);
-    return true;
+    return 'delivered';
   }
 
   // The Room objects call this when a table changes or closes.
@@ -463,35 +460,12 @@ export class Hub extends DurableObject {
     return true;
   }
 
-  // Failed joins by account (over a few minutes) and by address, kept here because every table reports to this one object.
-  // The Room and the hub itself call it; past the budget a good code is refused too, with the answer a missing one gets.
-  miss(pid, ip, over) {
-    const now = Date.now();
-    if (over && ip) this.shut.set(ip, now + SHUT);
-    if (pid) this.misses.set(pid, (this.misses.get(pid) || []).filter(t => now - t < MISS_SPAN).concat(now));
-    if (this.misses.size > 5000) for (const [k, v] of this.misses) if (now - v[v.length - 1] >= MISS_SPAN) this.misses.delete(k);
-    if (this.shut.size > 5000) for (const [k, v] of this.shut) if (v <= now) this.shut.delete(k);
-  }
-
-  probing(pid, ip) {
-    const now = Date.now();
-    return (this.misses.get(pid) || []).filter(t => now - t < MISS_SPAN).length >= MISSES || !!ip && (this.shut.get(ip) || 0) > now;
-  }
-
-  // late: an invite tapped after the table started or filled, charged to the account alone like Room.miss does
-  async stray(ws, pid, k, late) {
-    const ip = ws.deserializeAttachment().ip;
-    const over = !late && k === 'nocode' && !!ip && !!this.env.PROBES && !(await this.env.PROBES.limit({ key: ip })).success;
-    this.miss(pid, late ? null : ip, over);
-    this.put(ws, { t: 'error', k: k });
-  }
-
+  // Public tables only, or one this player already holds a seat at. A private table is entered through the invitation its
+  // seated players send, and an opened one through quick; a code names neither.
   async sit(ws, pid, code) {
-    if (this.probing(pid, ws.deserializeAttachment().ip)) return this.put(ws, { t: 'error', k: 'nocode' });
     const t = this.tables[code];
-    if (!t || !pool(t)) return this.stray(ws, pid, 'nocode');
-    if (t.started) return this.stray(ws, pid, 'nocode', true);
-    if (await this.seated(ws, pid, t.stake, code) === false) await this.stray(ws, pid, 'nocode', true);
+    if (!t || t.started || !(t.pub || t.pids.includes(pid))) return this.put(ws, { t: 'error', k: 'nocode' });
+    if (await this.seated(ws, pid, t.stake, code) === false) this.put(ws, { t: 'error', k: 'nocode' });
   }
 
   // sign-out: the sockets of that device (or of every device) are closed
