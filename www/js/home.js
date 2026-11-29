@@ -5,9 +5,6 @@ var UI = (function () {
   let booted = false;
   let again = 0;
   let pressed = false;
-  let linked = '';
-  // a table link opened before signing in waits for the sign-in page
-  let later = null;
   // set when Cancel is pressed, so a count update already on its way does not bring the sheet back
   let leaving = false;
   // net is wait, up, down or replaced
@@ -877,10 +874,12 @@ var UI = (function () {
     h = Sheet.open({ kind: 'bottom', tall: true, title: t('pf.title'), body: body, actions: [{ label: t('done'), kind: 'primary' }], onClose: redraw });
   }
 
-  // a shared link opened this, so there is nothing to ask but whether to join
-  function online(code) {
+  // a push for an invitation opened this, so there is nothing to ask but whether to join
+  function invited(code) {
+    if (!Account.has() || App.online() || Net.busy()) return;
+    Sheet.closeAll();
     Sheet.open({
-      kind: 'center', title: t('net.joinTitle', { code: code }),
+      kind: 'center', title: t('net.invitedTitle'),
       actions: [{
         label: t('net.joinGo'), kind: 'primary', fn: () => {
           if (App.active()) App.leave(false);
@@ -918,27 +917,12 @@ var UI = (function () {
     }
   }
 
-  function share(code, out) {
-    const url = Net.link(code);
-    const copy = () => {
-      if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { out.textContent = t('net.copied'); }, () => { out.textContent = url; });
-      else out.textContent = url;
-    };
-    if (navigator.share) navigator.share({ title: t('start.title'), text: t('net.shareText'), url: url }).catch(e => { if (e.name !== 'AbortError') copy(); });
-    else copy();
-  }
-
   // the seats round a small felt; they are built once and only the seat that changed is redrawn, so an arrival can be seen
   function seatTable(m) {
     const box = node('div', 'wt-table' + (m.seats.length > 4 ? ' five' : ''));
     box.appendChild(node('div', 'felt wt-felt'));
     const mid = node('div', 'wt-mid');
-    if (m.pub) mid.appendChild(node('b', 'plaque', fmt(m.stake)));
-    else {
-      const code = node('b', 'code', m.code);
-      code.setAttribute('aria-label', m.code.split('').join(' '));
-      mid.appendChild(code);
-    }
+    if (m.stake) mid.appendChild(node('b', 'plaque', fmt(m.stake)));
     box.appendChild(mid);
     const n = m.seats.length;
     const els = m.seats.map((s, i) => {
@@ -1004,8 +988,6 @@ var UI = (function () {
     } else side.appendChild(node('p', 'note', m.pub ? t('hall.fill') : t(mine ? 'net.hintHost' : 'net.hintGuest')));
     if (m.fee) side.appendChild(node('p', 'note', t('hall.fee', { n: m.fee })));
     if (m.stake) side.appendChild(node('p', 'note', t('hall.stakeNote', { n: m.stake, h: m.hold })));
-    const out = node('p', 'note');
-    out.setAttribute('role', 'status');
     const acts = node('div', 'wt-acts');
     wait.go = null;
     wait.m = m;
@@ -1014,22 +996,22 @@ var UI = (function () {
       inv.dataset.f = 'invite';
       acts.appendChild(inv);
     }
-    if (!m.pub) {
-      if (mine && !m.finding) {
-        const go = button(t('net.start'), 'primary', () => {
-          go.disabled = true;
-          Net.send({ t: 'start' });
-        });
-        go.dataset.f = 'start';
-        wait.go = go;
-        acts.appendChild(go);
+    if (!m.pub && mine && !m.finding) {
+      const free = m.seats.includes(null);
+      // a table opened to others is matched like a public one, so it is played at one of the public stakes
+      if (free) {
+        if (!STAKES.includes(wait.pick)) wait.pick = STAKES.includes(m.stake) ? m.stake : STAKES[0];
+        side.appendChild(choice('openStake', t('hall.stake'), STAKES.map(v => ({ v: v, label: fmt(v) })), wait.pick, v => { wait.pick = v; }, 'seg'));
       }
-      const sh = button(t('net.share'), 'plain', () => share(m.code, out));
-      sh.dataset.f = 'share';
-      acts.appendChild(sh);
+      const go = button(t(free ? 'net.open' : 'net.start'), 'primary', () => {
+        go.disabled = true;
+        Net.send(free ? { t: 'start', stake: wait.pick } : { t: 'start' });
+      });
+      go.dataset.f = 'start';
+      wait.go = go;
+      acts.appendChild(go);
     }
     side.appendChild(acts);
-    side.appendChild(out);
     if (keep) {
       const e = side.querySelector('[data-f="' + keep + '"]');
       if (e) e.focus({ preventScroll: true });
@@ -1205,6 +1187,8 @@ var UI = (function () {
   }
 
   const BUYS = [1000, 5000, 25000];
+  // the stakes a table can be opened to others at, the same as the public ones
+  const STAKES = [100, 500, 2500, 10000, 50000];
 
   function fullOval() {
     const m = node('span', 'oval eight');
@@ -1375,7 +1359,7 @@ var UI = (function () {
     return b;
   }
 
-  // Create table, Join with code and the friends list in one sheet
+  // Create table and the friends list in one sheet
   function friendsSheet() {
     const body = node('div', 'fgrid');
     const f = matchForm(true);
@@ -1399,34 +1383,6 @@ var UI = (function () {
     body.appendChild(mk);
 
     const right = node('div', 'fcol');
-    const jn = node('section', 'fbox');
-    const c = node('input', 'txt code');
-    c.type = 'text';
-    c.maxLength = 4;
-    c.placeholder = 'ABCD';
-    c.dataset.k = 'code';
-    c.autocomplete = 'off';
-    c.autocapitalize = 'characters';
-    c.spellcheck = false;
-    c.setAttribute('aria-label', t('net.code'));
-    const j = button(t('net.joinGo'), 'primary', () => {
-      h.close();
-      connecting(true, t('net.title'));
-      account().then(() => Net.join(c.value), () => { close(); notice(t('net.err.lost')); });
-    });
-    j.disabled = true;
-    c.addEventListener('input', () => {
-      c.value = c.value.toUpperCase().replace(/[^A-Z]/g, '');
-      j.disabled = c.value.length !== 4;
-    });
-    c.addEventListener('keydown', e => { if (e.key === 'Enter' && !j.disabled) j.click(); });
-    jn.appendChild(node('p', 'note', t('net.join')));
-    const row = node('div', 'jrow');
-    row.appendChild(c);
-    row.appendChild(j);
-    jn.appendChild(row);
-    right.appendChild(jn);
-
     const fr = node('section', 'fbox frs fl2');
     right.appendChild(fr);
     body.appendChild(right);
@@ -1600,11 +1556,6 @@ var UI = (function () {
   function draw() {
     if (!Account.has()) return gate();
     if (at.net === 'locked') return lockedView();
-    if (later) {
-      const c = later;
-      later = null;
-      setTimeout(() => online(c));
-    }
     const home = $('home');
     const keep = home.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     const sb = home.querySelector('.sbody');
@@ -1643,32 +1594,18 @@ var UI = (function () {
     Sheet.open({ kind: 'center', title: t('net.title'), body: node('p', '', text), actions: [{ label: t('close'), kind: 'primary' }] });
   }
 
+  // the host's Open to others was refused: the stake is not a public one, or a seated player cannot take it
+  function openRefused(k) {
+    if (wait && wait.go) wait.go.disabled = false;
+    notice(t('net.err.' + k));
+  }
+
   // the server will not start the room while this seat's account sits at another table
   function held(seat) {
     const s = wait && wait.m && wait.m.seats[seat];
     if (wait && wait.go) wait.go.disabled = false;
     notice(t('net.err.held', { name: s ? s.name : '' }));
   }
-
-  // a link to a table: /t/CODE, or the older #CODE
-  function link(url) {
-    const u = url ? new URL(url, location.href) : location;
-    const m = /^\/t\/([A-Za-z]{4})\/?$/.exec(u.pathname) || /^#([A-Za-z]{4})$/.exec(u.hash);
-    if (!url && m) history.replaceState(history.state, '', '/');
-    if (!m || App.online() || Net.busy()) return;
-    const code = m[1].toUpperCase();
-    if (!Account.has()) {
-      later = code;
-      return;
-    }
-    // the cold start can report the same link twice
-    if (linked === code + Math.floor(Date.now() / 3000)) return;
-    linked = code + Math.floor(Date.now() / 3000);
-    Sheet.closeAll();
-    online(code);
-  }
-
-  window.addEventListener('hashchange', () => link());
 
   // pictures are drawn at a pixel size, so a resized stage needs them again
   window.addEventListener('resize', () => redraw());
@@ -1683,7 +1620,7 @@ var UI = (function () {
   }, 8000);
 
   return {
-    show: show, pause: pause, settings: settings, howTo: howTo, lobby: lobby, close: close, notice: notice, held: held, link: link, tab: tab,
+    show: show, pause: pause, settings: settings, howTo: howTo, lobby: lobby, close: close, notice: notice, held: held, openRefused: openRefused, invited: invited, tab: tab,
     accept: accept, up: up, hub: hub, rooms: rooms, cup: cupForm, cupSeated: cupSeated, cupEnd: cupEnd, conn: conn, retry: retry, redraw: redraw, entry: () => at.entry,
     signing: () => at.gate === 'busy', sign: sign, nudge: nudge
   };

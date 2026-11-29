@@ -1,6 +1,5 @@
 var Net = (function () {
   const KEY = 'amerikano.online';
-  const SITE = 'https://amerikano.pages.dev/';
   const FRESH = 15 * 60000;
   const REFUSED = ['nocode', 'started', 'full', 'taken', 'auth', 'poor', 'busy'];
   let sock = null;
@@ -157,6 +156,7 @@ var Net = (function () {
 
   function fail(m) {
     if (m.k === 'held') return UI.held(m.seat);
+    if (m.k === 'openStake' || m.k === 'stakeSeat') return UI.openRefused(m.k);
     if (REFUSED.includes(m.k)) {
       if (m.k === 'auth') Account.forget(true);
       const live = App.online();
@@ -308,7 +308,6 @@ var Net = (function () {
 
   const N = {};
 
-  N.link = code => SITE + 't/' + code;
   N.recent = recent;
   N.busy = () => !!sock || !!ses;
   N.code = () => ses && ses.code;

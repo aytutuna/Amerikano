@@ -858,12 +858,10 @@ var App = (function () {
     if (native()) {
       const app = window.Capacitor.Plugins.App;
       app.addListener('backButton', A.back);
-      app.addListener('appUrlOpen', e => UI.link(e.url));
       Push.init();
       launch();
     } else {
       UI.show();
-      UI.link();
     }
   }
 
@@ -893,18 +891,7 @@ var App = (function () {
       late = !Account.loaded();
       probe.remove();
       UI.show();
-      UI.link();
       Push.ready();
-      const app = window.Capacitor.Plugins.App;
-      // the native side keeps the launch link, so a later restart returns it again
-      if (app.getLaunchUrl) app.getLaunchUrl().then(l => {
-        if (!l || !l.url) return;
-        let seen = {};
-        try { seen = JSON.parse(localStorage.getItem('amerikano.launch')) || {}; } catch (e) { /* none */ }
-        if (seen.url === l.url) return;
-        try { localStorage.setItem('amerikano.launch', JSON.stringify({ url: l.url })); } catch (e) { /* ignore */ }
-        UI.link(l.url);
-      }, () => {});
       // the timer covers a view that is not drawing yet, where rAF would never run
       requestAnimationFrame(free);
       setTimeout(free, 100);

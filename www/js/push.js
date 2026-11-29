@@ -23,14 +23,14 @@ var Push = (function () {
     return Account.call('POST', '/api/device', { kind: kind, token: token, lang: I18n.lang(), tz: new Date().getTimezoneOffset() }).catch(() => {});
   }
 
-  // an invite opens its table like a /t/CODE link; the rest open a lobby tab
+  // an invite asks whether to join its table; the rest open a lobby tab
   function tap(d) {
     if (!d) return;
     if (!ready) {
       held = d;
       return;
     }
-    if (d.t === 'invite' && /^[A-Za-z]{4}$/.test(d.code)) UI.link('/t/' + d.code);
+    if (d.t === 'invite' && /^[A-Za-z]{4}$/.test(d.code)) UI.invited(d.code.toUpperCase());
     else if (TABS[d.t]) UI.tab(TABS[d.t]);
   }
 

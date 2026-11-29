@@ -174,50 +174,68 @@ test('no pace switch, and the friend table form takes any stake in tens', async 
 });
 
 // a second player in a browser of their own, from an address of their own
-async function otherGuest(browser, path) {
+async function otherGuest(browser) {
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   const ip = '10.8.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250);
   await page.route('**/api/guest', route => route.continue({ headers: Object.assign({}, route.request().headers(), { 'cf-connecting-ip': ip }) }));
   await page.addInitScript(() => localStorage.setItem('amerikano.settings', JSON.stringify({ lang: 'en', speed: 'fast' })));
-  await page.goto(process.env.AMK_WEB + path);
+  await page.goto(process.env.AMK_WEB + '/');
   await pickBorn(page);
   await page.click('[data-k=guest]');
   await page.waitForSelector('[data-k=quick]');
-  // a reload would lose the code of a /t/ link, so the account only gets its identity on the server there
-  if (path === '/') await signedIn(page);
-  else sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id) + "'");
+  await signedIn(page);
   return { ctx, page };
 }
 
 async function makeTable(page) {
   await page.click('[data-k=friends]');
+  await expect(page.locator('.sheet [data-k=code]')).toHaveCount(0);
   await page.fill('.sheet [data-f=stake]', '0');
   await page.locator('.sheet .sh-acts .btn.primary').click();
-  const code = page.locator('.wt-mid .code');
-  await expect(code).toBeVisible({ timeout: 30000 });
-  return (await code.textContent()).trim();
+  await expect(page.locator('.wt-table')).toBeVisible({ timeout: 30000 });
+  return page.evaluate(() => Net.code());
 }
 
-test('a friend table: join by a typed code and by a /t/CODE link', async ({ page, browser }) => {
+test('a friend table is joined by an invitation, and a code or a link opens nothing', async ({ page, browser }) => {
   await guest(page);
   await signedIn(page);
   const code = await makeTable(page);
   expect(code).toMatch(/^[A-Z]{4}$/);
+  await expect(page.locator('[data-f=share]')).toHaveCount(0);
 
-  const typed = await otherGuest(browser, '/');
-  await typed.page.click('[data-k=friends]');
-  await typed.page.fill('[data-k=code]', code);
-  await typed.page.keyboard.press('Enter');
-  await expect(typed.page.locator('.wt-mid .code')).toHaveText(code, { timeout: 30000 });
-  await expect(page.locator('.wt-table .ws:not(.free)')).toHaveCount(2, { timeout: 30000 });
-  await typed.ctx.close();
+  const other = await otherGuest(browser);
+  const ids = [page, other.page].map(p => p.evaluate(() => Account.id()));
+  const [host, guest2] = await Promise.all(ids);
+  await page.evaluate(id => Account.call('POST', '/api/friend', { id: id }), guest2);
+  await other.page.evaluate(id => Account.call('POST', '/api/friend', { id: id }), host);
 
-  const linked = await otherGuest(browser, '/t/' + code);
-  await linked.page.locator('.sheet .sh-acts .btn.primary').click();
-  await expect(linked.page.locator('.wt-mid .code')).toHaveText(code, { timeout: 30000 });
+  await expect(page.locator('.wt-table .ws:not(.free)')).toHaveCount(1);
+  await page.click('[data-f=invite]');
+  await page.locator('.sheet [data-pid="' + guest2 + '"]').click();
+  await other.page.locator('#toast .btn.primary').click();
   await expect(page.locator('.wt-table .ws:not(.free)')).toHaveCount(2, { timeout: 30000 });
-  await linked.ctx.close();
+  await expect(other.page.locator('.wt-table')).toBeVisible();
+
+  // a push for the same invitation asks first, and the invitation still stands after leaving
+  await other.page.locator('.sheet .btn.plain', { hasText: 'Leave' }).click();
+  await expect(page.locator('.wt-table .ws:not(.free)')).toHaveCount(1, { timeout: 30000 });
+  await other.page.evaluate(c => UI.invited(c), code);
+  await expect(other.page.locator('.sheet .sh-title')).toHaveText('Join this table?');
+  await other.page.locator('.sheet .sh-acts .btn.primary').click();
+  await expect(page.locator('.wt-table .ws:not(.free)')).toHaveCount(2, { timeout: 30000 });
+  await other.ctx.close();
+});
+
+test('a host with free seats opens the table at a public stake, and is told when someone cannot take it', async ({ page }) => {
+  await guest(page);
+  await signedIn(page);
+  await makeTable(page);
+  await expect(page.locator('.wt-side [data-f^=openStake]')).toHaveCount(5);
+  await expect(page.locator('.wt-side [data-f=start]')).toHaveText('Open to others');
+  await page.locator('.wt-side [data-f=start]').click();
+  await expect(page.getByText('Someone at the table cannot play at that stake.')).toBeVisible();
+  await expect(page.locator('.wt-side [data-f=start]')).toBeEnabled();
 });
 
 test('a cooldown from leaving locks the tables it covers and shows the time left', async ({ page }) => {

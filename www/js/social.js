@@ -101,11 +101,13 @@ var Social = (function () {
     return b;
   }
 
-  // what a friend's whereabouts allow: Join at a table with room, Playing once it started, Invite elsewhere
+  // what a friend's whereabouts allow: Join at a public table with room, Playing once it started, nothing at a private one (that is
+  // entered by an invitation from its seats), Invite elsewhere
   function reach(p, o) {
     const a = p.at;
     if (!a) return [];
     if (a.w === 'table') {
+      if (!a.pub) return [];
       if (a.code === o.code) return [];
       if (a.started || !a.free) {
         const tag = node('span', 'tag', t('fr.playing'));
