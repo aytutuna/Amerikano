@@ -235,7 +235,8 @@ test('settings link to the terms next to the privacy policy', async ({ page }) =
   expect(hrefs).toContain('https://amerikano.pages.dev/privacy.html');
 });
 
-test('the support address is in settings on the sign-in page, with a copy button', async ({ page }) => {
+test('the support address is in settings on the sign-in page, with a copy button', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-write']).catch(() => {});
   await page.goto(process.env.AMK_WEB + '/');
   await page.click('[data-k=set]');
   const help = page.locator('.sheet .help');
