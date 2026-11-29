@@ -201,6 +201,52 @@ var UI = (function () {
     Settings.set(k, v);
   }
 
+  const SUPPORT = 'support@alazy.app';
+
+  // the support address as a mail link, and a button that copies it for a phone that opens no mail app from a link
+  function mailRow(label) {
+    const row = node('div', 'exit');
+    const a = node('a', 'btn quiet', label);
+    a.href = 'mailto:' + SUPPORT;
+    a.dataset.f = 'contact';
+    row.appendChild(a);
+    const cp = button(t('set.copy'), 'quiet', () => {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(SUPPORT).then(() => {
+        cp.textContent = t('set.copied');
+        setTimeout(() => { cp.textContent = t('set.copy'); }, 2000);
+      }, () => {});
+    });
+    cp.dataset.f = 'copy';
+    row.appendChild(cp);
+    return row;
+  }
+
+  // Settings: support, where a removal request or an official order goes, and for a guest the code support asks for before deleting the account
+  function help(guest) {
+    const box = node('div', 'help');
+    box.appendChild(mailRow(t('set.contact')));
+    box.appendChild(node('p', 'note', t('set.contactNote')));
+    box.appendChild(node('p', 'note', t('set.removal')));
+    if (guest) {
+      const out = node('p', 'note');
+      out.setAttribute('role', 'status');
+      const show = button(t('set.code'), 'quiet', () => {
+        show.disabled = true;
+        Account.call('GET', '/api/me/code').then(r => {
+          out.textContent = r.code.slice(0, 5) + '-' + r.code.slice(5) + '. ' + t('set.codeNote');
+        }, () => {
+          show.disabled = false;
+          out.textContent = t('net.err.lost');
+        });
+      });
+      show.dataset.f = 'code';
+      box.appendChild(show);
+      box.appendChild(out);
+    }
+    return box;
+  }
+
   // what a parent can read: how the game treats minors and what this account has bought
   function parents() {
     const body = node('div', 'parents');
@@ -208,9 +254,7 @@ var UI = (function () {
     body.appendChild(node('h3', '', t('parents.list')));
     const list = node('ul', 'buys');
     body.appendChild(list);
-    const mail = node('a', 'btn quiet', t('parents.write'));
-    mail.href = 'mailto:support@alazy.app';
-    body.appendChild(mail);
+    body.appendChild(mailRow(t('parents.write')));
     Account.call('GET', '/api/purchases').then(r => {
       const day = new Intl.DateTimeFormat(I18n.lang(), { dateStyle: 'medium' });
       for (const x of r.purchases) {
@@ -288,6 +332,7 @@ var UI = (function () {
         ex.appendChild(a);
       }
       form.appendChild(ex);
+      form.appendChild(help(!!acct && !Account.signed(acct)));
       if (was) {
         const e = form.querySelector('[data-f="' + was + '"]');
         if (e) e.focus({ preventScroll: true });

@@ -1,4 +1,4 @@
-const { test, expect, guest, pickBorn, sql } = require('./fixtures');
+const { test, expect, guest, pickBorn, signedIn, sql } = require('./fixtures');
 
 // A native shell with Capacitor's Preferences plugin, backed by sessionStorage so it outlives a reload. The mode says how the
 // plugin behaves: ok, reject (every call fails) or slow (a read comes back after the splash screen has gone).
@@ -233,4 +233,47 @@ test('settings link to the terms next to the privacy policy', async ({ page }) =
   const hrefs = await page.locator('.sheet a.btn').evaluateAll(a => a.map(e => e.href));
   expect(hrefs).toContain('https://amerikano.pages.dev/terms.html');
   expect(hrefs).toContain('https://amerikano.pages.dev/privacy.html');
+});
+
+test('the support address is in settings on the sign-in page, with a copy button', async ({ page }) => {
+  await page.goto(process.env.AMK_WEB + '/');
+  await page.click('[data-k=set]');
+  const help = page.locator('.sheet .help');
+  await expect(help.locator('a[href="mailto:support@alazy.app"]')).toHaveText('Contact support');
+  await expect(help).toContainText('You can write in English or Turkish.');
+  await expect(help).toContainText('subject "Removal request"');
+  // no account yet, so nothing to delete and no code
+  await expect(help.locator('[data-f=code]')).toHaveCount(0);
+  await help.locator('[data-f=copy]').click();
+  await expect(help.locator('[data-f=copy]')).toHaveText('Copied');
+  await expect(help.locator('[data-f=copy]')).toHaveText('Copy address');
+});
+
+test('a guest can read the code support asks for before deleting the account', async ({ page }) => {
+  await guest(page);
+  await page.evaluate(() => UI.settings());
+  await expect(page.locator('.sheet .help [data-f=code]')).toHaveText('Show deletion code');
+  await page.click('.sheet .help [data-f=code]');
+  await expect(page.locator('.sheet .help [role=status]')).toContainText('To have this guest account deleted');
+  const text = await page.locator('.sheet .help [role=status]').textContent();
+  const shown = /^([0-9a-f]{5})-([0-9a-f]{5})\. To have this guest account deleted/.exec(text);
+  expect(shown, text).toBeTruthy();
+  const mine = await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')));
+  const r = await (await fetch(process.env.AMK_API + '/api/me/code', { headers: { Authorization: 'Bearer ' + mine.id + '.' + mine.secret } })).json();
+  expect(shown[1] + shown[2]).toBe(r.code);
+});
+
+test('an account with an identity has the address but no code', async ({ page }) => {
+  await guest(page);
+  await signedIn(page);
+  await page.evaluate(() => UI.settings());
+  await expect(page.locator('.sheet .help a[href="mailto:support@alazy.app"]')).toBeVisible();
+  await expect(page.locator('.sheet .help [data-f=code]')).toHaveCount(0);
+});
+
+test('the support text reads in Turkish', async ({ page }) => {
+  await guest(page, 'tr');
+  await page.evaluate(() => UI.settings());
+  await expect(page.locator('.sheet .help a[href="mailto:support@alazy.app"]')).toHaveText('Destekle iletişime geç');
+  await expect(page.locator('.sheet .help')).toContainText('Türkçe veya İngilizce yazabilirsin.');
 });

@@ -603,6 +603,8 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .signask { display: grid; gap: calc(10 * var(--u)); }
 .pf-on { display: flex; align-items: center; gap: calc(8 * var(--u)); font-size: calc(14 * var(--r)); }
 .exit { display: flex; flex-wrap: wrap; gap: calc(10 * var(--u)); }
+.help { display: grid; gap: calc(8 * var(--u)); }
+.help .btn { justify-self: start; }
 .pf-link .note { text-align: center; }
 .pf-top { display: flex; align-items: center; gap: calc(12 * var(--u)); }
 .pf-top .apic { border-radius: 50%; box-shadow: 0 0 0 calc(3 * var(--u)) var(--brass), 0 calc(3 * var(--u)) 0 calc(3 * var(--u)) #7a5320; }
