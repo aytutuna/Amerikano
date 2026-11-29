@@ -2953,8 +2953,9 @@ const played = (c, o) => {
 };
 
 // an account whose first call came from this country, as the dev server is told by header
-async function from(country, continent) {
-  const acc = await member();
+// signed: with an Apple identity, for the ones that make friends; a lobby test with a short window cannot wait for it
+async function from(country, continent, signed) {
+  const acc = await (signed ? member() : guest());
   const r = await call('GET', '/api/me', acc, null, null, { 'X-Country': country, 'X-Continent': continent });
   return Object.assign(acc, { region: r.body.region });
 }
@@ -3029,7 +3030,7 @@ async function regions() {
   // friends meet across regions: an invite, then a seat at the friend's table
   const rooms = [];
   for (let i = 0; ; i++) {
-    const [f1, f2] = [await from('GB', 'EU'), await from('JP', 'AS')];
+    const [f1, f2] = [await from('GB', 'EU', true), await from('JP', 'AS', true)];
     await befriend(f1, f2);
     const [h1, h2] = [await hub(f1), await hub(f2)];
     const s1 = h1.next(m => m.t === 'seated');
