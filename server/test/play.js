@@ -962,7 +962,13 @@ async function birth() {
   assert.deepStrictEqual(logged.map(x => x.reason), ['checked with the parent', 'parent wrote in, typo in the year']);
   assert.strictEqual(logged[1].from, bornAge(12));
   const adult = await guest();
+  await call('POST', '/api/device', adult, { kind: 'fcm', token: 'fcm-' + crypto.randomBytes(40).toString('base64url'), lang: 'en', tz: 0 });
+  assert.strictEqual(sql('SELECT count(*) AS n FROM devices WHERE player = ' + who(adult))[0].n, 1);
+  const open = await hub(adult);
+  const closed = new Promise(res => open.ws.on('close', res));
   assert.strictEqual((await fix({ id: adult.id, born: bornAge(12), reason: 'wrong year' })).status, 200);
+  assert.strictEqual(sql('SELECT count(*) AS n FROM devices WHERE player = ' + who(adult))[0].n, 0, 'a young date ends the pushes');
+  await closed;
   assert.strictEqual((await call('GET', '/api/me', adult)).body.error, 'locked', 'a young date locks an adult account');
   console.log('born: support can set the date, and every change is logged with its reason');
 
@@ -1380,6 +1386,16 @@ async function googleSignIn() {
   const lateChips = (await call('GET', '/api/me', late)).body.chips;
   r = await post('/api/google/link', late, await cred({ sub: old }));
   assert.deepStrictEqual([r.status, r.body.chips, paid(late)], [200, lateChips, []], 'a backfilled identity pays nothing');
+  const kept = 'google-kept-' + crypto.randomBytes(4).toString('hex');
+  sql("INSERT INTO players (id, secret_hash, name_seed, avatar, chips, created, google) VALUES ('" + crypto.randomBytes(16).toString('hex') + "', '', 1, '0,0,0,0', 0, 0, '" + kept + "')");
+  const back = await post('/api/google', null, await cred({ sub: kept }));
+  assert.strictEqual(back.status, 200);
+  assert.strictEqual(sql("SELECT hash FROM linked_ids WHERE hash = '" + refOf('google', kept).slice(5) + "'").length, 1, 'signing in an old account records its identity');
+  assert.strictEqual((await call('DELETE', '/api/me', back.body)).status, 200);
+  const fresh = await guest();
+  const freshChips = (await call('GET', '/api/me', fresh)).body.chips;
+  r = await post('/api/google/link', fresh, await cred({ sub: kept }));
+  assert.deepStrictEqual([r.status, r.body.chips, paid(fresh)], [200, freshChips, []], 'an identity recorded at sign-in pays nothing later');
   console.log('the linking bonus is paid once per identity, whatever happens to the account');
 
   const now = Math.floor(Date.now() / 1000);
@@ -4539,9 +4555,17 @@ async function minors() {
   assert.strictEqual(rep.status, 200);
   assert.strictEqual(sql('SELECT text FROM reports WHERE reported = ' + who(b) + ' ORDER BY id DESC LIMIT 1')[0].text, raw, 'a report carries what was typed');
   setBorn(b, bornAge(30));
-  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [raw, raw], 'two adults see it as typed');
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden], 'what was hidden when it was sent stays hidden after the sender grows up');
+  assert.deepStrictEqual(sql('SELECT hid FROM messages WHERE sender IN (' + who(a) + ', ' + who(b) + ') ORDER BY id').map(x => x.hid), [1, 1]);
+  await sleep(3100);
+  await dm(a, b, { ok: true });
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden, raw], 'two adults see a new one as typed');
   setBorn(b, null);
-  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden], 'no date of birth counts as a minor');
+  await sleep(3100);
+  await dm(a, b, { ok: true });
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden, raw, hidden], 'no date of birth counts as a minor');
+  setBorn(b, bornAge(30));
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden, raw, hidden], 'and a date given later does not undo it');
   console.log('minors: direct messages stored as typed and hidden both ways');
 
   // chip packs and ads follow the same decision
@@ -4574,6 +4598,26 @@ async function minors() {
   assert.strictEqual((await call('GET', '/api/purchases', mate)).body.purchases.length, 1);
   assert.deepStrictEqual((await call('GET', '/api/purchases', await member())).body, { purchases: [] });
   console.log('parents: the purchases list holds the account\'s own rows');
+}
+
+// a player seated at a friend table that is not open to strangers keeps it listed when they ask the hub to sit there again
+async function ownTable() {
+  const [host, f] = [level(30, link(await member())), await member()];
+  await befriend(host, f);
+  const c = client('/ws/new');
+  await c.ready;
+  const j = c.next(m => m.t === 'joined');
+  c.send({ t: 'create', auth: host.auth, players: 3, games: 3, stake: 0 });
+  const { code } = await j;
+  const hh = await hub(host);
+  const at = async () => (await call('GET', '/api/friends', f)).body.friends.find(x => x.id === host.id).at;
+  const before = await at();
+  assert.deepStrictEqual(before, { w: 'table', pub: false });
+  assert.strictEqual(await sitBy(host, code), 'nocode');
+  assert.deepStrictEqual(await at(), before, 'the table is still listed');
+  c.ws.close();
+  hh.ws.close();
+  console.log('hub: asking to sit at an unopened own table leaves it listed');
 }
 
 // the day's earnings stop at the cap, and a new UTC day starts again
@@ -7941,6 +7985,7 @@ process.on('unhandledRejection', e => {
   await sec('vip', () => vip(rc));
   await sec('sandbox', () => sandbox());
   await sec('country', () => country());
+  await sec('ownTable', () => ownTable());
   await sec('minors', () => minors());
   await sec('cap', () => cap());
   rc.server.close();

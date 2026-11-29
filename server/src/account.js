@@ -412,7 +412,9 @@ async function enter(env, request, a, kind, born, existing) {
     const secret = random(32);
     await db.batch([
       ...kind === 'apple' ? [db.prepare('UPDATE players SET apple_refresh = COALESCE(?1, apple_refresh), apple_client = CASE WHEN ?1 IS NULL THEN apple_client ELSE ?2 END WHERE id = ?3').bind(a.token, a.aud, old.id)] : [],
-      ...await sessionStmts(db, old.id, secret)
+      ...await sessionStmts(db, old.id, secret),
+      // an account made before the bonus existed has no record yet; this pays nothing, it only stops a later delete and sign-in from being paid
+      db.prepare('INSERT OR IGNORE INTO linked_ids (hash, at) VALUES (?, ?)').bind(await hash(kind + ':' + a.sub), Date.now())
     ]);
     return json({ id: old.id, secret: secret });
   }

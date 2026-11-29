@@ -14,4 +14,3 @@ CREATE TABLE kept_ids (
   PRIMARY KEY (player, hash)
 );
 INSERT INTO kept_ids (player, hash) SELECT player, hash FROM kept WHERE hash IS NOT NULL;
-ALTER TABLE kept DROP COLUMN hash;

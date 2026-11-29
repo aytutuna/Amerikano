@@ -41,9 +41,10 @@ async function send(env, ctx, p, request) {
   const text = mask(x, [p.lang, q.lang]);
   ctx.waitUntil(noteTrade(env.DB, p.id, 'dm', x));
   const at = Date.now();
-  const r = await env.DB.prepare('INSERT INTO messages (sender, recipient, text, at) VALUES (?, ?, ?, ?)').bind(p.id, b.to, text, at).run();
+  const r = await env.DB.prepare('INSERT INTO messages (sender, recipient, text, at, hid) VALUES (?, ?, ?, ?, ?)').bind(p.id, b.to, text, at, hid ? 1 : 0).run();
   // the row keeps what was typed, so a report can be read; what goes out is hidden for a minor on either side
-  const shown = hidden(p, q, ages) ? scrub(text) : text;
+  const hid = hidden(p, q, ages);
+  const shown = hid ? scrub(text) : text;
   const m = { id: r.meta.last_row_id, text: shown, c: contact(shown), at: at };
   ctx.waitUntil(hub(env).dm(p.id, p.name_seed, b.to, m).catch(() => {}));
   return json({ message: Object.assign({ mine: true }, m) });
@@ -53,16 +54,13 @@ async function send(env, ctx, p, request) {
 async function thread(env, p, id, url) {
   if (!signedIn(p)) return fail('guest', 403);
   if (!ID.test(id) || await rel(env.DB, p.id, id) !== 'friend') return fail('nodm', 403);
-  const q = await who(env.DB, id);
-  const ages = await agesOf(env.DB);
-  const show = hidden(p, q || {}, ages) ? scrub : t => t;
   const page = url.searchParams.get('before');
   if (page !== null && !/^\d{1,15}$/.test(page)) return fail('before');
   const before = page === null ? Number.MAX_SAFE_INTEGER : Number(page);
-  const { results } = await env.DB.prepare('SELECT id, sender, text, at, kind FROM messages WHERE ((sender = ?1 AND recipient = ?2) OR (sender = ?2 AND recipient = ?1)) AND id < ?3 ORDER BY id DESC LIMIT ?4')
+  const { results } = await env.DB.prepare('SELECT id, sender, text, at, kind, hid FROM messages WHERE ((sender = ?1 AND recipient = ?2) OR (sender = ?2 AND recipient = ?1)) AND id < ?3 ORDER BY id DESC LIMIT ?4')
     .bind(p.id, id, before, PAGE + 1).all();
   if (before === Number.MAX_SAFE_INTEGER) await env.DB.prepare('UPDATE messages SET seen = 1 WHERE recipient = ? AND sender = ? AND seen = 0').bind(p.id, id).run();
-  return json({ more: results.length > PAGE, messages: results.slice(0, PAGE).map(r => ({ id: r.id, mine: r.sender === p.id, text: show(r.text), c: contact(show(r.text)), at: r.at, k: r.kind || undefined })) });
+  return json({ more: results.length > PAGE, messages: results.slice(0, PAGE).map(r => ({ id: r.id, mine: r.sender === p.id, text: r.hid ? scrub(r.text) : r.text, c: contact(r.hid ? scrub(r.text) : r.text), at: r.at, k: r.kind || undefined })) });
 }
 
 // Which table the two shared, if either was seated there in the last week; computer players have rows too.

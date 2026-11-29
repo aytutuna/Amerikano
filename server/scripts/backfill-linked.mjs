@@ -1,9 +1,10 @@
 // Writes the INSERT statements that record the identities of existing accounts in linked_ids, so that deleting such an account and
-// signing in again pays no linking bonus. It reads a file and prints SQL; it never touches a database. Run it on a copy, never on live.
+// signing in again pays no linking bonus. It reads a file and prints SQL; it never touches a database. The table exists only after the
+// migrations have run, so on live this goes after the deploy; until then every sign-in of an existing account records its own hash.
 //
 //   wrangler d1 execute amerikano --local --json --command "SELECT apple, google FROM players" > players.json
 //   node scripts/backfill-linked.mjs players.json > linked.sql
-//   wrangler d1 execute amerikano --local --file linked.sql
+//   wrangler d1 execute amerikano --local --file linked.sql   (--remote after the deploy, at Aytu's word)
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 

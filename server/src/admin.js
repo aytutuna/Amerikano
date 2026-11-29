@@ -186,6 +186,10 @@ async function born(env, b) {
   if (typeof b.reason !== 'string' || !b.reason.trim()) return fail('reason');
   const young = youngOf(b.born, await agesOf(env.DB), p.country, now);
   await env.DB.prepare('UPDATE players SET born = ?1, locked = ?2 WHERE id = ?3').bind(b.born, young ? p.locked || now : null, p.id).run();
+  if (young && !p.locked) {
+    await env.DB.prepare('DELETE FROM devices WHERE player = ?').bind(p.id).run();
+    await env.HUB.get(env.HUB.idFromName('h')).drop(p.id, null).catch(() => {});
+  }
   await logAdmin(env.DB, 'admin', 'born', p.id, { from: p.born, to: b.born, reason: b.reason.trim().slice(0, 200) });
   return json({ ok: true });
 }

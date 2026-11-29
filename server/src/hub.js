@@ -469,7 +469,7 @@ export class Hub extends DurableObject {
   // seated players send, and an opened one through quick; a code names neither.
   async sit(ws, pid, code) {
     const t = this.tables[code];
-    if (!t || t.started || !(t.pub || t.pids.includes(pid))) return this.put(ws, { t: 'error', k: 'nocode' });
+    if (!t || t.started || !pool(t) || !(t.pub || t.pids.includes(pid))) return this.put(ws, { t: 'error', k: 'nocode' });
     if (await this.seated(ws, pid, t.stake, code) === false) this.put(ws, { t: 'error', k: 'nocode' });
   }
 
