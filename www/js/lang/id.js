@@ -211,6 +211,7 @@
       title: 'Pengaturan',
       out: 'Keluar akun',
       privacy: 'Kebijakan privasi',
+      terms: 'Ketentuan Penggunaan',
       lang: 'Bahasa',
       auto: 'Ikuti perangkat',
       region: 'Wilayah',
@@ -446,6 +447,7 @@
       google: 'Masuk dengan Google',
       guest: 'Lanjut sebagai tamu',
       note: 'Akun tamu hanya ada di perangkat ini.',
+      agree: 'Dengan melanjutkan, kamu menerima [Ketentuan Penggunaan]. [Kebijakan privasi] menjelaskan apa yang disimpan game.',
       fail: 'Tidak berhasil. Coba lagi.'
     },
 

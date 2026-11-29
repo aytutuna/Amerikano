@@ -215,6 +215,7 @@
       title: 'Instellingen',
       out: 'Uitloggen',
       privacy: 'Privacybeleid',
+      terms: 'Gebruiksvoorwaarden',
       lang: 'Taal',
       auto: 'Volg apparaat',
       region: 'Regio',
@@ -450,6 +451,7 @@
       google: 'Inloggen met Google',
       guest: 'Doorgaan als gast',
       note: 'Een gastaccount blijft alleen op dit apparaat.',
+      agree: 'Door verder te gaan accepteer je de [Gebruiksvoorwaarden]. Het [Privacybeleid] legt uit wat het spel bewaart.',
       fail: 'Dat is niet gelukt. Probeer het opnieuw.'
     },
 

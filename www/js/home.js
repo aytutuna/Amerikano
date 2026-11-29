@@ -280,11 +280,13 @@ var UI = (function () {
         ex.appendChild(button(t('pf.delete'), 'quiet', () => { h.close(); profile(true); }));
       }
       // absolute, so the apps open it in the browser instead of inside the game
-      const priv = node('a', 'btn quiet', t('set.privacy'));
-      priv.href = 'https://amerikano.pages.dev/privacy.html';
-      priv.target = '_blank';
-      priv.rel = 'noopener';
-      ex.appendChild(priv);
+      for (const [k, page] of [['set.terms', 'terms'], ['set.privacy', 'privacy']]) {
+        const a = node('a', 'btn quiet', t(k));
+        a.href = 'https://amerikano.pages.dev/' + page + '.html';
+        a.target = '_blank';
+        a.rel = 'noopener';
+        ex.appendChild(a);
+      }
       form.appendChild(ex);
       if (was) {
         const e = form.querySelector('[data-f="' + was + '"]');
@@ -622,6 +624,23 @@ var UI = (function () {
     draw();
   }
 
+  // the two bracketed parts of the text are the links, terms first
+  function agreeLine() {
+    const p = node('p', 'note');
+    t('signin.agree').split(/\[([^\]]+)\]/).forEach((s, i) => {
+      if (i % 2 === 0) {
+        if (s) p.appendChild(document.createTextNode(s));
+        return;
+      }
+      const a = node('a', 'lnk', s);
+      a.href = 'https://amerikano.pages.dev/' + (i === 1 ? 'terms' : 'privacy') + '.html';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      p.appendChild(a);
+    });
+    return p;
+  }
+
   // the first screen without an account: Apple, a guest, or Training when the server is out of reach
   function gate() {
     const home = $('home');
@@ -692,6 +711,7 @@ var UI = (function () {
     g.dataset.k = 'guest';
     g.disabled = off;
     pn.appendChild(g);
+    pn.appendChild(agreeLine());
     if (down) {
       const tr = button(t('start.go'), 'quiet', setup);
       tr.dataset.k = 'go';

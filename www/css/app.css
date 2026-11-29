@@ -367,6 +367,7 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .gate-t { font: 400 calc(30 * var(--r))/1.1 var(--disp); }
 .gate-s { font-weight: 700; font-size: calc(15 * var(--r)); line-height: 1.25; }
 .gate .btn { min-height: calc(44 * var(--u)); }
+.gate .lnk { color: inherit; text-decoration: underline; text-underline-offset: calc(2 * var(--u)); }
 .born { display: grid; gap: calc(10 * var(--u)); }
 .born-row { display: grid; grid-template-columns: 1fr 1.6fr 1.3fr; gap: calc(8 * var(--u)); }
 .born-row select { min-width: 0; min-height: calc(44 * var(--u)); padding: 0 calc(6 * var(--u)); border: 2px solid var(--edge); border-radius: calc(10 * var(--u)); background: var(--cream-hi); color: var(--text); font: inherit; font-size: calc(15 * var(--r)); }

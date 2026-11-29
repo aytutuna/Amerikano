@@ -120,6 +120,20 @@ for (const page of ['privacy', 'terms']) {
   }
 }
 
+// the sign-in line names both pages in every language, and the links in the game and the shop open pages that exist
+for (const code of ['en', 'tr', ...OTHERS]) {
+  if (code !== 'en' && code !== 'tr') vm.runInContext(read('www/js/lang/' + code + '.js'), cx, { filename: code + '.js' });
+  const line = get(S[code], 'signin.agree');
+  if (typeof line !== 'string' || (line.match(/\[[^\]]+\]/g) || []).length !== 2 || /[\[\]]/.test(line.replace(/\[[^\]]+\]/g, ''))) fail('signin.agree in ' + code + ' needs exactly two bracketed link texts');
+  if (typeof get(S[code], 'set.terms') !== 'string') fail('set.terms is missing in ' + code);
+}
+for (const f of fs.readdirSync(path.join(root, 'www/js')).filter(f => f.endsWith('.js')).map(f => 'www/js/' + f).concat(['www/index.html'])) {
+  for (const m of read(f).matchAll(/https:\/\/amerikano\.pages\.dev\/([\w./-]*)/g)) {
+    const p = m[1];
+    if (p && !fs.existsSync(path.join(root, 'www', p)) && !fs.existsSync(path.join(root, 'www', p + '.html'))) fail(f + ' links to /' + p + ', which is not in www');
+  }
+}
+
 if (bad.length) {
   for (const m of bad) console.log(m);
   process.exit(1);

@@ -214,6 +214,7 @@
       title: 'Impostazioni',
       out: 'Esci',
       privacy: 'Informativa sulla privacy',
+      terms: 'Condizioni d’uso',
       lang: 'Lingua',
       auto: 'Come il dispositivo',
       region: 'Regione',
@@ -449,6 +450,7 @@
       google: 'Accedi con Google',
       guest: 'Continua come ospite',
       note: 'Un account ospite resta solo su questo dispositivo.',
+      agree: 'Continuando accetti le [Condizioni d’uso]. L’[Informativa sulla privacy] spiega cosa conserva il gioco.',
       fail: 'Non ha funzionato. Riprova.'
     },
 

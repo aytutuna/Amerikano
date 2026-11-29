@@ -214,6 +214,7 @@
       title: 'Ajustes',
       out: 'Cerrar sesión',
       privacy: 'Política de privacidad',
+      terms: 'Términos de uso',
       lang: 'Idioma',
       auto: 'Según el dispositivo',
       region: 'Región',
@@ -449,6 +450,7 @@
       google: 'Iniciar sesión con Google',
       guest: 'Seguir como invitado',
       note: 'Una cuenta de invitado se queda solo en este dispositivo.',
+      agree: 'Al continuar aceptas los [Términos de uso]. La [Política de privacidad] explica qué guarda el juego.',
       fail: 'No funcionó. Inténtalo de nuevo.'
     },
 

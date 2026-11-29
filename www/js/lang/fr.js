@@ -214,6 +214,7 @@
       title: 'Réglages',
       out: 'Se déconnecter',
       privacy: 'Politique de confidentialité',
+      terms: 'Conditions d’utilisation',
       lang: 'Langue',
       auto: 'Selon l’appareil',
       region: 'Région',
@@ -449,6 +450,7 @@
       google: 'Se connecter avec Google',
       guest: 'Continuer en invité',
       note: 'Un compte invité reste uniquement sur cet appareil.',
+      agree: 'En continuant, tu acceptes les [Conditions d’utilisation]. La [Politique de confidentialité] explique ce que le jeu conserve.',
       fail: 'Ça n’a pas marché. Réessaie.'
     },
 

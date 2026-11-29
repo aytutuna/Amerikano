@@ -205,6 +205,7 @@ var I18n = (function () {
       title: 'Settings',
       out: 'Sign out',
       privacy: 'Privacy policy',
+      terms: 'Terms of Use',
       lang: 'Language',
       auto: 'Follow device',
       region: 'Region',
@@ -440,6 +441,7 @@ var I18n = (function () {
       google: 'Sign in with Google',
       guest: 'Continue as guest',
       note: 'A guest account stays on this device.',
+      agree: 'By continuing you accept the [Terms of Use]. The [Privacy Policy] explains what the game keeps.',
       fail: 'That did not work. Try again.'
     },
 
@@ -913,6 +915,7 @@ var I18n = (function () {
       title: 'Ayarlar',
       out: 'Çıkış yap',
       privacy: 'Gizlilik politikası',
+      terms: 'Kullanım Koşulları',
       lang: 'Dil',
       auto: 'Telefonun dili',
       region: 'Bölge',
@@ -1149,6 +1152,7 @@ var I18n = (function () {
       google: 'Google ile giriş yap',
       guest: 'Misafir olarak devam et',
       note: 'Misafir hesabı bu cihazda kalır.',
+      agree: 'Devam ederek [Kullanım Koşulları]\'nı kabul etmiş olursun. [Gizlilik politikası] oyunun neleri sakladığını anlatır.',
       fail: 'Giriş yapılamadı. Biraz sonra tekrar dene.'
     },
 

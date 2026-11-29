@@ -213,6 +213,7 @@
       title: 'Einstellungen',
       out: 'Abmelden',
       privacy: 'Datenschutz',
+      terms: 'Nutzungsbedingungen',
       lang: 'Sprache',
       auto: 'Wie das Gerät',
       region: 'Region',
@@ -448,6 +449,7 @@
       google: 'Mit Google anmelden',
       guest: 'Als Gast weiter',
       note: 'Ein Gastkonto bleibt nur auf diesem Gerät.',
+      agree: 'Mit dem Fortfahren akzeptierst du die [Nutzungsbedingungen]. Die [Datenschutzerklärung] erklärt, was das Spiel speichert.',
       fail: 'Das hat nicht geklappt. Versuche es noch einmal.'
     },
 

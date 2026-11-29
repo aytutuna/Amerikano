@@ -214,6 +214,7 @@
       title: 'Ajustes',
       out: 'Sair da conta',
       privacy: 'Política de privacidade',
+      terms: 'Termos de Uso',
       lang: 'Idioma',
       auto: 'Seguir o aparelho',
       region: 'Região',
@@ -449,6 +450,7 @@
       google: 'Entrar com o Google',
       guest: 'Continuar como convidado',
       note: 'Uma conta de convidado fica só neste aparelho.',
+      agree: 'Ao continuar, você aceita os [Termos de Uso]. A [Política de privacidade] explica o que o jogo guarda.',
       fail: 'Não deu certo. Tente de novo.'
     },
 

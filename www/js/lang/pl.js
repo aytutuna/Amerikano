@@ -215,6 +215,7 @@
       title: 'Ustawienia',
       out: 'Wyloguj się',
       privacy: 'Polityka prywatności',
+      terms: 'Warunki korzystania',
       lang: 'Język',
       auto: 'Jak w urządzeniu',
       region: 'Region',
@@ -450,6 +451,7 @@
       google: 'Zaloguj się przez Google',
       guest: 'Kontynuuj jako gość',
       note: 'Konto gościa zostaje tylko na tym urządzeniu.',
+      agree: 'Kontynuując, akceptujesz [Warunki korzystania]. [Polityka prywatności] wyjaśnia, co gra przechowuje.',
       fail: 'Nie udało się. Spróbuj jeszcze raz.'
     },
 

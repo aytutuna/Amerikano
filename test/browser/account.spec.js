@@ -210,3 +210,27 @@ test('an account whose owner gives a date that is too young is locked', async ({
   await page.click('[data-k=out]');
   await expect(page.locator('.gate-s')).toContainText('not for you yet');
 });
+
+for (const [lang, start] of [['en', 'By continuing you accept the Terms of Use. The Privacy Policy explains what the game keeps.'], ['tr', "Devam ederek Kullanım Koşulları'nı kabul etmiş olursun."], ['ar', 'بمتابعتك فإنك توافق على شروط الاستخدام.']]) {
+  test('the sign-in page names the terms and the privacy policy in ' + lang, async ({ page }) => {
+    await page.addInitScript(l => localStorage.setItem('amerikano.settings', JSON.stringify({ lang: l, speed: 'fast' })), lang);
+    await page.goto(process.env.AMK_WEB + '/');
+    const line = page.locator('.gate p.note', { has: page.locator('a.lnk') });
+    await expect(line).toContainText(start);
+    await expect(line.locator('a.lnk')).toHaveCount(2);
+    await expect(line.locator('a.lnk').nth(0)).toHaveAttribute('href', 'https://amerikano.pages.dev/terms.html');
+    await expect(line.locator('a.lnk').nth(1)).toHaveAttribute('href', 'https://amerikano.pages.dev/privacy.html');
+    await expect(line.locator('a.lnk').nth(0)).toHaveAttribute('target', '_blank');
+    // a notice, not a box to tick: the buttons wait only for the date of birth
+    await expect(page.locator('.gate input[type=checkbox]')).toHaveCount(0);
+    if (lang === 'ar') expect(await line.evaluate(e => getComputedStyle(e).direction)).toBe('rtl');
+  });
+}
+
+test('settings link to the terms next to the privacy policy', async ({ page }) => {
+  await guest(page);
+  await page.evaluate(() => UI.settings());
+  const hrefs = await page.locator('.sheet a.btn').evaluateAll(a => a.map(e => e.href));
+  expect(hrefs).toContain('https://amerikano.pages.dev/terms.html');
+  expect(hrefs).toContain('https://amerikano.pages.dev/privacy.html');
+});
