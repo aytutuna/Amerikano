@@ -28,6 +28,11 @@ async function fill(env, day) {
     back(env.DB, day, 30)
   ]);
   const share = r => (r.results[0].n ? r.results[0].k / r.results[0].n : null);
-  await env.DB.prepare('INSERT OR REPLACE INTO stats (day, new, dau, d1, d7, d30, matches) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
-    .bind(day, mine.results[0].n, dau.results[0].n, share(d1), share(d7), share(d30), matches.results[0].n).run();
+  // players by the country of their last call: the per-country count that Turkey's representative threshold is read from
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR REPLACE INTO stats (day, new, dau, d1, d7, d30, matches) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+      .bind(day, mine.results[0].n, dau.results[0].n, share(d1), share(d7), share(d30), matches.results[0].n),
+    env.DB.prepare('DELETE FROM stats_country WHERE day = ?').bind(day),
+    env.DB.prepare("INSERT INTO stats_country (day, country, n) SELECT ?1, coalesce(p.country, '??'), count(*) FROM active a JOIN players p ON p.id = a.player WHERE a.day = ?1 GROUP BY 2").bind(day)
+  ]);
 }

@@ -136,7 +136,12 @@ export class Hub extends DurableObject {
       const p = await verify(this.env.DB, m.auth);
       if (!p) return this.refuse(ws, await refusal(this.env.DB, m.auth));
       if (a.ip && this.ctx.getWebSockets().filter(w => w !== ws && w.readyState === 1 && w.deserializeAttachment().ip === a.ip && w.deserializeAttachment().pid && w.deserializeAttachment().pid !== p.id).length >= this.known) return this.refuse(ws, 'slow');
-      this.ctx.waitUntil(this.env.DB.prepare('INSERT OR IGNORE INTO active (player, day) VALUES (?, ?)').bind(p.id, Math.floor(Date.now() / 86400000)).run().catch(() => {}));
+      // one activity row a day, and the time the account was last open, which decides when a guest nobody opens any more is deleted
+      const day = Math.floor(Date.now() / 86400000);
+      this.ctx.waitUntil(this.env.DB.batch([
+        this.env.DB.prepare('INSERT OR IGNORE INTO active (player, day) VALUES (?, ?)').bind(p.id, day),
+        this.env.DB.prepare('UPDATE players SET seen = ?1 WHERE id = ?2 AND (seen IS NULL OR seen < ?3)').bind(Date.now(), p.id, day * 86400000)
+      ]).catch(() => {}));
       // the newest socket of an account wins
       for (const w of this.ctx.getWebSockets()) {
         if (w === ws || w.readyState !== 1 || w.deserializeAttachment().pid !== p.id) continue;

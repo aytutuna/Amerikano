@@ -1,4 +1,5 @@
-import { json, fail, credit } from './account.js';
+import { json, fail, credit, player, signedIn, deleteCode, erase } from './account.js';
+import { revoke } from './apple.js';
 import { middle } from './flow.js';
 import { releaseHeld, returnHeld } from './friend.js';
 import { wipe, sandboxers } from './shop.js';
@@ -111,9 +112,15 @@ async function flow(env) {
   return json({ flow: await middle(env, Date.now()), days: days.results });
 }
 
+// daily active players by country for the last 14 days, the count Turkey's 100,000 a day threshold for a representative is read from
+async function countries(env) {
+  const rows = await env.DB.prepare('SELECT day, country, n FROM stats_country WHERE day >= ? ORDER BY day DESC, n DESC LIMIT 400').bind(Math.floor(Date.now() / DAY) - 14).all();
+  return json({ countries: rows.results });
+}
+
 // what the page shows, in one call: its tries are limited per address
 async function overview(request, env) {
-  const parts = await Promise.all([settings(request, env), log(env), leavers(env), reports(env), flow(env), flags(env), trades(env)]);
+  const parts = await Promise.all([settings(request, env), log(env), leavers(env), reports(env), flow(env), flags(env), trades(env), countries(env)]);
   return json(Object.assign({}, ...await Promise.all(parts.map(r => r.json()))));
 }
 
@@ -183,6 +190,37 @@ async function born(env, b) {
   return json({ ok: true });
 }
 
+// Deletes an account on a request that came by mail. A guest proves it is theirs with the code Settings shows; a signed-in account
+// has the web page for that, so support has to confirm the request itself.
+async function remove(env, b) {
+  const p = ID.test(b.id) ? await player(env.DB, b.id) : null;
+  if (!p) return fail('nobody', 404);
+  const signed = signedIn(p);
+  if (signed && b.confirm !== true) return fail('confirm');
+  if (!signed) {
+    const given = String(b.code || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+    const { results } = await env.DB.prepare('SELECT secret_hash FROM sessions WHERE player = ?').bind(p.id).all();
+    const codes = await Promise.all(results.map(r => deleteCode(r.secret_hash)));
+    if (given.length !== 10 || !codes.includes(given)) return fail('code', 403);
+  }
+  await revoke(env, p.apple_refresh, p.apple_client);
+  await erase(env, p);
+  await env.HUB.get(env.HUB.idFromName('h')).drop(p.id, null).catch(() => {});
+  await logAdmin(env.DB, 'admin', 'delete', p.id, { by: signed ? 'support' : 'code' });
+  return json({ ok: true });
+}
+
+// A request or an order from an authority (a court, the BTK, a person asking for content to go): who asked, what for and what was done, kept in the log
+async function order(env, b) {
+  const field = k => typeof b[k] === 'string' && b[k].trim() ? b[k].trim().slice(0, 500) : null;
+  const [authority, asked, done] = ['authority', 'asked', 'done'].map(field);
+  if (!authority || !asked || !done) return fail('order');
+  const date = b.date === undefined ? new Date().toISOString().slice(0, 10) : b.date;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('date');
+  await logAdmin(env.DB, 'admin', 'order', ID.test(b.id) ? b.id : null, { date: date, authority: authority, asked: asked, done: done });
+  return json({ ok: true });
+}
+
 async function unsay(env, b) {
   if (!Number.isInteger(b.id)) return fail('id');
   const r = await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(b.id).run();
@@ -249,9 +287,10 @@ export async function admin(request, env) {
   if (path === '/admin/api/trades' && request.method === 'GET') return trades(env);
   if (path === '/admin/api/flow' && request.method === 'GET') return flow(env);
   if (path === '/admin/api/flags' && request.method === 'GET') return flags(env);
+  if (path === '/admin/api/countries' && request.method === 'GET') return countries(env);
   if (path === '/admin/api/overview' && request.method === 'GET') return overview(request, env);
   if (request.method === 'POST') {
-    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), born: b => born(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), wipe: b => wipeSandbox(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
+    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), born: b => born(env, b), delete: b => remove(env, b), order: b => order(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), wipe: b => wipeSandbox(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
     if (act) return act(await body(request));
   }
   return fail('nope', 404);

@@ -275,6 +275,9 @@ async function cleanup(env, now) {
     await revoke(env, p.apple_refresh, p.apple_client);
     await erase(env, p);
   }
+  // a guest account nobody has opened for 12 months goes, unless a subscription still runs on it
+  const idle = await env.DB.prepare('SELECT * FROM players WHERE apple IS NULL AND google IS NULL AND vip_until < ?1 AND coalesce(seen, created) < ?2 LIMIT 50').bind(Date.now(), Date.now() - 365 * DAY).all();
+  for (const p of idle.results) await erase(env, p);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM devices WHERE seen < ?').bind(now - 90 * DAY),
     env.DB.prepare('DELETE FROM push_log WHERE at < ?').bind(now - DAY),

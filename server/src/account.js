@@ -261,6 +261,12 @@ export async function who(db, id) {
   return q && Object.assign(q, { persona: true });
 }
 
+// What a guest tells support to have the account deleted. It comes from the session's stored hash, so only a device that is signed in
+// can read it, and the admin page works it out again from the database.
+export async function deleteCode(sessionHash) {
+  return (await hash('delete:' + sessionHash)).slice(0, 10);
+}
+
 export const isVip = (p, now = Date.now()) => p.vip_until > now;
 
 // a guest has no Apple or Google account behind the key
@@ -382,24 +388,27 @@ async function signIn(env, request) {
   if (!a) return fail('apple', 401);
   // an authorization code works once, so it is exchanged here and not again on the retry
   a.token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
-  return enter(env, request, a, 'apple', b.born);
+  return enter(env, request, a, 'apple', b.born, b.existing === true);
 }
 
 async function signInGoogle(env, request) {
   const b = await body(request);
   const a = await spendToken(env, b, google.identity);
   if (!a) return fail('google', 401);
-  return enter(env, request, a, 'google', b.born);
+  return enter(env, request, a, 'google', b.born, b.existing === true);
 }
 
-// kind is 'apple' or 'google': the identity column and the prefix of its ban hash, never user input
-async function enter(env, request, a, kind, born) {
+// kind is 'apple' or 'google': the identity column and the prefix of its ban hash, never user input.
+// existing is the deletion page's sign-in: it never makes an account, and a banned or locked account gets a session too, which
+// verify accepts for deleting the account and nothing else.
+async function enter(env, request, a, kind, born, existing) {
   const db = env.DB;
   const old = await db.prepare(`SELECT id, banned, locked FROM players WHERE ${kind} = ?`).bind(a.sub).first();
+  if (!old && existing) return fail('noaccount', 404);
   if (!old && await db.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(await hash(kind + ':' + a.sub)).first()) return fail('banned', 403);
   if (old) {
-    if (old.banned) return fail('banned', 403);
-    if (old.locked) return fail('locked', 403);
+    if (old.banned && !existing) return fail('banned', 403);
+    if (old.locked && !existing) return fail('locked', 403);
     const secret = random(32);
     await db.batch([
       ...kind === 'apple' ? [db.prepare('UPDATE players SET apple_refresh = COALESCE(?1, apple_refresh), apple_client = CASE WHEN ?1 IS NULL THEN apple_client ELSE ?2 END WHERE id = ?3').bind(a.token, a.aud, old.id)] : [],
@@ -415,7 +424,7 @@ async function enter(env, request, a, kind, born) {
   } catch (e) {
     if (!/UNIQUE/.test(e.message)) throw e;
     // a parallel sign-in made the account first
-    return enter(env, request, a, kind, born);
+    return enter(env, request, a, kind, born, existing);
   }
 }
 
@@ -682,6 +691,7 @@ export async function api(request, env, ctx) {
     return json({ ok: true, vip: isVip(p) });
   }
   if (path === '/api/me' && method === 'GET') return json(profile(p, await agesOf(db)));
+  if (path === '/api/me/code' && method === 'GET') return json({ code: await deleteCode(p.session) });
   if (path === '/api/signout' && method === 'POST') return signout(env, p, request);
   if (path === '/api/device' && method === 'DELETE') {
     const b = await body(request);

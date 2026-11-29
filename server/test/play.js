@@ -976,10 +976,15 @@ async function birth() {
   console.log('born: a locked account is deleted after 30 days');
 }
 
+// One signing key and key id per fake identity provider for the whole run: the Worker keeps the keys it fetched for a minute, so a
+// section that came up with its own would be refused until they expire.
+const signers = {};
+const signer = kind => signers[kind] = signers[kind] || { key: crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), kid: kind + Date.now() };
+
 async function apple() {
   const pair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const good = pair();
-  const kid = 'k' + Date.now();
+  const good = signer('apple').key;
+  const kid = signer('apple').kid;
   const jwk = Object.assign(good.publicKey.export({ format: 'jwk' }), { kid: kid, alg: 'RS256', use: 'sig' });
   const spent = new Set();
   const revoked = [];
@@ -1262,8 +1267,8 @@ async function apple() {
 
 async function googleSignIn() {
   const pair = () => crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const good = pair();
-  const kid = 'g' + Date.now();
+  const good = signer('google').key;
+  const kid = signer('google').kid;
   const jwk = Object.assign(good.publicKey.export({ format: 'jwk' }), { kid: kid, alg: 'RS256', use: 'sig' });
   const stub = fake('google', port('GOOGLE', 8795), (q, r) => r.end(JSON.stringify({ keys: q.url === '/oauth2/v3/certs' ? [jwk] : [] })));
   await stub.listening$;
@@ -1405,6 +1410,163 @@ async function googleSignIn() {
   for (const a of [ios.body, g, other]) assert.strictEqual((await call('DELETE', '/api/me', a)).status, 200);
   console.log('deleting a google account needs no token');
   stub.close();
+}
+
+// The page that deletes an account from the web signs in with `existing`: that never makes an account, a banned or locked account
+// gets a session that deletes and nothing else, and a guest is deleted by support against the code its own Settings shows.
+async function deletion() {
+  const jwk = kind => Object.assign(signer(kind).key.publicKey.export({ format: 'jwk' }), { kid: signer(kind).kid, alg: 'RS256', use: 'sig' });
+  const kids = { apple: signer('apple').kid, google: signer('google').kid };
+  const revoked = [];
+  const form = req => new Promise(res => { let d = ''; req.on('data', c => { d += c; }); req.on('end', () => res(Object.fromEntries(new URLSearchParams(d)))); });
+  const stubs = [
+    fake('apple', port('APPLE', 8791), async (q, r) => {
+      if (q.url === '/auth/keys') return r.end(JSON.stringify({ keys: [jwk('apple')] }));
+      const f = await form(q);
+      if (q.url === '/auth/revoke') revoked.push({ token: f.token, client: f.client_id });
+      else return r.end(JSON.stringify({ refresh_token: 'rt.' + f.code }));
+      r.end('{}');
+    }),
+    fake('google', port('GOOGLE', 8795), (q, r) => r.end(JSON.stringify({ keys: q.url === '/oauth2/v3/certs' ? [jwk('google')] : [] })))
+  ];
+  await Promise.all(stubs.map(s => s.listening$));
+  const sha = raw => crypto.createHash('sha256').update(raw).digest('hex');
+  const mint = (kind, o) => {
+    o = Object.assign(kind === 'apple'
+      ? { iss: 'https://appleid.apple.com', aud: 'com.aytutuna.amerikano.web' }
+      : { iss: 'https://accounts.google.com', aud: 'web.apps.googleusercontent.com' }, { exp: Math.floor(Date.now() / 1000) + 600 }, o);
+    const head = b64u(JSON.stringify({ alg: 'RS256', kid: kids[kind] })) + '.' + b64u(JSON.stringify(o));
+    return head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), signer(kind).key.privateKey).toString('base64url');
+  };
+  // what the page sends: a credential for this identity, and existing on top of it
+  const signIn = async (kind, sub, extra) => {
+    const n = (await call('POST', '/api/' + kind + '/nonce')).body.nonce;
+    return call('POST', '/api/' + kind, null, Object.assign({ token: mint(kind, { sub: sub, nonce: sha(n) }), nonce: n }, extra));
+  };
+  const sub = () => 'del' + crypto.randomBytes(6).toString('hex');
+  const gone = id => sql("SELECT count(*) AS n FROM players WHERE id = '" + id + "'")[0].n === 0;
+  const sessions = id => sql("SELECT count(*) AS n FROM sessions WHERE player = '" + id + "'")[0].n;
+
+  // an identity with no account makes nothing, and its nonce is spent
+  const people = sql('SELECT count(*) AS n FROM players')[0].n;
+  const none = sub();
+  const n0 = (await call('POST', '/api/google/nonce')).body.nonce;
+  const miss = await call('POST', '/api/google', null, { token: mint('google', { sub: none, nonce: sha(n0) }), nonce: n0, existing: true, born: BORN });
+  assert.deepStrictEqual([miss.status, miss.body.error], [404, 'noaccount']);
+  const again = await call('POST', '/api/google', null, { token: mint('google', { sub: none, nonce: sha(n0) }), nonce: n0, born: BORN });
+  assert.strictEqual(again.status, 401, 'the nonce is gone');
+  const apple0 = await signIn('apple', sub(), { existing: true, born: BORN });
+  assert.deepStrictEqual([apple0.status, apple0.body.error], [404, 'noaccount']);
+  assert.strictEqual(sql('SELECT count(*) AS n FROM players')[0].n, people, 'nothing was made');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM players WHERE google = '" + none + "'")[0].n, 0);
+
+  // an account that exists gets a session, and the session deletes it (Google keeps no token)
+  const gsub = sub();
+  const made = (await signIn('google', gsub, { born: BORN })).body;
+  const web = await signIn('google', gsub, { existing: true });
+  assert.deepStrictEqual([web.status, web.body.id], [200, made.id]);
+  assert.strictEqual(sessions(made.id), 2);
+  assert.strictEqual((await call('DELETE', '/api/me', web.body)).status, 200);
+  assert(gone(made.id));
+  assert.strictEqual(sessions(made.id), 0);
+
+  // an Apple account the server holds no token for: the page's code is exchanged on the way in, so no second sign-in is asked for
+  const asub = sub();
+  const am = (await signIn('apple', asub, { code: 'first', born: BORN })).body;
+  sql("UPDATE players SET apple_refresh = NULL WHERE id = '" + am.id + "'");
+  const aweb = await signIn('apple', asub, { existing: true, code: 'web1' });
+  assert.strictEqual(aweb.status, 200);
+  assert.strictEqual((await call('DELETE', '/api/me', aweb.body)).status, 200);
+  assert.deepStrictEqual(revoked.pop(), { token: 'rt.web1', client: 'com.aytutuna.amerikano.web' });
+  assert(gone(am.id));
+  console.log('deletion: an existing sign-in makes nothing, and the session it gives deletes the account');
+
+  // banned and locked accounts get the session, which works for the deletion only
+  const bsub = sub();
+  const ban = (await signIn('google', bsub, { born: BORN })).body;
+  sql("UPDATE players SET banned = 1 WHERE id = '" + ban.id + "'");
+  assert.strictEqual((await signIn('google', bsub, { born: BORN })).body.error, 'banned', 'a plain sign-in is still refused');
+  const bs = await signIn('google', bsub, { existing: true });
+  assert.strictEqual(bs.status, 200);
+  for (const [m, path] of [['GET', '/api/me'], ['POST', '/api/daily'], ['GET', '/api/me/code'], ['GET', '/api/shop'], ['POST', '/api/name']]) {
+    const x = await call(m, path, bs.body, m === 'POST' ? {} : undefined);
+    assert.deepStrictEqual([path, x.status, x.body.error], [path, 403, 'banned']);
+  }
+  assert.strictEqual((await call('DELETE', '/api/me', bs.body)).status, 200);
+  assert(gone(ban.id));
+  assert.strictEqual(sql("SELECT count(*) AS n FROM kept_ids WHERE player = '" + ban.id + "'")[0].n, 1, 'the rows of the ban are kept as for any deletion');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM kept WHERE player = '" + ban.id + "'")[0].n, 1);
+  assert.strictEqual((await signIn('google', bsub, { born: BORN })).body.error, 'banned', 'and the identity still cannot start over');
+  assert.strictEqual((await signIn('google', bsub, { existing: true })).status, 404, 'but there is no account left to delete');
+  const lsub = sub();
+  const lock = (await signIn('google', lsub, { born: BORN })).body;
+  sql('UPDATE players SET locked = ' + Date.now() + " WHERE id = '" + lock.id + "'");
+  assert.strictEqual((await signIn('google', lsub, { born: BORN })).body.error, 'locked');
+  const ls = await signIn('google', lsub, { existing: true });
+  assert.strictEqual((await call('GET', '/api/me', ls.body)).body.error, 'locked');
+  assert.strictEqual((await call('DELETE', '/api/me', ls.body)).status, 200);
+  assert(gone(lock.id));
+  console.log('deletion: a banned or locked account deletes itself and does nothing else');
+  stubs.forEach(s => s.close());
+
+  // a guest: the code is the one this session's hash gives, and support deletes against it
+  const g = await guest();
+  const code = (await call('GET', '/api/me/code', g)).body.code;
+  assert.strictEqual((await call('GET', '/api/me/code')).status, 401);
+  assert(/^[0-9a-f]{10}$/.test(code));
+  assert.strictEqual(code, sha('delete:' + sha(g.secret)).slice(0, 10));
+  assert.strictEqual((await call('GET', '/api/me/code', g)).body.code, code, 'it does not change');
+  const del = (body, ip) => adm('POST', 'delete', ADMIN, body, ip || '10.9.7.1');
+  assert.strictEqual((await adm('POST', 'delete', null, { id: g.id, code }, '10.9.7.1')).status, 401);
+  assert.strictEqual((await del({ id: 'x', code })).status, 404);
+  assert.strictEqual((await del({ id: 'f'.repeat(32), code })).status, 404);
+  for (const wrong of [undefined, '', 'abc', '0'.repeat(10), code.slice(0, 9), 7]) assert.strictEqual((await del({ id: g.id, code: wrong })).status, 403, 'code ' + wrong);
+  assert.strictEqual((await call('GET', '/api/me', g)).status, 200, 'nothing was deleted');
+  // a second session of the account has its own code, and either one works
+  const other = crypto.randomBytes(32).toString('hex');
+  sql("INSERT INTO sessions (player, secret_hash, created) VALUES ('" + g.id + "', '" + sha(other) + "', " + Date.now() + ')');
+  const g2 = Object.assign({}, g, { secret: other });
+  assert.notStrictEqual((await call('GET', '/api/me/code', g2)).body.code, code);
+
+  // the same rows go as for a self-deletion: every table that names a player holds nothing for either
+  const [x, y, z] = [await member(), await member(), await member()];
+  await befriend(x, z);
+  await befriend(y, z);
+  for (const a of [x, y]) {
+    sql("INSERT INTO token_log (player, delta, reason, at) VALUES ('" + a.id + "', 5, 'test', " + Date.now() + ')');
+    sql("INSERT INTO owned (player, item, at) VALUES ('" + a.id + "', 'x', " + Date.now() + ')');
+    sql("INSERT INTO messages (sender, recipient, text, at) VALUES ('" + a.id + "', '" + z.id + "', 'hi', " + Date.now() + ')');
+    sql("INSERT INTO active (player, day) VALUES ('" + a.id + "', 1)");
+  }
+  const cols = sql("SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND p.name IN ('player', 'a', 'b', 'sender', 'recipient', 'reporter', 'reported', 'id') AND m.name NOT IN ('personas', 'admin_log', 'sqlite_sequence')");
+  const left = id => cols.map(k => [k.t + '.' + k.c, sql('SELECT count(*) AS n FROM ' + k.t + ' WHERE ' + k.c + " = '" + id + "'")[0].n]).filter(r => r[1]);
+  assert(left(x.id).length > 5, 'there is something to delete: ' + JSON.stringify(left(x.id)));
+  assert.strictEqual((await call('DELETE', '/api/me', x)).status, 200);
+  const need = await del({ id: y.id, code: 'x' }, '10.9.7.2');
+  assert.deepStrictEqual([need.status, need.body.error], [400, 'confirm'], 'a signed-in account needs support to confirm');
+  assert.strictEqual((await del({ id: y.id, confirm: true }, '10.9.7.2')).status, 200);
+  assert.deepStrictEqual([left(x.id), left(y.id)], [[], []]);
+  assert(gone(y.id));
+  assert.strictEqual((await del({ id: g.id, code: (await call('GET', '/api/me/code', g2)).body.code }, '10.9.7.2')).status, 200, 'the code of any session works');
+  assert(gone(g.id));
+  assert.strictEqual((await call('GET', '/api/me', g)).status, 401);
+  const logged = sql("SELECT who, detail FROM admin_log WHERE action = 'delete' AND target IN ('" + g.id + "', '" + y.id + "') ORDER BY id").map(r => [r.who, JSON.parse(r.detail).by]);
+  assert.deepStrictEqual(logged, [['admin', 'support'], ['admin', 'code']]);
+  console.log('deletion: support deletes a guest against its code and a signed-in account on its confirmation, with the same rows gone as a self-deletion');
+
+  // a request or order from an authority is only written down
+  const ord = (body, ip) => adm('POST', 'order', ADMIN, body, ip || '10.9.7.3');
+  for (const bad of [{}, { authority: 'BTK', asked: 'remove a post' }, { authority: ' ', asked: 'x', done: 'y' }, { authority: 'BTK', asked: 'x', done: 'y', date: '29.11.2026' }, { authority: 'BTK', asked: 'x', done: 'y', date: 5 }]) {
+    assert.strictEqual((await ord(bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.strictEqual((await adm('POST', 'order', 'wrong', { authority: 'a', asked: 'b', done: 'c' }, '10.9.7.3')).status, 401);
+  assert.strictEqual((await ord({ authority: 'Istanbul court', asked: 'remove a name', done: 'name changed', date: '2026-11-20', id: z.id })).status, 200);
+  assert.strictEqual((await ord({ authority: 'a parent', asked: 'remove a message', done: 'message deleted' })).status, 200);
+  const rows = sql("SELECT who, target, detail FROM admin_log WHERE action = 'order' ORDER BY id").map(r => [r.who, r.target, JSON.parse(r.detail)]);
+  assert.deepStrictEqual(rows[0], ['admin', z.id, { date: '2026-11-20', authority: 'Istanbul court', asked: 'remove a name', done: 'name changed' }]);
+  assert.deepStrictEqual([rows[1][1], rows[1][2].date], [null, new Date().toISOString().slice(0, 10)], 'the date defaults to today');
+  assert.strictEqual((await call('DELETE', '/api/me', z)).status, 200);
+  console.log('deletion: an order or request is logged with its date, who asked, what for and what was done');
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -3670,6 +3832,8 @@ async function metrics() {
   await hub(a);
   await sleep(300);
   assert.strictEqual(sql("SELECT count(*) AS n FROM active WHERE player = '" + a.id + "' AND day = " + day)[0].n, 1);
+  assert(sql("SELECT seen FROM players WHERE id = '" + a.id + "'")[0].seen >= day * DAY, 'opening the lobby marks the account as seen');
+  sql("UPDATE players SET country = 'TR' WHERE id = '" + a.id + "'");
   await hello({ auth: 'nobody.nothing' }, m => m.t === 'error');
   assert.strictEqual(sql("SELECT count(*) AS n FROM active WHERE player = 'nobody'")[0].n, 0);
   sql("INSERT INTO active (player, day) VALUES ('old', " + (day - 100) + ")");
@@ -3684,6 +3848,12 @@ async function metrics() {
   assert(row && row.new >= 1 && row.dau >= 1, 'stats row ' + JSON.stringify(row));
   assert.strictEqual(row.matches, before);
   assert.strictEqual(sql("SELECT count(*) AS n FROM active WHERE player = 'old'")[0].n, 0);
+  const byCountry = sql('SELECT country, n FROM stats_country WHERE day = ' + day);
+  assert.strictEqual(byCountry.find(r => r.country === 'TR').n, 1, 'players by the country of their last call');
+  assert.strictEqual(byCountry.reduce((n, r) => n + r.n, 0), row.dau, 'every active player is in one country');
+  const shown = (await adm('GET', 'countries', ADMIN, null, '10.9.4.1')).body.countries;
+  assert.deepStrictEqual(shown.filter(r => r.day === day && r.country === 'TR'), [{ day: day, country: 'TR', n: 1 }]);
+  assert.strictEqual((await adm('GET', 'overview', ADMIN, null, '10.9.4.2')).body.countries.length, shown.length);
   await tick((day + 2) * DAY - DAY + 3600000 + 5 * 60000);
   assert.deepStrictEqual(sql('SELECT * FROM stats WHERE day = ' + day), [row]);
   assert.strictEqual((await call('DELETE', '/api/me', a)).status, 200);
@@ -4522,6 +4692,17 @@ async function purge() {
   assert.strictEqual(sql('SELECT count(*) AS n FROM messages WHERE sender = ' + who(a) + " AND text = 'old'")[0].n, 1, 'the cleanup only runs at 03:00 UTC');
   await tick(T);
   assert.deepStrictEqual(sql('SELECT text FROM messages WHERE sender = ' + who(a)).map(m => m.text), ['recent'], 'messages older than 30 days are deleted');
+  // a guest nobody has opened for 12 months goes (by the clock, whatever time the tick says); a signed-in account, a recent one and one with a subscription stay
+  const mk = async (seen, set = '') => {
+    const x = await guest();
+    sql('UPDATE players SET seen = ' + seen + ', created = ' + (Date.now() - 400 * DAY) + set + ' WHERE id = ' + who(x));
+    return x;
+  };
+  const [stale, fresh, unseen, signed, paying] = [await mk(Date.now() - 366 * DAY), await mk(Date.now() - 364 * DAY), await mk('NULL'), await mk(Date.now() - 800 * DAY, ", apple = 'test-idle'"), await mk(Date.now() - 800 * DAY, ', vip_until = ' + (Date.now() + DAY))];
+  const young = await guest();
+  await tick(T);
+  assert.deepStrictEqual([stale, fresh, unseen, signed, paying, young].map(count1), [0, 1, 0, 1, 1, 1], 'only guests idle for a year, or never seen since a year ago, are deleted');
+  assert.strictEqual(sql('SELECT count(*) AS n FROM chip_log WHERE player = ' + who(stale))[0].n, 0, 'with their rows');
   console.log('dm: the cron deletes messages after 30 days');
 }
 
@@ -7665,6 +7846,7 @@ process.on('unhandledRejection', e => {
   await sec('born', () => birth());
   await sec('apple', () => apple());
   await sec('google', () => googleSignIn());
+  await sec('deletion', () => deletion());
   await sec('races', () => races());
   await sec('solo', () => solo());
   await sec('lobby', () => lobby());
