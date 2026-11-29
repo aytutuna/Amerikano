@@ -39,11 +39,11 @@ async function send(env, ctx, p, request) {
   const ages = await agesOf(env.DB);
   if (adultOf(p, ages) && contact(x) && b.ok !== true) return fail('contact', 409);
   const text = mask(x, [p.lang, q.lang]);
+  const hid = hidden(p, q, ages);
   ctx.waitUntil(noteTrade(env.DB, p.id, 'dm', x));
   const at = Date.now();
   const r = await env.DB.prepare('INSERT INTO messages (sender, recipient, text, at, hid) VALUES (?, ?, ?, ?, ?)').bind(p.id, b.to, text, at, hid ? 1 : 0).run();
   // the row keeps what was typed, so a report can be read; what goes out is hidden for a minor on either side
-  const hid = hidden(p, q, ages);
   const shown = hid ? scrub(text) : text;
   const m = { id: r.meta.last_row_id, text: shown, c: contact(shown), at: at };
   ctx.waitUntil(hub(env).dm(p.id, p.name_seed, b.to, m).catch(() => {}));

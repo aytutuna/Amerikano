@@ -4558,14 +4558,14 @@ async function minors() {
   assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden], 'what was hidden when it was sent stays hidden after the sender grows up');
   assert.deepStrictEqual(sql('SELECT hid FROM messages WHERE sender IN (' + who(a) + ', ' + who(b) + ') ORDER BY id').map(x => x.hid), [1, 1]);
   await sleep(3100);
-  await dm(a, b, { ok: true });
-  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden, raw], 'two adults see a new one as typed');
+  assert.strictEqual((await dm(a, b, { ok: true })).status, 200);
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [raw, hidden, hidden], 'two adults see a new one as typed');
   setBorn(b, null);
   await sleep(3100);
-  await dm(a, b, { ok: true });
-  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden, raw, hidden], 'no date of birth counts as a minor');
+  assert.strictEqual((await dm(a, b, { ok: true })).status, 200);
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, raw, hidden, hidden], 'no date of birth counts as a minor');
   setBorn(b, bornAge(30));
-  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, hidden, raw, hidden], 'and a date given later does not undo it');
+  assert.deepStrictEqual((await thread(a, b)).body.messages.map(m => m.text), [hidden, raw, hidden, hidden], 'and a date given later does not undo it');
   console.log('minors: direct messages stored as typed and hidden both ways');
 
   // chip packs and ads follow the same decision
