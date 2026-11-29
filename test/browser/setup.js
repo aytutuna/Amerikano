@@ -39,7 +39,7 @@ function site(api) {
   return http.createServer((q, s) => {
     let p = decodeURIComponent(q.url.split('?')[0]);
     const asked = p;
-    if (p === '/' || /^\/t\/[A-Za-z]{4}$/.test(p)) p = '/index.html';
+    if (p === '/') p = '/index.html';
     let f = path.join(www, p);
     let code = 200;
     if (!f.startsWith(www) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {

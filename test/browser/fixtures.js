@@ -13,7 +13,7 @@ const allowed = [
   // the admin spec tries a wrong key first
   /401.*\/admin\/api\//,
   // the site spec asks for addresses that do not exist
-  /404.*\/(no\/such\/page|missing)$/,
+  /404.*\/(no\/such\/page|missing|t\/ABCD)$/,
 ];
 
 let ips = Math.floor(Math.random() * 15000);

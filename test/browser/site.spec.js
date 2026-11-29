@@ -10,10 +10,10 @@ test('an unknown address gets a real 404 page in English and Turkish', async ({ 
   expect(await page.locator('#en h1').evaluate(e => getComputedStyle(e).fontFamily)).toContain('Yeseva One');
 });
 
-test('a table link still opens the game', async ({ page }) => {
+test('an old table link is not a way in any more', async ({ page }) => {
   const r = await page.goto(process.env.AMK_WEB + '/t/ABCD');
-  expect(r.status()).toBe(200);
-  await expect(page.locator('[data-k=guest]')).toBeVisible();
+  expect(r.status()).toBe(404);
+  await expect(page.locator('#en h1')).toHaveText('Page not found');
 });
 
 test('every page carries the security headers', async ({ page }) => {
