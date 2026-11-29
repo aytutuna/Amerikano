@@ -452,7 +452,7 @@
     signin: {
       lead: 'Log in om je fiches op al je apparaten te bewaren.',
       leadGuest: 'Begin meteen met een gastaccount.',
-      keep: v => 'Log in om je voortgang te bewaren en ' + v.n + ' fiches te krijgen.',
+      keep: v => 'Log in om je voortgang te bewaren. Een Apple- of Google-account dat nog niet eerder is gekoppeld, krijgt ' + v.n + ' fiches.',
       keepTitle: 'Bewaar je voortgang',
       apple: 'Inloggen met Apple',
       google: 'Inloggen met Google',
@@ -472,7 +472,8 @@
       yes: 'Ja',
       change: 'Wijzigen',
       young: 'Dit spel is nog niet voor jou.',
-      locked: 'Dit account is geblokkeerd vanwege de opgegeven geboortedatum en wordt na 30 dagen verwijderd. Klopt de datum niet, dan kan een ouder mailen naar support@alazy.app.'
+      locked: 'Dit account is geblokkeerd vanwege de opgegeven geboortedatum en wordt na 30 dagen verwijderd. Klopt de datum niet, dan kan een ouder mailen naar support@alazy.app.',
+      lockedId: v => 'Accountnummer voor support: ' + v.id + '. Bij een gastaccount ben je het voorgoed kwijt als je uitlogt.'
     },
 
     pf: {

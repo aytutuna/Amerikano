@@ -30,7 +30,7 @@ test('a guest has no friends: the tab, the button and the locked cards all ask t
   await page.click('[data-k=friends]');
   await expect(page.locator('.sheet [data-f=stake]')).toHaveCount(0);
   await expect(page.locator('.sheet')).toContainText('Keep your progress');
-  await expect(page.locator('.sheet')).toContainText('get 2,500 chips');
+  await expect(page.locator('.sheet')).toContainText('gets 2,500 chips');
   await later(page);
   await expect(page.locator('.sheet')).toHaveCount(0);
   await page.click('[data-k=tabcups]');
@@ -78,7 +78,7 @@ test('the sign-in reminder comes once, after the third match, and never to an ac
   await expect(page.locator('.sheet')).toHaveCount(0);
   sql("UPDATE players SET games = 3 WHERE id = '" + await id(page) + "'");
   await nudge();
-  await expect(page.locator('.sheet')).toContainText('Sign in to keep your progress and get 2,500 chips.');
+  await expect(page.locator('.sheet')).toContainText('Sign in to keep your progress. An Apple or Google account that has not been linked before gets 2,500 chips.');
   await later(page);
   await expect(page.locator('.sheet')).toHaveCount(0);
   await nudge();

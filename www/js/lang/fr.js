@@ -451,7 +451,7 @@
     signin: {
       lead: 'Connecte-toi pour garder tes jetons sur tous tes appareils.',
       leadGuest: 'Joue tout de suite avec un compte invité.',
-      keep: v => 'Connecte-toi pour garder ta progression et recevoir ' + v.n + ' jetons.',
+      keep: v => 'Connecte-toi pour garder ta progression. Un compte Apple ou Google jamais lié auparavant reçoit ' + v.n + ' jetons.',
       keepTitle: 'Garde ta progression',
       apple: 'Se connecter avec Apple',
       google: 'Se connecter avec Google',
@@ -471,7 +471,8 @@
       yes: 'Oui',
       change: 'Modifier',
       young: 'Ce jeu n’est pas encore pour toi.',
-      locked: 'Ce compte est suspendu à cause de la date de naissance indiquée et sera supprimé dans 30 jours. Si la date est fausse, un parent peut écrire à support@alazy.app.'
+      locked: 'Ce compte est suspendu à cause de la date de naissance indiquée et sera supprimé dans 30 jours. Si la date est fausse, un parent peut écrire à support@alazy.app.',
+      lockedId: v => 'Numéro de compte pour l\'assistance : ' + v.id + '. Pour un compte invité, se déconnecter le fait perdre définitivement.'
     },
 
     pf: {

@@ -449,7 +449,7 @@
     signin: {
       lead: '登入後，你的籌碼會保留在所有裝置上。',
       leadGuest: '用訪客帳號馬上開玩。',
-      keep: v => '登入即可保留進度，並領取 ' + v.n + ' 籌碼。',
+      keep: v => '登入即可保留進度。從未綁定過的 Apple 或 Google 帳號可領取 ' + v.n + ' 籌碼。',
       keepTitle: '保留你的進度',
       apple: '使用 Apple 登入',
       google: '使用 Google 登入',
@@ -469,7 +469,8 @@
       yes: '是',
       change: '變更',
       young: '這款遊戲暫時不適合你。',
-      locked: '由於所填的出生日期，此帳號已被停用，將在 30 天後刪除。如果日期有誤，家長可以寫信至 support@alazy.app。'
+      locked: '由於所填的出生日期，此帳號已被停用，將在 30 天後刪除。如果日期有誤，家長可以寫信至 support@alazy.app。',
+      lockedId: v => '客服用帳號編號：' + v.id + '。如果是訪客帳號，登出後將永久遺失。'
     },
 
     pf: {

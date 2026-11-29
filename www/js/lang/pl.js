@@ -452,7 +452,7 @@
     signin: {
       lead: 'Zaloguj się, aby zachować żetony na wszystkich urządzeniach.',
       leadGuest: 'Zacznij od razu z kontem gościa.',
-      keep: v => 'Zaloguj się, aby zachować postępy i dostać ' + v.n + ' żetonów.',
+      keep: v => 'Zaloguj się, aby zachować postępy. Konto Apple lub Google, które nie było wcześniej połączone, dostaje ' + v.n + ' żetonów.',
       keepTitle: 'Zachowaj swoje postępy',
       apple: 'Zaloguj się przez Apple',
       google: 'Zaloguj się przez Google',
@@ -472,7 +472,8 @@
       yes: 'Tak',
       change: 'Zmień',
       young: 'Ta gra nie jest jeszcze dla ciebie.',
-      locked: 'To konto jest wstrzymane z powodu podanej daty urodzenia i zostanie usunięte po 30 dniach. Jeśli data jest błędna, rodzic może napisać na support@alazy.app.'
+      locked: 'To konto jest wstrzymane z powodu podanej daty urodzenia i zostanie usunięte po 30 dniach. Jeśli data jest błędna, rodzic może napisać na support@alazy.app.',
+      lockedId: v => 'Numer konta dla pomocy: ' + v.id + '. Jeśli to konto gościa, wylogowanie utraci je na zawsze.'
     },
 
     pf: {

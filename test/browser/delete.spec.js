@@ -32,12 +32,13 @@ test('the deletion page reads in English and Turkish and offers Apple in each', 
 });
 
 test('signing in on the deletion page for an account that exists deletes it after a second question, and keeps nothing', async ({ page }) => {
-  const acc = await seeded();
+  const [first, acc] = [await seeded(), await seeded()];
+  const keys = [first, acc];
   await fakeApple(page);
   const sent = [];
   await page.route('**/api/apple', async route => {
     sent.push(route.request().postDataJSON());
-    route.fulfill({ json: { id: acc.id, secret: acc.secret } });
+    route.fulfill({ json: { id: keys[sent.length - 1].id, secret: keys[sent.length - 1].secret } });
   });
   await page.goto(process.env.AMK_WEB + '/delete.html');
   await page.click('#en .apple');
@@ -45,9 +46,11 @@ test('signing in on the deletion page for an account that exists deletes it afte
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ token: 'tok', code: 'c1', existing: true });
   // asked, not yet deleted
-  expect((await fetch(process.env.AMK_API + '/api/me', { headers: { Authorization: 'Bearer ' + acc.id + '.' + acc.secret } })).status).toBe(200);
+  const status = k => fetch(process.env.AMK_API + '/api/me', { headers: { Authorization: 'Bearer ' + k.id + '.' + k.secret } }).then(r => r.status);
+  expect(await status(first)).toBe(200);
   await page.click('#en .stop');
   await expect(page.locator('#en .sure')).toBeHidden();
+  await expect.poll(() => status(first)).toBe(401);
   await page.click('#en .apple');
   await expect(page.locator('#en .sure')).toBeVisible();
   await page.click('#en .go');

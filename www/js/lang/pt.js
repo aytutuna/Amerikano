@@ -451,7 +451,7 @@
     signin: {
       lead: 'Entre para manter suas fichas em todos os seus aparelhos.',
       leadGuest: 'Comece a jogar agora com uma conta de convidado.',
-      keep: v => 'Entre para manter seu progresso e ganhar ' + v.n + ' fichas.',
+      keep: v => 'Entre para manter seu progresso. Uma conta Apple ou Google que ainda não foi vinculada recebe ' + v.n + ' fichas.',
       keepTitle: 'Mantenha seu progresso',
       apple: 'Entrar com a Apple',
       google: 'Entrar com o Google',
@@ -471,7 +471,8 @@
       yes: 'Sim',
       change: 'Alterar',
       young: 'Este jogo ainda não é para você.',
-      locked: 'Esta conta está suspensa por causa da data de nascimento informada e será excluída em 30 dias. Se a data estiver errada, um responsável pode escrever para support@alazy.app.'
+      locked: 'Esta conta está suspensa por causa da data de nascimento informada e será excluída em 30 dias. Se a data estiver errada, um responsável pode escrever para support@alazy.app.',
+      lockedId: v => 'Número da conta para o suporte: ' + v.id + '. Se for uma conta de convidado, sair da conta a perde para sempre.'
     },
 
     pf: {

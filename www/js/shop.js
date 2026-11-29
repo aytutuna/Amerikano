@@ -297,8 +297,8 @@ var Shop = (function () {
     if (live()) {
       const lk = node('div', 'viplk');
       lk.appendChild(ext('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/', t('shop.vip.terms')));
-      lk.appendChild(ext('https://amerikano.pages.dev/terms.html', t('set.terms')));
-      lk.appendChild(ext('https://amerikano.pages.dev/privacy.html', t('set.privacy')));
+      lk.appendChild(ext(I18n.legal('terms'), t('set.terms')));
+      lk.appendChild(ext(I18n.legal('privacy'), t('set.privacy')));
       right.appendChild(lk);
     }
     card.appendChild(right);

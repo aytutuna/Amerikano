@@ -326,7 +326,7 @@ var UI = (function () {
       // absolute, so the apps open it in the browser instead of inside the game
       for (const [k, page] of [['set.terms', 'terms'], ['set.privacy', 'privacy']]) {
         const a = node('a', 'btn quiet', t(k));
-        a.href = 'https://amerikano.pages.dev/' + page + '.html';
+        a.href = I18n.legal(page);
         a.target = '_blank';
         a.rel = 'noopener';
         ex.appendChild(a);
@@ -678,7 +678,7 @@ var UI = (function () {
         return;
       }
       const a = node('a', 'lnk', s);
-      a.href = 'https://amerikano.pages.dev/' + (i === 1 ? 'terms' : 'privacy') + '.html';
+      a.href = I18n.legal(i === 1 ? 'terms' : 'privacy');
       a.target = '_blank';
       a.rel = 'noopener';
       p.appendChild(a);
@@ -942,6 +942,9 @@ var UI = (function () {
   // a push for an invitation opened this, so there is nothing to ask but whether to join
   function invited(code) {
     if (!Account.has() || App.online() || Net.busy()) return;
+    // the date of birth is asked first, and its sheet cannot be closed
+    const me = Account.me();
+    if (me && !me.born) return;
     Sheet.closeAll();
     Sheet.open({
       kind: 'center', title: t('net.invitedTitle'),
@@ -1108,15 +1111,16 @@ var UI = (function () {
     body.appendChild(Born.picker(iso => {
       Account.born(iso).then(() => { h.close(); done(); }, e => {
         h.close();
-        if (e.message === 'young') lock();
-        else down();
+        if (e.message === 'young') {
+          Born.refuse();
+          lock();
+        } else down();
       });
     }));
   }
 
   // the account is on hold; the only way on is to sign out
   function lock() {
-    Born.refuse();
     Net.cancel();
     at.net = 'locked';
     draw();
@@ -1129,6 +1133,7 @@ var UI = (function () {
     const pn = node('section', 'paper gate');
     pn.appendChild(node('h2', 'gate-t', t('start.title')));
     pn.appendChild(node('p', 'gate-s', t('born.locked')));
+    pn.appendChild(node('p', 'gate-s', t('born.lockedId', { id: Account.id() })));
     const out = button(t('set.out'), 'quiet', signOut);
     out.dataset.k = 'out';
     pn.appendChild(out);

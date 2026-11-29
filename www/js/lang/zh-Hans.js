@@ -449,7 +449,7 @@
     signin: {
       lead: '登录后，你的金币会在所有设备上保留。',
       leadGuest: '用游客账号马上开玩。',
-      keep: v => '登录即可保留进度，并领取 ' + v.n + ' 金币。',
+      keep: v => '登录即可保留进度。从未绑定过的 Apple 或 Google 账号可领取 ' + v.n + ' 金币。',
       keepTitle: '保留你的进度',
       apple: '通过 Apple 登录',
       google: '通过 Google 登录',
@@ -469,7 +469,8 @@
       yes: '是',
       change: '更改',
       young: '这款游戏暂时不适合你。',
-      locked: '由于所填的出生日期，此账号已被暂停，将在 30 天后删除。如果日期有误，家长可以发邮件至 support@alazy.app。'
+      locked: '由于所填的出生日期，此账号已被暂停，将在 30 天后删除。如果日期有误，家长可以发邮件至 support@alazy.app。',
+      lockedId: v => '客服用账号编号：' + v.id + '。如果是访客账号，退出登录后将永久丢失。'
     },
 
     pf: {

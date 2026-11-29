@@ -448,7 +448,7 @@
     signin: {
       lead: 'Masuk agar chip-mu tersimpan di semua perangkat.',
       leadGuest: 'Langsung main dengan akun tamu.',
-      keep: v => 'Masuk untuk menyimpan progresmu dan dapatkan ' + v.n + ' chip.',
+      keep: v => 'Masuk untuk menyimpan progresmu. Akun Apple atau Google yang belum pernah ditautkan mendapat ' + v.n + ' chip.',
       keepTitle: 'Simpan progresmu',
       apple: 'Masuk dengan Apple',
       google: 'Masuk dengan Google',
@@ -468,7 +468,8 @@
       yes: 'Ya',
       change: 'Ubah',
       young: 'Game ini belum untukmu.',
-      locked: 'Akun ini ditangguhkan karena tanggal lahir yang diberikan dan akan dihapus setelah 30 hari. Jika tanggal salah, orang tua dapat menulis ke support@alazy.app.'
+      locked: 'Akun ini ditangguhkan karena tanggal lahir yang diberikan dan akan dihapus setelah 30 hari. Jika tanggal salah, orang tua dapat menulis ke support@alazy.app.',
+      lockedId: v => 'Nomor akun untuk dukungan: ' + v.id + '. Jika ini akun tamu, keluar akan menghilangkannya untuk selamanya.'
     },
 
     pf: {

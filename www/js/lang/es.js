@@ -451,7 +451,7 @@
     signin: {
       lead: 'Inicia sesión para conservar tus fichas en todos tus dispositivos.',
       leadGuest: 'Juega de una vez con una cuenta de invitado.',
-      keep: v => 'Inicia sesión para conservar tu progreso y recibir ' + v.n + ' fichas.',
+      keep: v => 'Inicia sesión para conservar tu progreso. Una cuenta de Apple o Google que no se haya vinculado antes recibe ' + v.n + ' fichas.',
       keepTitle: 'Conserva tu progreso',
       apple: 'Iniciar sesión con Apple',
       google: 'Iniciar sesión con Google',
@@ -471,7 +471,8 @@
       yes: 'Sí',
       change: 'Cambiar',
       young: 'Este juego aún no es para ti.',
-      locked: 'Esta cuenta está en pausa por la fecha de nacimiento indicada y se eliminará en 30 días. Si la fecha es incorrecta, un padre o tutor puede escribir a support@alazy.app.'
+      locked: 'Esta cuenta está en pausa por la fecha de nacimiento indicada y se eliminará en 30 días. Si la fecha es incorrecta, un padre o tutor puede escribir a support@alazy.app.',
+      lockedId: v => 'Número de cuenta para soporte: ' + v.id + '. Si es una cuenta de invitado, al cerrar sesión se pierde para siempre.'
     },
 
     pf: {

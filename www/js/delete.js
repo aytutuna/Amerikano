@@ -41,6 +41,8 @@ var I18n = { lang: () => (navigator.language || '').slice(0, 2) === 'tr' ? 'tr' 
     }
 
     function stop(msg) {
+      // the sign-in made a session on the server; ending it keeps the ten a player may hold for their own devices
+      if (key) Account.call('POST', '/api/signout', undefined, key).catch(() => {});
       key = null;
       sure.hidden = true;
       say(msg);
@@ -59,7 +61,7 @@ var I18n = { lang: () => (navigator.language || '').slice(0, 2) === 'tr' ? 'tr' 
     el.querySelector('.go').addEventListener('click', () => {
       const k = key;
       if (!k) return;
-      Account.call('DELETE', '/api/me', undefined, k).then(() => stop(T.done), e => stop(e.message === 'reauth' ? T.reauth : T.fail));
+      Account.call('DELETE', '/api/me', undefined, k).then(() => { key = null; stop(T.done); }, e => stop(e.message === 'reauth' ? T.reauth : T.fail));
     });
   }
 

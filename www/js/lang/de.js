@@ -450,7 +450,7 @@
     signin: {
       lead: 'Melde dich an, um deine Chips auf allen Geräten zu behalten.',
       leadGuest: 'Spiel sofort los mit einem Gastkonto.',
-      keep: v => 'Melde dich an, um deinen Fortschritt zu behalten und ' + v.n + ' Chips zu bekommen.',
+      keep: v => 'Melde dich an, um deinen Fortschritt zu behalten. Ein Apple- oder Google-Konto, das noch nie verknüpft war, bekommt ' + v.n + ' Chips.',
       keepTitle: 'Fortschritt behalten',
       apple: 'Mit Apple anmelden',
       google: 'Mit Google anmelden',
@@ -470,7 +470,8 @@
       yes: 'Ja',
       change: 'Ändern',
       young: 'Dieses Spiel ist noch nichts für dich.',
-      locked: 'Dieses Konto ist wegen des angegebenen Geburtsdatums gesperrt und wird nach 30 Tagen gelöscht. Wenn das Datum falsch ist, kann ein Elternteil an support@alazy.app schreiben.'
+      locked: 'Dieses Konto ist wegen des angegebenen Geburtsdatums gesperrt und wird nach 30 Tagen gelöscht. Wenn das Datum falsch ist, kann ein Elternteil an support@alazy.app schreiben.',
+      lockedId: v => 'Kontonummer für den Support: ' + v.id + '. Bei einem Gastkonto geht es beim Abmelden endgültig verloren.'
     },
 
     pf: {

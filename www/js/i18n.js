@@ -442,7 +442,7 @@ var I18n = (function () {
     signin: {
       lead: 'Sign in to keep your chips on all your devices.',
       leadGuest: 'Play right away with a guest account.',
-      keep: v => 'Sign in to keep your progress and get ' + v.n + ' chips.',
+      keep: v => 'Sign in to keep your progress. An Apple or Google account that has not been linked before gets ' + v.n + ' chips.',
       keepTitle: 'Keep your progress',
       apple: 'Sign in with Apple',
       google: 'Sign in with Google',
@@ -462,7 +462,8 @@ var I18n = (function () {
       yes: 'Yes',
       change: 'Change',
       young: 'This game is not for you yet.',
-      locked: 'This account is on hold because of the date of birth given, and will be deleted after 30 days. If the date is wrong, a parent can write to support@alazy.app.'
+      locked: 'This account is on hold because of the date of birth given, and will be deleted after 30 days. If the date is wrong, a parent can write to support@alazy.app.',
+      lockedId: v => 'Account number for support: ' + v.id + '. If this is a guest account, signing out loses it for good.'
     },
 
     pf: {
@@ -1160,7 +1161,7 @@ var I18n = (function () {
     signin: {
       lead: 'Çiplerini tüm cihazlarında korumak için giriş yap.',
       leadGuest: 'Misafir hesabıyla hemen oyna.',
-      keep: v => 'İlerlemeni korumak için giriş yap ve ' + v.n + ' çip kazan.',
+      keep: v => 'İlerlemeni korumak için giriş yap. Daha önce bağlanmamış bir Apple veya Google hesabı ' + v.n + ' çip kazanır.',
       keepTitle: 'İlerlemeni koru',
       apple: 'Apple ile giriş yap',
       google: 'Google ile giriş yap',
@@ -1180,7 +1181,8 @@ var I18n = (function () {
       yes: 'Evet',
       change: 'Değiştir',
       young: 'Bu oyun henüz sana göre değil.',
-      locked: 'Verilen doğum tarihi nedeniyle bu hesap askıya alındı ve 30 gün sonra silinecek. Tarih yanlışsa bir ebeveyn support@alazy.app adresine yazabilir.'
+      locked: 'Verilen doğum tarihi nedeniyle bu hesap askıya alındı ve 30 gün sonra silinecek. Tarih yanlışsa bir ebeveyn support@alazy.app adresine yazabilir.',
+      lockedId: v => 'Destek için hesap numarası: ' + v.id + '. Bu bir misafir hesabıysa çıkış yapmak onu kalıcı olarak kaybettirir.'
     },
 
     pf: {
@@ -1519,8 +1521,15 @@ var I18n = (function () {
     return load(c).then(() => { if (pref === p) use(c); });
   }
 
+  // the terms or the privacy page in the language of the game; English and Turkish share a page, the others have their own
+  function legal(page) {
+    const base = 'https://amerikano.pages.dev/';
+    if (lang === 'en' || !CODES.includes(lang)) return base + page + '.html';
+    return lang === 'tr' ? base + page + '.html#tr' : base + 'legal/' + page + '-' + lang + '.html';
+  }
+
   return {
-    t: t, set: set, add: (c, tbl) => { S[c] = tbl; }, cap: cap, num: num, fmt: fmt, pl: pl,
+    legal: legal, t: t, set: set, add: (c, tbl) => { S[c] = tbl; }, cap: cap, num: num, fmt: fmt, pl: pl,
     pref: () => pref, lang: () => lang, loc: () => loc, codes: CODES, names: NAMES, S: S
   };
 })();

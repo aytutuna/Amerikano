@@ -200,26 +200,35 @@ test('an account without a date is asked once before the lobby opens', async ({ 
   await expect(page.locator('.sheet')).toHaveCount(0);
 });
 
+test('an invitation does not close the question about the date of birth', async ({ page }) => {
+  await undated(page);
+  await page.evaluate(() => UI.invited('ABCD'));
+  await expect(page.locator('.sheet [data-k=born-y]')).toBeVisible();
+  await expect(page.locator('.sheet', { hasText: 'Join this table?' })).toHaveCount(0);
+});
+
 test('an account whose owner gives a date that is too young is locked', async ({ page }) => {
   await undated(page);
   await pickBorn(page, (new Date().getUTCFullYear() - 12) + '-12-31');
-  await expect(page.locator('.gate-s')).toContainText('deleted after 30 days');
+  await expect(page.locator('.gate-s').first()).toContainText('deleted after 30 days');
+  const id = await page.evaluate(() => Account.id());
+  await expect(page.locator('.gate-s').nth(1)).toContainText(id);
   await expect(page.locator('[data-k=quick]')).toHaveCount(0);
   await page.reload();
-  await expect(page.locator('.gate-s')).toContainText('deleted after 30 days');
+  await expect(page.locator('.gate-s').first()).toContainText('deleted after 30 days');
   await page.click('[data-k=out]');
-  await expect(page.locator('.gate-s')).toContainText('not for you yet');
+  await expect(page.locator('.gate-s').first()).toContainText('not for you yet');
 });
 
-for (const [lang, start] of [['en', 'By continuing you accept the Terms of Use. The Privacy Policy explains what the game keeps.'], ['tr', "Devam ederek Kullanım Koşulları'nı kabul etmiş olursun."], ['ar', 'بمتابعتك فإنك توافق على شروط الاستخدام.']]) {
+for (const [lang, start, terms, privacy] of [['en', 'By continuing you accept the Terms of Use. The Privacy Policy explains what the game keeps.', 'terms.html', 'privacy.html'], ['tr', "Devam ederek Kullanım Koşulları'nı kabul etmiş olursun.", 'terms.html#tr', 'privacy.html#tr'], ['ar', 'بمتابعتك فإنك توافق على شروط الاستخدام.', 'legal/terms-ar.html', 'legal/privacy-ar.html']]) {
   test('the sign-in page names the terms and the privacy policy in ' + lang, async ({ page }) => {
     await page.addInitScript(l => localStorage.setItem('amerikano.settings', JSON.stringify({ lang: l, speed: 'fast' })), lang);
     await page.goto(process.env.AMK_WEB + '/');
     const line = page.locator('.gate p.note', { has: page.locator('a.lnk') });
     await expect(line).toContainText(start);
     await expect(line.locator('a.lnk')).toHaveCount(2);
-    await expect(line.locator('a.lnk').nth(0)).toHaveAttribute('href', 'https://amerikano.pages.dev/terms.html');
-    await expect(line.locator('a.lnk').nth(1)).toHaveAttribute('href', 'https://amerikano.pages.dev/privacy.html');
+    await expect(line.locator('a.lnk').nth(0)).toHaveAttribute('href', 'https://amerikano.pages.dev/' + terms);
+    await expect(line.locator('a.lnk').nth(1)).toHaveAttribute('href', 'https://amerikano.pages.dev/' + privacy);
     await expect(line.locator('a.lnk').nth(0)).toHaveAttribute('target', '_blank');
     // a notice, not a box to tick: the buttons wait only for the date of birth
     await expect(page.locator('.gate input[type=checkbox]')).toHaveCount(0);

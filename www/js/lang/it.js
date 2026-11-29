@@ -451,7 +451,7 @@
     signin: {
       lead: 'Accedi per tenere le tue fiches su tutti i dispositivi.',
       leadGuest: 'Inizia subito con un account ospite.',
-      keep: v => 'Accedi per conservare i tuoi progressi e ricevere ' + v.n + ' fiches.',
+      keep: v => 'Accedi per conservare i tuoi progressi. Un account Apple o Google mai collegato prima riceve ' + v.n + ' fiches.',
       keepTitle: 'Conserva i tuoi progressi',
       apple: 'Accedi con Apple',
       google: 'Accedi con Google',
@@ -471,7 +471,8 @@
       yes: 'Sì',
       change: 'Modifica',
       young: 'Questo gioco non è ancora per te.',
-      locked: 'Questo account è sospeso a causa della data di nascita indicata e verrà eliminato tra 30 giorni. Se la data è sbagliata, un genitore può scrivere a support@alazy.app.'
+      locked: 'Questo account è sospeso a causa della data di nascita indicata e verrà eliminato tra 30 giorni. Se la data è sbagliata, un genitore può scrivere a support@alazy.app.',
+      lockedId: v => 'Numero dell\'account per l\'assistenza: ' + v.id + '. Se è un account ospite, uscire lo fa perdere per sempre.'
     },
 
     pf: {
