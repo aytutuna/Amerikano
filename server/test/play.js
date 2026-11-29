@@ -2897,7 +2897,7 @@ async function friendTables() {
   console.log('friend tables: a guest is refused with a stake and without');
   for (const c of [g1, g2, fc]) c.ws.close();
 
-  // the table stays a friend table when it is opened to others: a guest is not seated through quick play or the hub
+  // the table stays a friend table when it is opened to others: a guest is not seated through quick play, and no code seats anyone
   const hv = await hub(visitor);
   const hg = await hub(await guest());
   const hs = await hub(level(4, link(await member())));
@@ -2911,14 +2911,14 @@ async function friendTables() {
   hg.send({ t: 'sit', code: paid.code });
   hs.send({ t: 'quick', stake: 500 });
   hv.send({ t: 'quick', stake: 500 });
-  assert.strictEqual((await e).k, 'guest', 'a guest cannot sit at an opened table with a stake by its code');
+  assert.strictEqual((await e).k, 'nocode', 'a code seats nobody at an opened table');
   assert.strictEqual((await sat2).code, paid.code, 'a signed-in account lands in it');
   assert.notStrictEqual((await sat).code, paid.code, 'and quick play does not seat a guest there');
   console.log('friend tables: an opened table keeps its kind on every way in');
   for (const x of [pc, hv, hg, hs]) x.ws.close();
 
-  // for nothing: no chips move, no xp, no tokens, even with a computer player in the third seat
-  const [a, b] = [link(await member()), await member()];
+  // for nothing: no chips move, no xp, no tokens; such a table cannot be opened to others, so every seat is a person
+  const [a, b, c3] = [link(await member()), await member(), await member()];
   const ca = client('/ws/new');
   await ca.ready;
   ca.send({ t: 'create', auth: a.auth, players: 3, games: 3, stake: 0 });
@@ -2927,12 +2927,16 @@ async function friendTables() {
   await cb.ready;
   cb.send({ t: 'join', auth: b.auth });
   await cb.next(m => m.t === 'joined');
-  const fin = [played(Object.assign(ca, { seat: ja.seat })), played(cb)];
+  const cc = client('/ws/' + ja.code);
+  await cc.ready;
+  cc.send({ t: 'join', auth: c3.auth });
+  await cc.next(m => m.t === 'joined');
+  const fin = [played(Object.assign(ca, { seat: ja.seat })), played(cb), played(cc)];
   ca.send({ t: 'start' });
   await within(Promise.all(fin), 120000, 'match end');
   await sleep(800);
-  assert.strictEqual(personaIds(ca.st.players.map(p => p.pid)), 1, 'a computer player filled the third seat');
-  for (const acc of [a, b]) {
+  assert.strictEqual(personaIds(ca.st.players.map(p => p.pid)), 0, 'no computer player at a table that was not opened');
+  for (const acc of [a, b, c3]) {
     const p = (await call('GET', '/api/me', acc)).body;
     assert.deepStrictEqual([p.chips, p.xp, p.games, p.wins, p.tokens], [5000, 0, 0, 0, 0], 'nothing earned');
     assert.deepStrictEqual(sql('SELECT reason FROM chip_log WHERE player = ' + who(acc)).map(x => x.reason), ['start'], 'no chip rows');
@@ -2944,6 +2948,7 @@ async function friendTables() {
   console.log('friend tables: a table for nothing moves no chips and earns nothing');
   ca.ws.close();
   cb.ws.close();
+  cc.ws.close();
 }
 
 // a seat that was left is not given back to a join without its token
