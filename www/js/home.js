@@ -733,11 +733,6 @@ var UI = (function () {
         else at.born = iso;
         draw();
       }));
-      const priv = node('a', 'btn quiet', t('set.privacy'));
-      priv.href = 'https://amerikano.pages.dev/privacy.html';
-      priv.target = '_blank';
-      priv.rel = 'noopener';
-      pn.appendChild(priv);
     }
     const off = busy || !at.born;
     if (Apple.can()) {

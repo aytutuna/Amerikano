@@ -232,6 +232,7 @@ for (const [lang, start, terms, privacy] of [['en', 'By continuing you accept th
     await expect(line.locator('a.lnk').nth(0)).toHaveAttribute('target', '_blank');
     // a notice, not a box to tick: the buttons wait only for the date of birth
     await expect(page.locator('.gate input[type=checkbox]')).toHaveCount(0);
+    await expect(page.locator('.gate a.btn')).toHaveCount(0);
     if (lang === 'ar') expect(await line.evaluate(e => getComputedStyle(e).direction)).toBe('rtl');
   });
 }
