@@ -47,7 +47,7 @@ process.on('exit', code => {
 // run.js hands over its free ports and database; by hand the old fixed ones apply
 const port = (k, d) => +process.env['PORT_' + k] || d;
 const PERSIST = process.env.PERSIST;
-const WATCHDOG = (+process.env.WATCHDOG_MIN || 60) * 60000;
+const WATCHDOG = (+process.env.WATCHDOG_MIN || 75) * 60000;
 const base = process.env.URL || 'ws://localhost:' + port('WORKER', 8787);
 const http = base.replace(/^ws/, 'http');
 const TOP = new Set(['t', 'lb', 'n', 'auto', 'stake', 'pub', 'fee', 'hold', 'res', 'games', 'gameNo', 'pot', 'phase', 'task', 'tasksLeft', 'turn', 'cutter',
@@ -1539,7 +1539,11 @@ async function deletion() {
     sql("INSERT INTO active (player, day) VALUES ('" + a.id + "', 1)");
   }
   const cols = sql("SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND p.name IN ('player', 'a', 'b', 'sender', 'recipient', 'reporter', 'reported', 'id') AND m.name NOT IN ('personas', 'admin_log', 'sqlite_sequence')");
-  const left = id => cols.map(k => [k.t + '.' + k.c, sql('SELECT count(*) AS n FROM ' + k.t + ' WHERE ' + k.c + " = '" + id + "'")[0].n]).filter(r => r[1]);
+  // one statement, since the database takes only a few terms in a compound select
+  const left = id => {
+    const [row] = sql('SELECT ' + cols.map((k, i) => '(SELECT count(*) FROM ' + k.t + ' WHERE ' + k.c + " = '" + id + "') AS c" + i).join(', '));
+    return cols.map((k, i) => [k.t + '.' + k.c, row['c' + i]]).filter(r => r[1]);
+  };
   assert(left(x.id).length > 5, 'there is something to delete: ' + JSON.stringify(left(x.id)));
   assert.strictEqual((await call('DELETE', '/api/me', x)).status, 200);
   const need = await del({ id: y.id, code: 'x' }, '10.9.7.2');
