@@ -5,7 +5,7 @@ import { releaseHeld, returnHeld } from './friend.js';
 import { wipe, sandboxers } from './shop.js';
 import { validAges, validBorn, youngOf, agesOf } from './age.js';
 
-const KEYS = ['strong', 'chipsoff', 'ages'];
+const KEYS = ['strong', 'chipsoff', 'ages', 'pass'];
 const STRONG = ['100', '500', '2500', '10000', '50000', 'cup1000', 'cup5000', 'cup25000'];
 const ID = /^[0-9a-f]{32}$/;
 const DAY = 86400000;
@@ -20,10 +20,12 @@ export function logAdmin(db, who, action, target, detail) {
   return db.prepare('INSERT INTO admin_log (at, who, action, target, detail) VALUES (?, ?, ?, ?, ?)').bind(Date.now(), who, action, target || null, detail === undefined ? null : JSON.stringify(detail)).run();
 }
 
-// the strong-seat ladder is an object with a whole number per table, the chips-off list a comma list of country codes
+// the strong-seat ladder is an object with a whole number per table, the chips-off list a comma list of country codes and US states
+// (US-WA), the pass switch 0 or 1
 function valid(key, value) {
   if (typeof value !== 'string') return false;
-  if (key === 'chipsoff') return /^([A-Z]{2}(,[A-Z]{2})*)?$/.test(value);
+  if (key === 'chipsoff') return /^([A-Z]{2}(-[A-Z0-9]{1,3})?(,[A-Z]{2}(-[A-Z0-9]{1,3})?)*)?$/.test(value);
+  if (key === 'pass') return /^[01]$/.test(value);
   try {
     const o = JSON.parse(value);
     if (key === 'ages') return validAges(o);
@@ -79,7 +81,7 @@ async function trades(env) {
 // what waits for a look: pairs of accounts the detector found, and friend-table winnings above the day's cap
 async function flags(env) {
   const [f, h] = await env.DB.batch([
-    env.DB.prepare('SELECT id, kind, a, b, x, y, at FROM flags WHERE cleared IS NULL ORDER BY id DESC LIMIT 100'),
+    env.DB.prepare('SELECT id, kind, a, b, x, y, at, note FROM flags WHERE cleared IS NULL ORDER BY id DESC LIMIT 100'),
     env.DB.prepare("SELECT id, player, amount, match, at FROM held WHERE state = 'held' ORDER BY id DESC LIMIT 100")
   ]);
   return json({ flags: f.results, held: h.results });
@@ -185,7 +187,8 @@ async function born(env, b) {
   if (!validBorn(b.born, now)) return fail('born');
   if (typeof b.reason !== 'string' || !b.reason.trim()) return fail('reason');
   const young = youngOf(b.born, await agesOf(env.DB), p.country, now);
-  await env.DB.prepare('UPDATE players SET born = ?1, locked = ?2 WHERE id = ?3').bind(b.born, young ? p.locked || now : null, p.id).run();
+  // a date changed after the account has bought anything shuts chip packs for good
+  await env.DB.prepare('UPDATE players SET born = ?1, locked = ?2, born_moved = CASE WHEN ?4 IS NOT NULL AND ?4 <> ?1 AND EXISTS (SELECT 1 FROM purchases WHERE player = ?3) THEN 1 ELSE born_moved END WHERE id = ?3').bind(b.born, young ? p.locked || now : null, p.id, p.born).run();
   if (young && !p.locked) {
     await env.DB.prepare('DELETE FROM devices WHERE player = ?').bind(p.id).run();
     await env.HUB.get(env.HUB.idFromName('h')).drop(p.id, null).catch(() => {});
@@ -233,16 +236,48 @@ async function unsay(env, b) {
   return json({ ok: true });
 }
 
-// through the one chip function; the same ref twice changes nothing, and a balance cannot go below zero
+// through the one chip function; the same ref twice changes nothing, and a balance cannot go below zero. clearDebt pays a debt off
+// with a reason (the amount is the debt as it is now, and the claim fails if it moved).
 async function balance(env, b) {
   const p = await find(env.DB, b.id);
   if (!p) return fail('nobody', 404);
+  if (b.clearDebt === true) {
+    const { debt } = await env.DB.prepare('SELECT debt FROM players WHERE id = ?').bind(p.id).first();
+    if (typeof b.reason !== 'string' || !b.reason.trim()) return fail('reason');
+    if (typeof b.ref !== 'string' || !/^[\w.-]{1,40}$/.test(b.ref)) return fail('ref');
+    if (!debt) return fail('nodebt', 409);
+    const ref = 'admin:' + b.ref;
+    if (!await credit(env.DB, p.id, debt, 'admin', ref, { set: {}, where: 'debt = ?', args: [debt] })) return fail('moved', 409);
+    await logAdmin(env.DB, 'admin', 'cleardebt', p.id, { debt: debt, ref: ref, reason: b.reason.trim().slice(0, 200) });
+    return json({ ok: true });
+  }
   if (!Number.isInteger(b.delta) || !b.delta || Math.abs(b.delta) > 1e9) return fail('delta');
   if (typeof b.ref !== 'string' || !/^[\w.-]{1,40}$/.test(b.ref)) return fail('ref');
   const ref = 'admin:' + b.ref;
   const done = await env.DB.prepare('SELECT 1 FROM chip_log WHERE player = ? AND ref = ?').bind(p.id, ref).first();
   if (!done && !await credit(env.DB, p.id, b.delta, 'admin', ref)) return fail('below', 409);
   if (!done) await logAdmin(env.DB, 'admin', 'balance', p.id, { delta: b.delta, ref: ref });
+  return json({ ok: true });
+}
+
+// What the page shows about one player's chips: the balance and debt, the refund count, the store's age answer, where they were last, what
+// bought chips are still held off friend tables, and every purchase with the time the buyer confirmed it
+async function playerInfo(env, url) {
+  const id = url.searchParams.get('id') || '';
+  const p = ID.test(id) ? await env.DB.prepare('SELECT id, chips, debt, refunds, signal, signal_at, signal_src, born_moved, country, state, fresh, fresh_until, vip_until, pass_until FROM players WHERE id = ?').bind(id).first() : null;
+  if (!p) return fail('nobody', 404);
+  const rows = await env.DB.prepare('SELECT tx, product, kind, store, chips, tokens, env, at, refunded, agreed FROM purchases WHERE player = ? ORDER BY at DESC LIMIT 100').bind(id).all();
+  return json({ player: p, purchases: rows.results });
+}
+
+// A stored "under 18" answer from a store stays until support clears it here, with a reason
+async function clearSignal(env, b) {
+  const p = await find(env.DB, b.id);
+  if (!p) return fail('nobody', 404);
+  if (typeof b.reason !== 'string' || !b.reason.trim()) return fail('reason');
+  const r = await env.DB.prepare('UPDATE players SET signal = NULL, signal_at = NULL, signal_src = NULL WHERE id = ? AND signal IS NOT NULL').bind(p.id).run();
+  if (r.meta.changes !== 1) return fail('nosignal', 409);
+  await logAdmin(env.DB, 'admin', 'signal', p.id, { cleared: 'minor', reason: b.reason.trim().slice(0, 200) });
   return json({ ok: true });
 }
 
@@ -261,14 +296,16 @@ async function wipeSandbox(env, b) {
   }
   let tokens = 0;
   let vip = 0;
+  let chips = 0;
   for (const id of ids) {
     const r = await wipe(env.DB, id);
-    if (!r.tokens && !r.vip) continue;
+    if (!r.tokens && !r.vip && !r.chips) continue;
     tokens += r.tokens;
+    chips += r.chips;
     vip += r.vip ? 1 : 0;
     await logAdmin(env.DB, 'admin', 'wipe', id, r);
   }
-  return json({ accounts: ids.length, tokens: tokens, vip: vip });
+  return json({ accounts: ids.length, tokens: tokens, vip: vip, chips: chips });
 }
 
 async function body(request) {
@@ -292,9 +329,10 @@ export async function admin(request, env) {
   if (path === '/admin/api/flow' && request.method === 'GET') return flow(env);
   if (path === '/admin/api/flags' && request.method === 'GET') return flags(env);
   if (path === '/admin/api/countries' && request.method === 'GET') return countries(env);
+  if (path === '/admin/api/player' && request.method === 'GET') return playerInfo(env, new URL(request.url));
   if (path === '/admin/api/overview' && request.method === 'GET') return overview(request, env);
   if (request.method === 'POST') {
-    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), born: b => born(env, b), delete: b => remove(env, b), order: b => order(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), wipe: b => wipeSandbox(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
+    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), born: b => born(env, b), delete: b => remove(env, b), order: b => order(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), signal: b => clearSignal(env, b), wipe: b => wipeSandbox(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
     if (act) return act(await body(request));
   }
   return fail('nope', 404);
@@ -323,7 +361,9 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <button data-do="mute">Mute 24 h</button> <button data-do="unmute">Unmute</button> <button data-do="ban">Ban</button> <button data-do="unban">Unban</button> <button data-do="born">Set birth date</button> <button data-do="delete">Delete account</button>
 <input id="amount" placeholder="Chips to add or take (negative)" inputmode="numeric">
 <input id="ref" placeholder="Reference, one use only">
-<button data-do="balance">Correct balance</button>
+<button data-do="balance">Correct balance</button> <button data-do="cleardebt">Clear debt</button>
+<button data-do="signal">Clear store age answer</button> <button data-do="show">Show chips and purchases</button>
+<pre id="pinfo"></pre>
 <input id="mid" placeholder="Message id" inputmode="numeric">
 <button data-do="unsay">Delete message</button>
 <h2>Request or order from an authority</h2>
@@ -336,7 +376,8 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <button data-do="wipe">Wipe this player</button>
 <input id="keep" placeholder="Player ids to keep, separated by commas">
 <button data-do="wipeall">Wipe every sandbox account</button>
-<h2>Settings</h2><div id="settings"></div>
+<h2>Settings</h2>
+<p>chipsoff is a comma list of country codes and US states, such as TR,US-WA,US-KY. pass is 0 or 1.</p><div id="settings"></div>
 <h2>Computer players, last 14 days</h2><table id="flow"></table>
 <h2>Rematches by day</h2><table id="days"></table>
 <h2>Held friend-table winnings</h2><table id="held"></table>
@@ -364,7 +405,7 @@ async function show() {
   $('reports').innerHTML = '<tr><th>Report</th><th>Reporter</th><th>Reported</th><th>Where</th><th>Counted</th></tr>' + rp.map(x => '<tr><td>' + x.id + '<br>' + new Date(x.at).toISOString().slice(0, 16).replace('T', ' ') + '<br>' + esc(x.text) + '</td><td data-id="' + esc(x.reporter) + '">' + esc(x.reporter) + '<br>' + (x.games == null ? 'gone' : x.games + ' matches') + '</td><td data-id="' + esc(x.reported) + '">' + esc(x.reported) + (x.fake ? '<br>computer player' : '') + (x.banned ? '<br>banned' : x.mute > Date.now() ? '<br>muted' : '') + '</td><td>' + esc(x.ctx) + '</td><td>' + (x.counts ? 'yes' : 'no') + '</td></tr>').join('');
   $('trades').innerHTML = '<tr><th>Time</th><th>Player</th><th>Where</th><th>Phrase</th><th>Hits</th></tr>' + o.trades.map(x => '<tr><td>' + new Date(x.at).toISOString().slice(0, 16).replace('T', ' ') + '</td><td data-id="' + esc(x.player) + '">' + esc(x.player) + (x.banned ? '<br>banned' : x.mute > Date.now() ? '<br>muted' : '') + '</td><td>' + esc(x.ctx) + '</td><td>' + esc(x.term) + '</td><td>' + x.n + '</td></tr>').join('');
   $('held').innerHTML = '<tr><th>Player</th><th>Chips</th><th>Match</th><th></th></tr>' + o.held.map(x => '<tr><td data-id="' + esc(x.player) + '">' + esc(x.player) + '</td><td>' + x.amount + '</td><td>' + esc(x.match) + '<br>' + new Date(x.at).toISOString().slice(0, 16).replace('T', ' ') + '</td><td><button data-row="release" data-n="' + x.id + '">Release</button> <button data-row="return" data-n="' + x.id + '">Return</button></td></tr>').join('');
-  $('flags').innerHTML = '<tr><th>Kind</th><th>Accounts</th><th>Numbers</th><th>Time</th><th></th></tr>' + o.flags.map(x => '<tr><td>' + esc(x.kind) + '</td><td data-id="' + esc(x.a) + '">' + esc(x.a) + '<br>' + esc(x.b) + '</td><td>' + x.x + ' / ' + x.y + '</td><td>' + new Date(x.at).toISOString().slice(0, 16).replace('T', ' ') + '</td><td><button data-row="clear" data-n="' + x.id + '">Clear</button></td></tr>').join('');
+  $('flags').innerHTML = '<tr><th>Kind</th><th>Accounts</th><th>Numbers</th><th>Time</th><th></th></tr>' + o.flags.map(x => '<tr><td>' + esc(x.kind) + '</td><td data-id="' + esc(x.a) + '">' + esc(x.a) + '<br>' + esc(x.b) + (x.note ? '<br>' + esc(x.note) : '') + '</td><td>' + x.x + ' / ' + x.y + '</td><td>' + new Date(x.at).toISOString().slice(0, 16).replace('T', ' ') + '</td><td><button data-row="clear" data-n="' + x.id + '">Clear</button></td></tr>').join('');
   const v = o.leavers;
   $('leavers').innerHTML = '<tr><th>Player</th><th>Leaves</th><th>Last</th><th>Cooling until</th></tr>' + v.map(x => '<tr><td>' + esc(x.id) + '</td><td>' + x.n + '</td><td>' + new Date(x.last).toISOString().slice(0, 16).replace('T', ' ') + '</td><td>' + (x.cool > Date.now() ? new Date(x.cool).toISOString().slice(0, 16).replace('T', ' ') + ' from ' + x.stake : '') + '</td></tr>').join('');
   $('flow').innerHTML = '<tr><th>Table</th><th>Matches</th><th>Players</th><th>Middle half, units of the stake</th><th>Sharp seats</th></tr>' + o.flow.map(x => '<tr><td>' + esc(x.kind) + ' ' + x.stake + '</td><td>' + x.matches + '</td><td>' + x.players + '</td><td>' + (x.mid == null ? '' : x.mid.toFixed(2)) + '</td><td>' + x.sharp.toFixed(1) + '</td></tr>').join('');
@@ -424,6 +465,8 @@ document.querySelector('[data-do=mute]').parentNode.addEventListener('click', as
   const body = what === 'unsay' ? { id: Number($('mid').value) } : { id: $('pid').value.trim() };
   if (what === 'balance') Object.assign(body, { delta: Number($('amount').value), ref: $('ref').value.trim() });
   if (what === 'ban') body.why = prompt('Why?') || undefined;
+  if (what === 'cleardebt') Object.assign(body, { clearDebt: true, ref: $('ref').value.trim(), reason: prompt('Why?') });
+  if (what === 'signal') body.reason = prompt('Why?');
   if (what === 'born') {
     body.born = prompt('Date of birth, YYYY-MM-DD');
     body.reason = prompt('Why?');
@@ -440,10 +483,18 @@ document.querySelector('[data-do=mute]').parentNode.addEventListener('click', as
     body.confirm = true;
     if (what === 'wipeall') Object.assign(body, { all: true, keep: $('keep').value.split(',').map(x => x.trim()).filter(Boolean) });
   }
+  if (what === 'show') {
+    try {
+      $('pinfo').textContent = JSON.stringify(await api('player?id=' + encodeURIComponent(body.id)), null, 1);
+    } catch (err) {
+      $('msg').textContent = what + ': ' + err.message;
+    }
+    return;
+  }
   try {
-    const done = await api(what === 'wipeall' ? 'wipe' : what, body);
+    const done = await api(what === 'wipeall' ? 'wipe' : what === 'cleardebt' ? 'balance' : what, body);
     await show();
-    if (what.startsWith('wipe')) $('msg').textContent = done.accounts + ' account(s), ' + done.tokens + ' tokens, ' + done.vip + ' VIP';
+    if (what.startsWith('wipe')) $('msg').textContent = done.accounts + ' account(s), ' + done.tokens + ' tokens, ' + done.chips + ' chips, ' + done.vip + ' VIP';
   } catch (err) {
     $('msg').textContent = what + ': ' + err.message;
   }
