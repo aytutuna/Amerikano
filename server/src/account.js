@@ -166,14 +166,15 @@ export async function takeBack(db, id, amount, ref, opts = {}) {
 
 // What a refund of a deleted account left, put back on the account that signs in with the same identity: the refund count, and the
 // debt as a refund would take it (out of what the account holds, the rest owed). All identities of the deleted account share one
-// group, so the debt comes back once whichever of them signs in first; the rows stay, pointing at the account that holds it now, so a
-// refund that comes later reaches that account at once.
+// group, so the debt comes back once whichever of them signs in first; the rows stay, each pointing at the account that holds its
+// identity now, so a refund that comes later reaches a live one at once. The log ref carries the group's count of debts added (seq),
+// so a debt that is added after a restore is restored too.
 async function restoreMoney(db, id, h) {
-  const row = await db.prepare('SELECT refunds, debt, grp FROM money_ids WHERE hash = ? AND until > ?').bind(h, Date.now()).first();
+  const row = await db.prepare('SELECT refunds, debt, grp, seq FROM money_ids WHERE hash = ? AND until > ?').bind(h, Date.now()).first();
   if (!row) return;
-  const mark = db.prepare('UPDATE money_ids SET refunds = 0, debt = 0, owner = ?1 WHERE grp = ?2 AND EXISTS (SELECT 1 FROM money_ids m WHERE m.hash = ?3 AND m.grp = ?2 AND m.refunds = ?4 AND m.debt = ?5)').bind(id, row.grp, h, row.refunds, row.debt);
+  const mark = db.prepare('UPDATE money_ids SET refunds = 0, debt = 0, owner = CASE WHEN hash = ?3 THEN ?1 ELSE owner END WHERE grp = ?2 AND EXISTS (SELECT 1 FROM money_ids m WHERE m.hash = ?3 AND m.grp = ?2 AND m.refunds = ?4 AND m.debt = ?5 AND m.seq = ?6)').bind(id, row.grp, h, row.refunds, row.debt, row.seq);
   const count = db.prepare('UPDATE players SET refunds = refunds + ?1 WHERE id = ?2 AND changes() > 0').bind(row.refunds, id);
-  if (row.debt > 0) await takeBack(db, id, row.debt, 'restore:' + row.grp, { pre: [mark], also: [count] });
+  if (row.debt > 0) await takeBack(db, id, row.debt, 'restore:' + row.grp + ':' + row.seq, { pre: [mark], also: [count] });
   else await db.batch([mark, count]);
 }
 

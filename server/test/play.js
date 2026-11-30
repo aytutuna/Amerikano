@@ -8509,6 +8509,55 @@ async function goneSec() {
   const wa2 = await signIn(s6);
   await refundOf({ id: wa.id }, 8000, 'g-6');
   assert.deepStrictEqual([row(wa2).chips, row(wa2).debt, row(wa2).refunds], [5000, 0, 0], 'and its refund costs the new account nothing');
+
+  // the account that last held the group is gone, but another one holds an identity of it: the refund reaches that one
+  const s7 = sub();
+  const s8 = sub();
+  const dual = await signIn(s7);
+  await call('GET', '/api/me', dual, undefined, undefined, where('CA'));
+  sql("UPDATE players SET apple = 'two-" + s7 + "', apple_refresh = 'rf', apple_client = 'cl' WHERE id = " + who(dual));
+  await buy(dual, 8000, 'g-7');
+  assert.strictEqual((await call('DELETE', '/api/me', dual)).status, 200);
+  // the apple identity is stood in for by a second Google subject, which signs in on its own account
+  sql("UPDATE money_ids SET hash = '" + sha('google:' + s8) + "' WHERE hash = '" + sha('apple:two-' + s7) + "'");
+  sql("UPDATE gone_tx SET hash = '" + sha('google:' + s8) + "' WHERE tx = 'g-7'");
+  const holder = await signIn(s7);
+  const other = await signIn(s8);
+  await call('DELETE', '/api/me', other);
+  await refundOf({ id: dual.id }, 8000, 'g-7');
+  assert.deepStrictEqual([row(holder).chips, row(holder).debt, row(holder).refunds], [0, 3000, 1], 'the refund reaches the account that still holds an identity');
+
+  // a debt added after a restore is restored too
+  const s9 = sub();
+  const c9 = await signIn(s9);
+  await call('GET', '/api/me', c9, undefined, undefined, where('CA'));
+  await buy(c9, 8000, 'g-9a');
+  await buy(c9, 8000, 'g-9b');
+  lose(c9, 23500);
+  await refundOf(c9, 8000, 'g-9a');
+  await call('DELETE', '/api/me', c9);
+  const x9 = await signIn(s9);
+  assert.deepStrictEqual([row(x9).chips, row(x9).debt, row(x9).refunds], [0, 3000, 1]);
+  sql("UPDATE money_ids SET owner = 'dead' WHERE hash = '" + sha('google:' + s9) + "'");
+  await refundOf({ id: c9.id }, 8000, 'g-9b');
+  assert.deepStrictEqual(kept(s9) && [kept(s9).refunds, kept(s9).debt], [1, 8000], 'with nobody to pay it, the debt waits');
+  await signIn(s9);
+  assert.deepStrictEqual([row(x9).chips, row(x9).debt, row(x9).refunds], [0, 11000, 2], 'and the next sign-in restores it, though a restore ran before');
+
+  // a refund of an old purchase settles in the identity's newest group, and does not move its row back
+  const s10 = sub();
+  const a10 = await signIn(s10);
+  await call('GET', '/api/me', a10, undefined, undefined, where('CA'));
+  await buy(a10, 8000, 'g-10');
+  await call('DELETE', '/api/me', a10);
+  const x10 = await signIn(s10);
+  sql("UPDATE players SET apple = 'xa-" + s10 + "', apple_refresh = 'rf', apple_client = 'cl', debt = 1000 WHERE id = " + who(x10));
+  assert.strictEqual((await call('DELETE', '/api/me', x10)).status, 200);
+  const pair = () => sql("SELECT hash, grp, refunds, debt FROM money_ids WHERE hash IN ('" + sha('google:' + s10) + "', '" + sha('apple:xa-' + s10) + "') ORDER BY hash");
+  assert.strictEqual(new Set(pair().map(x => x.grp)).size, 1, 'both identities are in the newer group');
+  await refundOf({ id: a10.id }, 8000, 'g-10');
+  assert.strictEqual(new Set(pair().map(x => x.grp)).size, 1, 'the refund does not pull one back to the old group');
+  assert.deepStrictEqual(pair().map(x => [x.refunds, x.debt]), [[1, 9000], [1, 9000]], 'each row carries the group debt once');
   stub.close();
   console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
 }

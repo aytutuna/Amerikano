@@ -318,8 +318,11 @@ async function refundChips(db, tx, id, product) {
     const g = await db.prepare('SELECT * FROM gone_tx WHERE tx = ? AND until > ?').bind(tx, now).first();
     if (g) {
       const gone = db.prepare('DELETE FROM gone_tx WHERE tx = ?').bind(tx);
-      // the identity came back to an account: the refund hits it now, not at its next sign-in
-      const live = await db.prepare('SELECT p.id FROM money_ids m JOIN players p ON p.id = m.owner WHERE m.grp = ? LIMIT 1').bind(g.grp).first();
+      // An identity belongs to the group of its newest row, and that one group settles the refund. Any account that holds an identity
+      // of the group takes it now, not at its next sign-in.
+      const kept = await db.prepare('SELECT grp FROM money_ids WHERE hash = ?').bind(g.hash).first();
+      const grp = kept ? kept.grp : g.grp;
+      const live = await db.prepare('SELECT p.id FROM money_ids m JOIN players p ON p.id = m.owner WHERE m.grp = ? LIMIT 1').bind(grp).first();
       if (live) {
         const flag = db.prepare("INSERT INTO flags (kind, a, b, x, y, at, note) SELECT 'latechip', ?1, ?2, ?3, 0, ?4, ?5 WHERE changes() > 0").bind(g.hash, tx, g.chips, now, g.partners);
         await takeBack(db, live.id, g.chips, 'refund:' + tx, { pre: [gone], also: [db.prepare('UPDATE players SET refunds = refunds + 1 WHERE id = ? AND changes() > 0').bind(live.id), flag] });
@@ -328,8 +331,8 @@ async function refundChips(db, tx, id, product) {
       // every step waits on the gone_tx row, which the last one deletes
       const there = 'EXISTS (SELECT 1 FROM gone_tx WHERE tx = ?4)';
       await db.batch([
-        db.prepare('UPDATE money_ids SET refunds = refunds + 1, debt = debt + ?1, until = max(until, ?2) WHERE grp = ?3 AND ' + there).bind(g.chips, now + 365 * DAY, g.grp, tx),
-        db.prepare('INSERT INTO money_ids (hash, refunds, debt, until, grp) SELECT ?1, 1, ?2, ?3, ?5 WHERE ' + there + ' AND NOT EXISTS (SELECT 1 FROM money_ids WHERE grp = ?5) ON CONFLICT (hash) DO UPDATE SET refunds = refunds + 1, debt = debt + ?2, until = max(until, ?3), grp = ?5').bind(g.hash, g.chips, now + 365 * DAY, tx, g.grp),
+        db.prepare('UPDATE money_ids SET refunds = refunds + 1, debt = debt + ?1, until = max(until, ?2), seq = seq + 1 WHERE grp = ?3 AND ' + there).bind(g.chips, now + 365 * DAY, grp, tx),
+        db.prepare('INSERT INTO money_ids (hash, refunds, debt, until, grp, seq) SELECT ?1, 1, ?2, ?3, ?5, 1 WHERE ' + there + ' AND NOT EXISTS (SELECT 1 FROM money_ids WHERE grp = ?5 OR hash = ?1)').bind(g.hash, g.chips, now + 365 * DAY, tx, grp),
         db.prepare("INSERT INTO flags (kind, a, b, x, y, at, note) SELECT 'latechip', ?1, ?2, ?3, 0, ?4, ?5 WHERE EXISTS (SELECT 1 FROM gone_tx WHERE tx = ?2)").bind(g.hash, tx, g.chips, now, g.partners),
         gone
       ]);
