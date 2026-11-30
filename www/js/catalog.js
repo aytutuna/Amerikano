@@ -6,6 +6,11 @@ var Catalog = (function () {
   // the dollar prices of the packs, for the bonus shown when the store gives none
   const USD = { 80: 0.99, 500: 4.99, 1200: 9.99, 2500: 19.99, 6500: 49.99, 14000: 99.99, 30000: 199.99 };
   const PREFIX = 'com.aytutuna.amerikano.tokens.';
+  // chip packs, sold to adults for money: chips are for playing, tokens only for looks
+  const CHIPS = [8000, 50000, 120000, 250000, 650000, 1400000, 3000000];
+  const CHIPS_USD = { 8000: 0.99, 50000: 4.99, 120000: 9.99, 250000: 19.99, 650000: 49.99, 1400000: 99.99, 3000000: 199.99 };
+  const CHIPS_PREFIX = 'com.aytutuna.amerikano.chips.';
+  const PASS = 'com.aytutuna.amerikano.pass';
   const VIP = 'com.aytutuna.amerikano.vip.monthly';
   const VIP_TOKENS = 500;
   const DAILY = 20;
@@ -52,7 +57,14 @@ var Catalog = (function () {
     return PACKS.includes(n) ? n : 0;
   };
 
-  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PACKS: PACKS, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, item: id => byId[id], pack: pack, product: product, amount: amount };
+  const chipProduct = n => CHIPS_PREFIX + n;
+  // the chip amount of a product id, 0 for anything that is not a chip pack
+  const chipsOf = id => {
+    const n = typeof id === 'string' && id.startsWith(CHIPS_PREFIX) ? Number(id.slice(CHIPS_PREFIX.length)) : 0;
+    return CHIPS.includes(n) ? n : 0;
+  };
+
+  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
 })();
 
 if (typeof module !== 'undefined') module.exports = Catalog;
