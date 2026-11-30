@@ -236,8 +236,8 @@ async function take(env, id, product, tx, o) {
     return vip;
   }
   const pass = product === Catalog.PASS;
-  // a repeated pass event keeps the end its first purchase got
-  const until = vip ? o.until || 0 : pass ? old ? old.until : monthEnd(Date.now()) : 0;
+  // a repeated pass event keeps the end its first purchase got, and a pass seen late runs to the end of the month it was bought in
+  const until = vip ? o.until || 0 : pass ? old ? old.until : monthEnd(o.at || Date.now()) : 0;
   const tokens = o.paid === false ? 0 : worth(product);
   const row = rowStmt(db, id, product, tx, tokens, until, o);
   const post = [db.prepare('UPDATE purchases SET country = ?1 WHERE tx = ?2 AND country IS NULL AND ?1 IS NOT NULL').bind(countryOf(o.country), tx)];
@@ -498,7 +498,7 @@ async function pack(env, e) {
   if (!tx || !(Catalog.amount(product) || chips || product === Catalog.PASS) || !ID.test(id)) return;
   // a refund of a chip pack can come after the account is gone
   if (!await player(db, id) && !(chips && e.type === 'CANCELLATION')) return;
-  if (e.type === 'INITIAL_PURCHASE' || e.type === 'NON_RENEWING_PURCHASE') await take(env, id, product, tx, { env: e.environment, country: e.country_code, store: e.store, orig: e.original_transaction_id });
+  if (e.type === 'INITIAL_PURCHASE' || e.type === 'NON_RENEWING_PURCHASE') await take(env, id, product, tx, { env: e.environment, country: e.country_code, store: e.store, orig: e.original_transaction_id, at: Number(e.purchased_at_ms) || 0 });
   else if (e.type === 'CANCELLATION' && e.cancel_reason === 'CUSTOMER_SUPPORT') await (chips ? refundChips : refund)(db, tx, id, product);
   else if (e.type === 'REFUND_REVERSED') await reverse(env, tx);
   else console.log('rc: ' + e.type + ' needs nothing');
@@ -555,7 +555,7 @@ async function sync(env, p) {
       // only the store's own transaction id is the one the webhook carries; RevenueCat's own would credit twice
       const tx = t && t.store_transaction_id;
       if (typeof tx !== 'string' || await env.DB.prepare('SELECT 1 FROM purchases WHERE tx = ?').bind(tx).first()) continue;
-      await take(env, p.id, product, tx, { env: t.is_sandbox ? 'SANDBOX' : 'PRODUCTION', store: t.store });
+      await take(env, p.id, product, tx, { env: t.is_sandbox ? 'SANDBOX' : 'PRODUCTION', store: t.store, at: Date.parse(t.purchase_date) || 0 });
     }
   }
   const vipKey = Object.keys(sub.subscriptions || {}).find(k => strip(k) === Catalog.VIP);

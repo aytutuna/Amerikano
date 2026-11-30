@@ -8811,6 +8811,18 @@ async function reviewSec(rc) {
   assert.strictEqual((await call('DELETE', '/api/me', gx)).status, 200);
   assert.deepStrictEqual([sql('SELECT count(*) AS n FROM shop_ok WHERE player = ' + who(gx))[0].n, sql('SELECT count(*) AS n FROM vip_drops WHERE player = ' + who(gx))[0].n], [0, 0], 'deleting the account deletes both');
   console.log('review: no place reads as unknown, a debt hides the bailout, Apple is told once, shop rows are deleted');
+
+  // a pass seen late runs to the end of the month it was bought in, by the sync or the webhook
+  const monthOf = at => Date.UTC(new Date(at).getUTCFullYear(), new Date(at).getUTCMonth() + 1, 1);
+  const ps = await buyer();
+  const bought = Date.now() - 40 * DAY;
+  rc.subs[ps.id] = { [PASS]: [{ id: 'x', store_transaction_id: 'ps-late', purchase_date: new Date(bought).toISOString(), is_sandbox: false }] };
+  assert.strictEqual((await call('POST', '/api/shop/sync', ps)).status, 200);
+  assert.strictEqual(sql("SELECT until FROM purchases WHERE tx = 'ps-late'")[0].until, monthOf(bought));
+  const pw = await buyer();
+  await hook(event('NON_RENEWING_PURCHASE', pw, PASS, 'ps-late2', { environment: 'PRODUCTION', store: 'APP_STORE', purchased_at_ms: bought }));
+  assert.strictEqual(sql("SELECT until FROM purchases WHERE tx = 'ps-late2'")[0].until, monthOf(bought));
+  console.log('review: a late pass gets the end of its own month');
 }
 
 const sec = async (name, fn) => {
