@@ -57,6 +57,10 @@ var Catalog = (function () {
     return PACKS.includes(n) ? n : 0;
   };
 
+  // what the final of a tournament shares out, first place down: 90 % of the eight buy-ins as half, a quarter, 15 % and 10 %.
+  // Places 5 to 8 win nothing. The cup screen and the payout both read it.
+  const prizes = buy => [50, 25, 15, 10].map(x => Math.round(72 * buy * x / 1000));
+
   const chipProduct = n => CHIPS_PREFIX + n;
   // the chip amount of a product id, 0 for anything that is not a chip pack
   const chipsOf = id => {
@@ -64,7 +68,7 @@ var Catalog = (function () {
     return CHIPS.includes(n) ? n : 0;
   };
 
-  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
+  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, prizes: prizes, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
 })();
 
 if (typeof module !== 'undefined') module.exports = Catalog;

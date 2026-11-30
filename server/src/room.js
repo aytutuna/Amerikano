@@ -1245,8 +1245,8 @@ export class Room extends DurableObject {
       x.done = true;
       this.save();
       if (x.xp) await award(this.env.DB, x.pid, { xp: x.xp, win: x.win, pub: r.pub && !r.cup });
-      // a finished match pays tokens up to the day's cap; a seat taken over by a bot did not finish it
-      if (x.xp && !r.seats[i].bot && await grantTokens(this.env.DB, x.pid, Catalog.MATCH, 'match', r.id + ':' + x.pid + ':tok', Catalog.DAILY)) x.tok = Catalog.MATCH;
+      // a finished public or cup match pays tokens up to the day's cap, a friend table never does; a seat taken over by a bot did not finish it
+      if (x.xp && (r.pub || r.cup) && !r.seats[i].bot && await grantTokens(this.env.DB, x.pid, Catalog.MATCH, 'match', r.id + ':' + x.pid + ':tok', Catalog.DAILY)) x.tok = Catalog.MATCH;
       if (x.won) await won(this.env.DB, x.pid, x.won);
       const p = await player(this.env.DB, x.pid);
       if (p) r.seats[i].bank = p.chips;

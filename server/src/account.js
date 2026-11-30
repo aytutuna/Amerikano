@@ -20,8 +20,7 @@ export const BUYINS = [1000, 5000, 25000];
 // a friend table's stake: payouts are counted in tenths of it; the top is a bound for the arithmetic, not a policy
 export const stakeOk = s => Number.isInteger(s) && s >= 0 && s <= 1e9 && s % 10 === 0;
 
-// what the final table of a tournament shares out, from first place down: half, a quarter, 15 % and 10 % of the buy-ins
-export const prizes = buy => [50, 25, 15, 10].map(x => 8 * buy * x / 100);
+export const prizes = Catalog.prizes;
 
 // Match chips move by a tenth of the stake each. The most a seat can lose is set aside at the deal, so no
 // loss is ever forgiven; the rules phase changes the games count here and nowhere else.
@@ -328,7 +327,7 @@ export function seat(p) {
   return { pid: p.id, seed: p.name_seed, av: p.avatar.split(',').map(Number), level: p.level, wear: worn(p, ['frame', 'plate', 'back']), vip: isVip(p) };
 }
 
-// xp, games and wins for one finished match (and the public one that opens friend tables); a level-up pays 1,000 chips times the new level
+// xp, games and wins for one finished match (and the public one that opens friend tables); a level-up pays 200 chips times the new level
 export async function award(db, id, add) {
   await db.prepare('UPDATE players SET xp = xp + ?, games = games + 1, wins = wins + ?, pub_games = pub_games + ? WHERE id = ?').bind(add.xp, add.win ? 1 : 0, add.pub ? 1 : 0, id).run();
   const p = await db.prepare('SELECT xp, level FROM players WHERE id = ?').bind(id).first();
@@ -338,13 +337,21 @@ export async function award(db, id, add) {
   // only the settle that moves the level pays for it
   const r = await db.prepare('UPDATE players SET level = ? WHERE id = ? AND level = ?').bind(to, id, p.level).run();
   if (r.meta.changes !== 1) return;
-  for (let l = p.level + 1; l <= to; l++) await credit(db, id, 1000 * l, 'level');
+  for (let l = p.level + 1; l <= to; l++) await credit(db, id, 200 * l, 'level');
+}
+
+// The daily bonus by streak day: 500 up to 1,500 in steps of 200, then 1,700 from day 7 on.
+const DAILY = [500, 700, 900, 1100, 1300, 1500, 1700];
+export const dailyPay = day => DAILY[Math.min(day, 7) - 1];
+
+// The streak day a claim made at this moment counts as. Every whole day skipped takes the streak back two days, never below day 1.
+export function streakDay(p, at = Date.now()) {
+  const missed = Math.max(0, Math.floor(at / DAY) - 1 - Math.floor(p.daily_at / DAY));
+  return Math.min(7, Math.max(1, p.streak + 1 - 2 * missed));
 }
 
 // what a claim made at this moment pays
-export function reward(p, at = Date.now()) {
-  return 500 + 250 * (Math.floor(p.daily_at / DAY) === Math.floor(at / DAY) - 1 ? Math.min(p.streak + 1, 7) : 1);
-}
+export const reward = (p, at = Date.now()) => dailyPay(streakDay(p, at));
 
 function profile(p, ages) {
   const last = Math.floor(p.daily_at / DAY);
@@ -352,7 +359,7 @@ function profile(p, ages) {
   return {
     seed: p.name_seed, avatar: p.avatar.split(',').map(Number), chips: p.chips, debt: p.debt, tokens: p.tokens, vipUntil: isVip(p) ? p.vip_until : 0, wear: worn(p), xp: p.xp, level: p.level,
     from: 50 * p.level * (p.level - 1), to: 50 * p.level * (p.level + 1), games: p.games, wins: p.wins,
-    daily: { ready: last < now, streak: last >= now - 1 ? p.streak : 0, reward: reward(p) },
+    daily: { ready: last < now, streak: last >= now - 1 ? p.streak : 0, day: streakDay(p), reward: reward(p), next: [1, 2, 3, 4, 5, 6].map(i => dailyPay(streakDay(p) + i)) },
     bailout: p.chips < MIN_ROOM && Math.floor(p.bail_at / DAY) < now,
     apple: !!p.apple,
     google: !!p.google,
@@ -556,9 +563,8 @@ async function daily(db, p) {
   const day = today();
   const last = Math.floor(p.daily_at / DAY);
   if (last >= day) return fail('claimed', 409);
-  const streak = last === day - 1 ? Math.min(p.streak + 1, 7) : 1;
-  const reward = 500 + 250 * streak;
-  if (!await credit(db, p.id, reward, 'daily', null, { set: { daily_at: Date.now(), streak: streak }, where: 'daily_at = ?', args: [p.daily_at] })) return fail('claimed', 409);
+  const streak = streakDay(p);
+  if (!await credit(db, p.id, dailyPay(streak), 'daily', null, { set: { daily_at: Date.now(), streak: streak }, where: 'daily_at = ?', args: [p.daily_at] })) return fail('claimed', 409);
 }
 
 // the token comes from the phone, so its shape is checked: an APNs one goes into a URL

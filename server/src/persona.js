@@ -4,7 +4,7 @@ import Catalog from '../../www/js/catalog.js';
 import { levelAt, levelNeed, ENTRY } from './account.js';
 
 const DAY = 86400000;
-const BONUS = 750;
+const BONUS = 1700;
 const LIFE = 3 * 3600000;
 const POOL = 12;
 
@@ -62,7 +62,7 @@ async function make(db, code, level, stake, avoid, now, fee, floor) {
   const h = history(Math.max(floor, Math.round(level + rnd(-3, 2))));
   const lv = levelAt(h.xp);
   // what a player of that level would plausibly hold, and enough to sit at this stake
-  const chips = Math.round(Math.max(rnd(0.4, 1.6) * (4000 + 500 * lv * (lv + 1)), rnd(1.2, 3.5) * (ENTRY * stake + fee)) / 10) * 10;
+  const chips = Math.round(Math.max(rnd(0.4, 1.6) * (4000 + 100 * lv * (lv + 1)), rnd(1.2, 3.5) * (ENTRY * stake + fee)) / 10) * 10;
   const p = Object.assign({ id: hex(), name_seed: seed, avatar: Avatar.random().join(','), level: lv, xp: h.xp, games: h.games, wins: h.wins, chips: chips, topup: now, busy: code, busy_at: now, created: now, factor: rnd(0.3, 1.5) }, outfit());
   await db.prepare('INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created, wear, owns, vip, factor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(p.id, p.name_seed, p.avatar, p.level, p.xp, p.games, p.wins, p.chips, p.topup, p.busy, p.busy_at, p.created, p.wear, p.owns, p.vip, p.factor).run();
@@ -119,7 +119,7 @@ export async function spend(db, id, n) {
   return p ? p.chips : 0;
 }
 
-// chips, games, wins and xp for one finished match, as for a player; a level-up pays 1,000 chips times the new level
+// chips, games, wins and xp for one finished match, as for a player; a level-up pays 200 chips times the new level
 export async function payoff(db, id, pay, add) {
   const p = await db.prepare('UPDATE personas SET chips = chips + ?1, xp = xp + ?2, games = games + 1, wins = wins + ?3 WHERE id = ?4 RETURNING chips, xp, level')
     .bind(pay, add.xp, add.win ? 1 : 0, id).first();
@@ -127,7 +127,7 @@ export async function payoff(db, id, pay, add) {
   const to = levelAt(p.xp);
   if (to <= p.level) return p.chips;
   let bonus = 0;
-  for (let l = p.level + 1; l <= to; l++) bonus += 1000 * l;
+  for (let l = p.level + 1; l <= to; l++) bonus += 200 * l;
   await db.prepare('UPDATE personas SET level = ?1, chips = chips + ?2 WHERE id = ?3').bind(to, bonus, id).run();
   return p.chips + bonus;
 }
