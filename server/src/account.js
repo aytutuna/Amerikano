@@ -355,14 +355,18 @@ export function streakDay(p, at = Date.now()) {
 // what a claim made at this moment pays
 export const reward = (p, at = Date.now()) => dailyPay(streakDay(p, at));
 
-function profile(p, ages) {
+// Chip packs the store charged for that were refused, bought through Apple and not yet told about: only the buyer can ask Apple for the
+// money back, so the app says how, once for each of them.
+const asked = async (db, id) => (await db.prepare("SELECT count(*) AS n FROM purchases WHERE player = ? AND refused = 1 AND refunded = 0 AND store = 'APP_STORE'").bind(id).first()).n;
+
+function profile(p, ages, ask) {
   const last = Math.floor(p.daily_at / DAY);
   const now = today();
   return {
     seed: p.name_seed, avatar: p.avatar.split(',').map(Number), chips: p.chips, debt: p.debt, tokens: p.tokens, vipUntil: isVip(p) ? p.vip_until : 0, wear: worn(p), xp: p.xp, level: p.level,
     from: 50 * p.level * (p.level - 1), to: 50 * p.level * (p.level + 1), games: p.games, wins: p.wins,
     daily: { ready: last < now, streak: last >= now - 1 ? p.streak : 0, day: streakDay(p), reward: reward(p), next: [1, 2, 3, 4, 5, 6].map(i => dailyPay(streakDay(p) + i)) },
-    bailout: p.chips < MIN_ROOM && Math.floor(p.bail_at / DAY) < now,
+    bailout: p.chips < MIN_ROOM && Math.floor(p.bail_at / DAY) < now && !p.debt,
     apple: !!p.apple,
     google: !!p.google,
     signed: signedIn(p),
@@ -376,6 +380,7 @@ function profile(p, ages) {
     voice: !!p.voice,
     lang: p.lang,
     region: p.region || DEFAULT,
+    refundAsk: ask,
     push: Object.fromEntries(PUSH.map(k => [k, !!p['push_' + k]]))
   };
 }
@@ -632,13 +637,12 @@ function stateOf(env, request, country) {
 }
 
 // The country and US state the call came from, kept on the account for the chip pack switch. They are the address's, so nothing the
-// player sends can change them; the dev server has no real ones, so the tests pin them by header. A US call without a state keeps
-// the state already stored.
+// player sends can change them; the dev server has no real ones, so the tests pin them by header. A call with no usable country, or a US one
+// with no state, leaves the place unknown, which closes the packs.
 export async function placed(env, p, request) {
   const c = countryOf(env, request);
-  if (!c) return;
-  const st = stateOf(env, request, c);
-  if (c === p.country && (st === p.state || c === 'US' && !st)) return;
+  const st = c && stateOf(env, request, c);
+  if (c === p.country && st === p.state) return;
   await env.DB.prepare('UPDATE players SET country = ?1, state = ?2 WHERE id = ?3').bind(c, st, p.id).run();
   p.country = c;
   p.state = st;
@@ -707,6 +711,8 @@ export async function erase(env, p, ctx) {
     ...(keep ? [] : [db.prepare('DELETE FROM chip_log WHERE player = ?').bind(p.id)]),
     db.prepare('DELETE FROM token_log WHERE player = ?').bind(p.id),
     db.prepare('DELETE FROM owned WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM vip_drops WHERE player = ?').bind(p.id),
+    db.prepare('DELETE FROM shop_ok WHERE player = ?').bind(p.id),
     db.prepare('DELETE FROM active WHERE player = ?').bind(p.id),
     db.prepare('DELETE FROM purchases WHERE player = ?').bind(p.id),
     db.prepare('DELETE FROM friends WHERE a = ?1 OR b = ?1').bind(p.id),
@@ -784,7 +790,7 @@ export async function api(request, env, ctx) {
     // an old client that did not warn can still tell the player the subscription is theirs to stop
     return json({ ok: true, vip: isVip(p) });
   }
-  if (path === '/api/me' && method === 'GET') return json(profile(p, await agesOf(db)));
+  if (path === '/api/me' && method === 'GET') return json(profile(p, await agesOf(db), await asked(db, p.id)));
   if (path === '/api/me/code' && method === 'GET') return json({ code: await deleteCode(p.session) });
   if (path === '/api/signout' && method === 'POST') return signout(env, p, request);
   if (path === '/api/device' && method === 'DELETE') {
@@ -814,5 +820,5 @@ export async function api(request, env, ctx) {
   else return fail('nope', 404);
   if (err) return err;
   const row = await db.prepare('SELECT * FROM players WHERE id = ?').bind(p.id).first();
-  return row ? json(profile(row, await agesOf(db))) : fail('auth', 401);
+  return row ? json(profile(row, await agesOf(db), await asked(db, p.id))) : fail('auth', 401);
 }

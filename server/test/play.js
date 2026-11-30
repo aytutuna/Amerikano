@@ -847,7 +847,7 @@ async function age() {
   // the setting is read on every request, so an edit works for the next player
   const a = await guest();
   sql("UPDATE players SET born = '" + (new Date().getUTCFullYear() - 19) + "-01-01', country = 'TR' WHERE id = " + who(a));
-  const prof = async () => (await call('GET', '/api/me', a)).body;
+  const prof = async () => (await call('GET', '/api/me', a, undefined, undefined, where('TR'))).body;
   assert.deepStrictEqual([(await prof()).born, (await prof()).minor], [true, false]);
   const set = v => adm('POST', 'settings', ADMIN, { key: 'ages', value: JSON.stringify(v) }, '10.9.3.1');
   assert.strictEqual((await set({ min: { '*': 13 }, adult: { '*': 18, TR: 21 } })).status, 200);
@@ -8763,6 +8763,54 @@ async function reviewSec(rc) {
   assert.deepStrictEqual([row(f).chips, row(f).refunds], [13000, 0], 'the reversal credits it');
   accounted(f);
   console.log('review: a refused pack never credits later, refund and reversal cycles repeat, a reversal before the purchase credits the pack');
+
+  // no usable place reads as unknown, and the packs close
+  const pl = await buyer('CA');
+  assert.deepStrictEqual((await checkOf(pl, CHIP(8000))).body, { ok: true });
+  assert.deepStrictEqual((await checkOf(pl, CHIP(8000), {})).body, { ok: false, reason: 'closed' }, 'a call with no country closes it');
+  assert.strictEqual(row(pl).country, null);
+  await call('GET', '/api/me', pl, undefined, undefined, where('US', 'TX'));
+  assert.deepStrictEqual((await checkOf(pl, CHIP(8000), where('US'))).body, { ok: false, reason: 'closed' }, 'a US call with no state closes it');
+  assert.strictEqual(row(pl).state, null, 'and the old state is not kept');
+  assert.deepStrictEqual((await checkOf(pl, CHIP(8000), where('US', 'TX'))).body, { ok: true });
+
+  // a debt takes the bailout away on the profile as well as in the call
+  const dbt = await buyer();
+  sql('UPDATE players SET chips = 0, debt = 500 WHERE id = ' + who(dbt));
+  assert.strictEqual((await call('GET', '/api/me', dbt, undefined, undefined, where('CA'))).body.bailout, false);
+  sql('UPDATE players SET debt = 0 WHERE id = ' + who(dbt));
+  assert.strictEqual((await call('GET', '/api/me', dbt, undefined, undefined, where('CA'))).body.bailout, true);
+
+  // Apple: once per refused purchase the app is told how to ask for the money back; Google's was refunded for the buyer
+  const kid = await buyer();
+  sql("UPDATE players SET born = '" + bornAge(15) + "' WHERE id = " + who(kid));
+  const ask = async () => (await call('GET', '/api/me', kid, undefined, undefined, where('CA'))).body.refundAsk;
+  assert.strictEqual(await ask(), 0);
+  await buy(kid, 8000, 'ap-1');
+  await buy(kid, 8000, 'ap-g', { store: 'PLAY_STORE' });
+  assert.strictEqual(await ask(), 1, 'the Apple purchase only');
+  assert.strictEqual((await call('POST', '/api/shop/told', kid)).status, 200);
+  assert.strictEqual(await ask(), 0, 'told once');
+  await buy(kid, 8000, 'ap-2');
+  assert.strictEqual(await ask(), 1, 'a second refused purchase asks again');
+  await refundOf(kid, 8000, 'ap-2');
+  assert.strictEqual(await ask(), 0, 'once Apple has refunded it nothing is left to ask');
+
+  // the shop rows go with the account, and the old ones go at night
+  const gx = await buyer();
+  sql("INSERT INTO shop_ok (player, product, at) VALUES (" + who(gx) + ", '" + CHIP(8000) + "', " + (Date.now() - 2 * DAY) + ')');
+  sql("INSERT INTO gone_tx (tx, hash, chips, until, grp) VALUES ('old-gone', 'h', 1, " + (Date.now() - 1000) + ", 'gg')");
+  sql("INSERT INTO money_ids (hash, refunds, debt, until, grp) VALUES ('old-money', 0, 0, " + (Date.now() - 1000) + ", 'gg')");
+  const t3 = new Date();
+  await tick(Date.UTC(t3.getUTCFullYear(), t3.getUTCMonth(), t3.getUTCDate() + 1, 3, 5));
+  assert.deepStrictEqual([sql("SELECT count(*) AS n FROM shop_ok WHERE player = " + who(gx))[0].n, sql("SELECT count(*) AS n FROM gone_tx WHERE tx = 'old-gone'")[0].n, sql("SELECT count(*) AS n FROM money_ids WHERE hash = 'old-money'")[0].n], [0, 0, 0], 'the night job clears them');
+  await checkOf(gx, CHIP(8000));
+  await vipMonth(gx, 'er-1');
+  dropRow(gx, today, 'o-er-1');
+  assert.deepStrictEqual([sql('SELECT count(*) AS n FROM shop_ok WHERE player = ' + who(gx))[0].n, sql('SELECT count(*) AS n FROM vip_drops WHERE player = ' + who(gx))[0].n], [1, 1]);
+  assert.strictEqual((await call('DELETE', '/api/me', gx)).status, 200);
+  assert.deepStrictEqual([sql('SELECT count(*) AS n FROM shop_ok WHERE player = ' + who(gx))[0].n, sql('SELECT count(*) AS n FROM vip_drops WHERE player = ' + who(gx))[0].n], [0, 0], 'deleting the account deletes both');
+  console.log('review: no place reads as unknown, a debt hides the bailout, Apple is told once, shop rows are deleted');
 }
 
 const sec = async (name, fn) => {

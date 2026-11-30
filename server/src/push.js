@@ -288,6 +288,9 @@ async function cleanup(env, now) {
     env.DB.prepare('DELETE FROM trade_hits WHERE at < ? AND player NOT IN (SELECT player FROM kept)').bind(now - 90 * DAY),
     env.DB.prepare('DELETE FROM persona_flow WHERE at < ?').bind(now - 90 * DAY),
     env.DB.prepare('DELETE FROM mail_log WHERE at < ?').bind(now - 7 * DAY),
+    env.DB.prepare('DELETE FROM shop_ok WHERE at < ?').bind(now - DAY),
+    env.DB.prepare('DELETE FROM gone_tx WHERE until < ?').bind(now),
+    env.DB.prepare('DELETE FROM money_ids WHERE until < ?').bind(now),
     env.DB.prepare('DELETE FROM friend_day WHERE day < ?').bind(Math.floor(now / DAY) - 2),
     env.DB.prepare("DELETE FROM held WHERE state <> 'held' AND done < ?").bind(now - 35 * DAY)
   ]);

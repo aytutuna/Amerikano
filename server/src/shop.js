@@ -574,6 +574,10 @@ export async function shop(request, env) {
   if (path === '/api/purchases' && method === 'GET') return purchases(env.DB, p.id);
   if (method !== 'POST') return fail('nope', 404);
   if (path === '/api/shop/check') return check(env, p, request);
+  if (path === '/api/shop/told') {
+    await env.DB.prepare('UPDATE purchases SET refused = 2 WHERE player = ? AND refused = 1').bind(p.id).run();
+    return json({ ok: true });
+  }
   let err = null;
   if (path === '/api/shop/buy') err = await buy(env.DB, p, request);
   else if (path === '/api/shop/wear') err = await wear(env.DB, p, request);
