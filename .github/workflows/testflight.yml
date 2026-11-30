@@ -122,7 +122,7 @@ jobs:
           unzip -q "$RUNNER_TEMP"/check/*.ipa -d "$RUNNER_TEMP/ipa"
           ents=$(codesign -d --entitlements - --xml "$RUNNER_TEMP"/ipa/Payload/*.app 2>/dev/null | plutil -convert xml1 -o - -)
           echo "$ents"
-          for k in aps-environment com.apple.developer.applesignin com.apple.developer.associated-domains; do
+          for k in aps-environment com.apple.developer.applesignin com.apple.developer.associated-domains com.apple.developer.declared-age-range; do
             echo "$ents" | grep -q "<key>$k</key>" || { echo "The signed app is missing $k"; exit 1; }
           done
           echo "$ents" | grep -A1 "<key>aps-environment</key>" | grep -q production || { echo "aps-environment is not production"; exit 1; }
