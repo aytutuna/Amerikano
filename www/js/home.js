@@ -103,6 +103,7 @@ var UI = (function () {
         });
         stake.appendChild(inp);
         stake.appendChild(node('p', 'note', t('hall.stakeHint')));
+        stake.appendChild(nocash());
         form.appendChild(stake);
       }
       if (saved && !room) form.appendChild(node('p', 'note', t('setup.replace')));
@@ -247,6 +248,20 @@ var UI = (function () {
     return box;
   }
 
+  // the line every screen that sets a stake carries, with the facts behind it one tap away
+  function nocash() {
+    const box = node('div', 'nocash');
+    box.appendChild(node('p', 'note', t('hall.nocash')));
+    const more = button(t('hall.moveLink'), 'quiet small', () => {
+      const body = node('div', 'moves');
+      for (const k of ['trade', 'gift', 'friends', 'tokens']) body.appendChild(node('p', '', t('hall.move.' + k)));
+      Sheet.open({ kind: 'center', title: t('hall.move.title'), body: body, actions: [{ label: t('close'), kind: 'primary' }] });
+    });
+    more.dataset.f = 'moves';
+    box.appendChild(more);
+    return box;
+  }
+
   // what a parent can read: how the game treats minors and what this account has bought
   function parents() {
     const body = node('div', 'parents');
@@ -258,7 +273,7 @@ var UI = (function () {
     Account.call('GET', '/api/purchases').then(r => {
       const day = new Intl.DateTimeFormat(I18n.lang(), { dateStyle: 'medium' });
       for (const x of r.purchases) {
-        const what = x.product === Catalog.VIP ? t('shop.vip.name') : t('shop.count', { n: Catalog.amount(x.product) });
+        const what = x.product === Catalog.VIP ? t('shop.vip.name') : Catalog.chipsOf(x.product) ? t('shop.chipCount', { n: Catalog.chipsOf(x.product) }) : t('shop.count', { n: Catalog.amount(x.product) });
         list.appendChild(node('li', '', what + ', ' + day.format(x.at) + (x.refunded ? ', ' + t('parents.refunded') : '')));
       }
       if (!r.purchases.length) list.appendChild(node('li', '', t('parents.none')));
@@ -324,9 +339,9 @@ var UI = (function () {
         ex.appendChild(button(t('pf.delete'), 'quiet', () => { h.close(); profile(true); }));
       }
       // absolute, so the apps open it in the browser instead of inside the game
-      for (const [k, page] of [['set.terms', 'terms'], ['set.privacy', 'privacy']]) {
+      for (const [k, href] of [['set.terms', I18n.legal('terms')], ['set.privacy', I18n.legal('privacy')], ['set.sales', I18n.sales()]]) {
         const a = node('a', 'btn quiet', t(k));
-        a.href = I18n.legal(page);
+        a.href = href;
         a.target = '_blank';
         a.rel = 'noopener';
         ex.appendChild(a);
@@ -1373,6 +1388,7 @@ var UI = (function () {
     side.appendChild(ul);
     side.appendChild(node('p', 'note', t('cup.none')));
     side.appendChild(node('p', 'note', t('cup.note')));
+    side.appendChild(nocash());
     body.appendChild(side);
     return { body: body, marks: marks, count: count, go: go };
   }
@@ -1530,6 +1546,7 @@ var UI = (function () {
     const side = node('div', 'hl-side');
     if (on && me) side.appendChild(daily(me));
     if (on && Account.signed(me)) side.appendChild(friendCard());
+    if (on) side.appendChild(nocash());
     if (side.children.length) body.appendChild(side);
     const main = node('div', 'hl-main');
     const head = node('div', 'hl-hd');

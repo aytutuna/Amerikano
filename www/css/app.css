@@ -881,3 +881,11 @@ html[lang=ja] body { line-break: strict; word-break: auto-phrase; }
 .vipr a.quiet { color: #f6dc8a; text-decoration: underline; }
 .vipr a.quiet.btn { text-decoration: none; }
 .vipr .btn.quiet { color: #f6dc8a; }
+.nocash { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--u)) calc(10 * var(--u)); margin-top: calc(6 * var(--u)); }
+.nocash .note { margin: 0; flex: 1 1 0; min-width: 40%; font-size: calc(12 * var(--r)); }
+.nocash .btn { min-height: 0; padding: calc(2 * var(--u)) calc(10 * var(--u)); font-size: calc(12 * var(--r)); }
+.hl-side > .nocash { color: var(--cream); }
+.hl-side > .nocash .note { color: var(--cream); opacity: .85; }
+.sale { display: grid; gap: calc(6 * var(--u)); text-align: start; }
+.sale p { margin: 0; }
+.moves p { margin: 0 0 calc(6 * var(--u)); text-align: start; }

@@ -5,11 +5,12 @@ var Shop = (function () {
   const fmt = n => n.toLocaleString(I18n.loc());
   const who = seed => Names.text(seed, I18n.lang());
   const TABS = ['vip', 'tokens', 'frame', 'plate', 'back', 'felt', 'emote'];
+  const SELLER = 'Alazy Inc., 99 Earl St, Kingston, ON K7L 2G8, support@alazy.app';
   let state = null;
   let prices = null;
   let vipProduct = null;
   let rc = Promise.resolve('');
-  let tab = 'tokens';
+  let tab = '';
   let ask = '';
   let busy = false;
   let msg = '';
@@ -44,10 +45,15 @@ var Shop = (function () {
     return state;
   }
 
+  // chips are for adults in an open place; the server decides and the shop view says so
+  const chipsOn = () => !!state && state.chips === true;
+  const tabs = () => (chipsOn() ? ['chips'] : []).concat(TABS);
+  const shown = () => (tabs().includes(tab) ? tab : chipsOn() ? 'chips' : 'tokens');
+
   async function packs() {
     if (prices) return prices;
     if (!await link()) throw new Error('rc');
-    const r = await plug().getProducts({ productIdentifiers: Catalog.PACKS.map(Catalog.product), type: 'NON_SUBSCRIPTION' });
+    const r = await plug().getProducts({ productIdentifiers: Catalog.PACKS.map(Catalog.product).concat(Catalog.CHIPS.map(Catalog.chipProduct)), type: 'NON_SUBSCRIPTION' });
     prices = Object.fromEntries(r.products.map(p => [p.identifier, p]));
     return prices;
   }
@@ -196,6 +202,25 @@ var Shop = (function () {
     return e;
   }
 
+  function chipTile(n, i, draw) {
+    const e = node('div', 'itile' + (live() ? '' : ' off'));
+    const pv = node('span', 'ipv');
+    pv.setAttribute('aria-hidden', 'true');
+    const g = node('span', 'pvt');
+    for (let k = 0; k < 1 + Math.min(3, Math.floor((i + 1) / 2)); k++) g.appendChild(Cards.icon('i-chip', 'tkg'));
+    pv.appendChild(g);
+    e.appendChild(pv);
+    e.appendChild(node('b', 'inm', t('shop.chipCount', { n: n })));
+    const bt = node('div', 'ibt');
+    const p = prices && prices[Catalog.chipProduct(n)];
+    const b = button('primary', p ? p.priceString : '...', () => buy(p, draw, () => t('shop.chipsAdded', { n: n })));
+    b.disabled = !live() || !p || busy || guest();
+    if (p) b.setAttribute('aria-label', t('shop.buyFor', { name: t('shop.chipCount', { n: n }), n: p.priceString }));
+    bt.appendChild(b);
+    e.appendChild(bt);
+    return e;
+  }
+
   // The server is asked at once so the purchase does not wait for the webhook; if that fails it arrives on its own.
   async function reconcile() {
     try {
@@ -209,11 +234,51 @@ var Shop = (function () {
     await Account.refresh();
   }
 
+  // what the buyer is told before any money moves: the price, that confirming pays, immediate delivery, refunds, where to
+  // complain and who sells; resolves true only when the buyer confirms
+  function confirm(product) {
+    const id = product.identifier;
+    const chips = Catalog.chipsOf(id);
+    const name = chips ? t('shop.chipCount', { n: chips }) : id === Catalog.VIP ? t('shop.vip.name') : t('shop.count', { n: Catalog.amount(id) });
+    const body = node('div', 'sale');
+    for (const k of ['price', 'pay', 'now', chips ? 'refundChips' : 'refund', 'complain']) body.appendChild(node('p', '', t('shop.sheet.' + k, { name: name, price: product.priceString })));
+    body.appendChild(node('p', '', t('shop.sheet.seller') + ': ' + SELLER));
+    const lk = node('div', 'viplk');
+    lk.appendChild(ext(I18n.sales() + '#info', t('shop.sheet.info')));
+    lk.appendChild(ext(I18n.sales() + '#contract', t('shop.sheet.contract')));
+    body.appendChild(lk);
+    return new Promise(resolve => {
+      let yes = false;
+      Sheet.open({
+        kind: 'bottom', tall: true, title: t('shop.sheet.title'), body: body,
+        // the action's own function runs after the sheet has closed
+        onClose: () => Promise.resolve().then(() => resolve(yes)),
+        actions: [{ label: t('shop.sheet.confirm'), kind: 'primary', fn: () => { yes = true; } }, { label: t('shop.no'), kind: 'quiet' }]
+      });
+    });
+  }
+
   async function buy(product, draw, said) {
     if (guest()) return UI.sign('shop', draw);
+    if (!await confirm(product)) return;
     busy = true;
     msg = '';
     draw();
+    // the server writes the confirmation down, and says if this account cannot buy it after all
+    try {
+      const r = await Account.call('POST', '/api/shop/check', { product: product.identifier });
+      if (!r.ok) {
+        busy = false;
+        msg = t(r.reason === 'guest' ? 'shop.guest' : 'shop.deny.' + r.reason);
+        await load().catch(() => {});
+        UI.redraw();
+        return draw();
+      }
+    } catch (e) {
+      busy = false;
+      msg = t('shop.failed');
+      return draw();
+    }
     // never buy under a RevenueCat user that is not this account
     if (!await link()) {
       busy = false;
@@ -325,6 +390,7 @@ var Shop = (function () {
     const body = node('div', 'shop');
     ask = '';
     msg = '';
+    tab = '';
     const h = Sheet.open({ kind: 'bottom', tall: true, title: t('shop.title'), body: body, onClose: done, actions: [{ label: t('close'), kind: 'primary' }] });
     const me = Account.me();
 
@@ -339,12 +405,12 @@ var Shop = (function () {
       top.appendChild(bal);
       const list = node('div', 'tabs sub');
       list.setAttribute('role', 'tablist');
-      for (const k of TABS) {
+      for (const k of tabs()) {
         const b = node('button', 'tab', t('shop.tab.' + k));
         b.type = 'button';
         b.dataset.k = 'tab' + k;
         b.setAttribute('role', 'tab');
-        b.setAttribute('aria-selected', tab === k);
+        b.setAttribute('aria-selected', shown() === k);
         b.addEventListener('click', () => { tab = k; ask = ''; msg = ''; draw(); });
         list.appendChild(b);
       }
@@ -357,11 +423,17 @@ var Shop = (function () {
       }
       if (!state) return body.appendChild(note(t('shop.loading')));
       const grid = node('div', 'sgrid');
-      if (tab === 'vip') {
+      const at = shown();
+      if (at === 'chips') {
+        Catalog.CHIPS.forEach((n, i) => grid.appendChild(chipTile(n, i, draw)));
+        body.appendChild(grid);
+        body.appendChild(note(t('shop.chipLine')));
+        if (!live()) body.appendChild(note(t(platform() === 'android' ? 'shop.android' : 'shop.chipsWeb')));
+      } else if (at === 'vip') {
         body.appendChild(vipCard(draw));
         for (const item of Catalog.ITEMS) if (item.vip) grid.appendChild(itemTile(item, draw));
         body.appendChild(grid);
-      } else if (tab === 'tokens') {
+      } else if (at === 'tokens') {
         Catalog.PACKS.forEach((n, i) => grid.appendChild(packTile(n, i, draw)));
         body.appendChild(grid);
         if (guest()) body.appendChild(note(t('shop.guest')));
@@ -369,9 +441,9 @@ var Shop = (function () {
         body.appendChild(note(t('shop.earn', { n: Catalog.MATCH, cap: Catalog.DAILY, got: state.earned })));
         body.appendChild(note(t('shop.rule')));
       } else {
-        for (const item of Catalog.ITEMS) if (item.slot === tab) grid.appendChild(itemTile(item, draw));
+        for (const item of Catalog.ITEMS) if (item.slot === at) grid.appendChild(itemTile(item, draw));
         body.appendChild(grid);
-        if (tab === 'emote') body.appendChild(note(t('shop.emoNote')));
+        if (at === 'emote') body.appendChild(note(t('shop.emoNote')));
       }
       if (focus) {
         const f = body.querySelector('[data-k="' + focus + '"]');
