@@ -12,7 +12,7 @@ public class AgePlugin: CAPPlugin, CAPBridgedPlugin {
 
     // true where the system says the app has to ask (Texas, Utah, Louisiana and the like)
     @objc func required(_ call: CAPPluginCall) {
-        guard #available(iOS 26.0, *) else {
+        guard #available(iOS 26.2, *) else {
             call.resolve(["required": false])
             return
         }
