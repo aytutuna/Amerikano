@@ -322,7 +322,8 @@ async function refundChips(db, tx, id, product, env) {
       // of the group takes it now, not at its next sign-in.
       const kept = await db.prepare('SELECT grp FROM money_ids WHERE hash = ?').bind(g.hash).first();
       const grp = kept ? kept.grp : g.grp;
-      const live = await db.prepare('SELECT p.id FROM money_ids m JOIN players p ON p.id = m.owner WHERE m.grp = ? LIMIT 1').bind(grp).first();
+      // the newest group first; the purchase's own group counts too when the identity has moved on and another one of it is still held
+      const live = await db.prepare('SELECT p.id FROM money_ids m JOIN players p ON p.id = m.owner WHERE m.grp IN (?1, ?2) ORDER BY m.grp = ?1 DESC LIMIT 1').bind(grp, g.grp).first();
       if (live) {
         const flag = db.prepare("INSERT INTO flags (kind, a, b, x, y, at, note) SELECT 'latechip', ?1, ?2, ?3, 0, ?4, ?5 WHERE changes() > 0").bind(g.hash, tx, g.chips, now, g.partners);
         await takeBack(db, live.id, g.chips, 'refund:' + tx, { pre: [gone], also: [db.prepare('UPDATE players SET refunds = refunds + 1 WHERE id = ? AND changes() > 0').bind(live.id), flag] });

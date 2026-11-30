@@ -8564,6 +8564,39 @@ async function goneSec() {
   await refundOf({ id: a10.id }, 8000, 'g-10');
   assert.strictEqual(new Set(pair().map(x => x.grp)).size, 1, 'the refund does not pull one back to the old group');
   assert.deepStrictEqual(pair().map(x => [x.refunds, x.debt]), [[1, 9000], [1, 9000]], 'each row carries the group debt once');
+  // an identity that moved to a newer group does not hide the live account that holds another identity of the purchase's group
+  const akey = signer('apple');
+  const ajwk = Object.assign(akey.key.publicKey.export({ format: 'jwk' }), { kid: akey.kid, alg: 'RS256', use: 'sig' });
+  const astub = fake('apple', port('APPLE', 8791), (q, r) => r.end(q.url === '/auth/keys' ? JSON.stringify({ keys: [ajwk] }) : q.url === '/auth/token' ? JSON.stringify({ refresh_token: 'rt.gone' }) : '{}'));
+  await astub.listening$;
+  const appleIn = async (path, acc, sub) => {
+    const n = (await call('POST', '/api/apple/nonce')).body.nonce;
+    const o = { iss: 'https://appleid.apple.com', aud: 'com.aytutuna.amerikano', exp: Math.floor(Date.now() / 1000) + 600, sub: sub, nonce: sha(n) };
+    const head = b64u(JSON.stringify({ alg: 'RS256', kid: akey.kid })) + '.' + b64u(JSON.stringify(o));
+    const token = head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), akey.key.privateKey).toString('base64url');
+    const r = await call('POST', path, acc, { token: token, nonce: n, code: 'code-' + sub, born: BORN }, undefined, where('CA'));
+    assert.strictEqual(r.status, 200, path + ' ' + r.status);
+    return r.body;
+  };
+  const s11 = sub();
+  const ap11 = 'h1-' + s11;
+  const a11 = await signIn(s11);
+  await call('GET', '/api/me', a11, undefined, undefined, where('CA'));
+  await appleIn('/api/apple/link', a11, ap11);
+  await buy(a11, 8000, 'g-11');
+  lose(a11, 12000);
+  assert.strictEqual((await call('DELETE', '/api/me', a11)).status, 200);
+  const y11 = await signIn(s11);
+  const x11 = await appleIn('/api/apple', null, ap11);
+  await call('GET', '/api/me', x11, undefined, undefined, where('CA'));
+  await buy(x11, 8000, 'g-11x');
+  assert.strictEqual((await call('DELETE', '/api/me', x11)).status, 200);
+  assert.strictEqual(sql("SELECT count(DISTINCT grp) AS n FROM money_ids WHERE hash IN ('" + sha('google:' + s11) + "', '" + sha('apple:' + ap11) + "')")[0].n, 2, 'the Apple identity moved to a group of its own');
+  const before11 = row(y11).refunds;
+  await refundOf({ id: a11.id }, 8000, 'g-11');
+  assert.strictEqual(row(y11).refunds, before11 + 1, 'the account that holds the Google identity pays');
+  assert.strictEqual(flagsOf('g-11').length, 1);
+  astub.close();
   stub.close();
   console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
 }
