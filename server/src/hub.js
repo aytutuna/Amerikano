@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { freeCode, stub, pick } from './room.js';
-import { verify, refusal, player, seat, credit, barred, cupBarred, gates, STAKES, ENTRY, BUYINS, prizes } from './account.js';
+import { verify, refusal, player, seat, credit, barred, canStake, cupBarred, gates, STAKES, ENTRY, BUYINS, prizes } from './account.js';
 import { rel, won, personaWeek } from './social.js';
 import { look, claim, release, keep, giveBack, spend, grant } from './persona.js';
 import { ring } from './push.js';
@@ -373,7 +373,7 @@ export class Hub extends DurableObject {
     const socks = this.ctx.getWebSockets().filter(w => w.readyState === 1 && w.deserializeAttachment().pid === to);
     if (this.inCup(to) || await rel(this.env.DB, from.pid, to) !== 'friend') return 'refused';
     const p = await player(this.env.DB, to);
-    if (!p || p.chips < ENTRY * stake || barred(p, stake, pub)) return 'refused';
+    if (!p || canStake(p, stake, pub ? 'pub' : 'friend') || barred(p, stake, pub)) return 'refused';
     if (!socks.length) {
       this.ctx.waitUntil(this.ring(from.pid, to, 'invite', { seed: from.seed, code: code }).catch(() => {}));
       return 'pushed';
@@ -443,7 +443,7 @@ export class Hub extends DurableObject {
   async afford(ws, pid, stake, code, pub = true) {
     const p = await player(this.env.DB, pid);
     if (!p) return this.refuse(ws, 'auth');
-    const no = barred(p, stake, pub) || (p.chips < ENTRY * stake ? { k: 'poor' } : this.holds(pid, code) ? { k: 'busy' } : null);
+    const no = barred(p, stake, pub) || canStake(p, stake, pub ? 'pub' : 'friend') || (this.holds(pid, code) ? { k: 'busy' } : null);
     if (!no) return p;
     this.put(ws, Object.assign({ t: 'error' }, no));
     return null;
@@ -547,7 +547,7 @@ export class Hub extends DurableObject {
     await this.sweep().catch(() => {});
     const p = await player(this.env.DB, pid);
     if (!p) return this.refuse(ws, 'auth');
-    const no = cupBarred(p, buy) || (p.chips < buy ? { k: 'poor' } : this.holds(pid) ? { k: 'busy' } : null);
+    const no = cupBarred(p, buy) || canStake(p, buy, 'cup') || (this.holds(pid) ? { k: 'busy' } : null);
     if (no) return this.put(ws, Object.assign({ t: 'error' }, no));
     const r = reg(p);
     const g = this.cups.form[slot(r, buy)] || (this.cups.form[slot(r, buy)] = { id: crypto.randomUUID(), buy: buy, region: r, hs: [], ps: [], due: now + WAIT * this.k, next: now + between(JOIN, 2 * JOIN) * this.k });

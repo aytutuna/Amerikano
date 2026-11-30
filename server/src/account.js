@@ -72,6 +72,16 @@ export function barred(p, stake, pub) {
 // the level a seat at this table or cup needs, so a computer player is never below what a person could be
 export const levelNeed = (stake, buy) => (buy ? CUP_GATES[buy] : GATES[tier(stake)]) || 1;
 
+// Whether this player can put the chips on the table: kind is 'pub', 'friend' or 'cup', and a cup's stake is its buy-in. A debt shuts every
+// table, stake 0 included. Chips bought in the last 72 hours stay off friend tables with a stake. It reads only the player row.
+export function canStake(p, stake, kind) {
+  if (p.debt > 0) return { k: 'debt' };
+  const need = kind === 'cup' ? stake : ENTRY * stake;
+  if (p.chips < need) return { k: 'poor' };
+  if (kind === 'friend' && stake > 0 && p.fresh_until > Date.now() && p.chips - p.fresh < need) return { k: 'fresh', until: p.fresh_until };
+  return null;
+}
+
 export function cupBarred(p, buy) {
   if (!signedIn(p)) return { k: 'guest' };
   return p.level < CUP_GATES[buy] ? { k: 'level', need: CUP_GATES[buy] } : null;
@@ -102,15 +112,19 @@ export const levelAt = xp => {
 };
 
 // claim: {set: {column: value}, where: 'sql with ? marks', args: [...]} makes a once-only grant (daily, bailout) one batch with its log row;
-// also: statements that run after the log row in the same batch, each guarding itself on that row
+// pre: statements that run first, in the same batch (a purchase row); env marks the log row; also: statements that run after the log row,
+// each guarding itself with changes() > 0 on the one before it, so a batch that logged nothing changes nothing more.
+// A positive amount pays the debt first and the rest goes to the balance; the log row keeps the whole amount.
 function creditStmts(db, id, delta, reason, ref, claim) {
   const set = claim ? Object.keys(claim.set) : [];
+  const pay = 'CASE WHEN ?1 > 0 THEN MIN(debt, ?1) ELSE 0 END';
   const stmts = [
-    db.prepare('UPDATE players SET chips = chips + ?' + set.map(k => ', ' + k + ' = ?').join('') + ' WHERE id = ? AND chips + ? >= 0' + (claim ? ' AND (' + claim.where + ')' : ''))
-      .bind(delta, ...set.map(k => claim.set[k]), id, delta, ...(claim ? claim.args : []))
+    ...(claim && claim.pre || []),
+    db.prepare('UPDATE players SET chips = chips + ?1 - ' + pay + ', debt = debt - ' + pay + set.map((k, i) => ', ' + k + ' = ?' + (i + 2)).join('') + ' WHERE id = ?' + (set.length + 2) + ' AND chips + ?1 >= 0' + (claim ? ' AND (' + claim.where + ')' : ''))
+      .bind(delta, ...set.map(k => claim.set[k]), id, ...(claim ? claim.args : []))
   ];
   // a claim that pays nothing still sets its columns but leaves no log row
-  if (delta) stmts.push(db.prepare('INSERT INTO chip_log (player, delta, reason, at, ref) SELECT ?1, ?2, ?3, ?4, ?5 WHERE changes() > 0').bind(id, delta, reason, Date.now(), ref || null));
+  if (delta) stmts.push(db.prepare('INSERT INTO chip_log (player, delta, reason, at, ref, env) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE changes() > 0').bind(id, delta, reason, Date.now(), ref || null, claim && claim.env || null));
   if (claim && claim.also) stmts.push(...claim.also);
   return stmts;
 }
@@ -123,11 +137,43 @@ export async function credit(db, id, delta, reason, ref, claim) {
   if (ref && await db.prepare('SELECT 1 FROM chip_log WHERE player = ? AND ref = ?').bind(id, ref).first()) return true;
   try {
     const r = await db.batch(creditStmts(db, id, delta, reason, ref, claim));
-    return r[0].meta.changes === 1;
+    return r[claim && claim.pre ? claim.pre.length : 0].meta.changes === 1;
   } catch (e) {
     if (ref && /UNIQUE/.test(e.message)) return true;
     throw e;
   }
+}
+
+// A refund takes chips back: what the balance holds, and the rest becomes debt. The only place that writes debt upward, so the log
+// (minus the amount) and chips - debt stay in step. pre ends with the statement that guards the refund (a purchase turned refunded);
+// also follows the log row as in creditStmts. Returns false when it had already run or the guard failed.
+export async function takeBack(db, id, amount, ref, opts = {}) {
+  if (!(amount > 0)) return false;
+  if (await db.prepare('SELECT 1 FROM chip_log WHERE player = ? AND ref = ?').bind(id, ref).first()) return false;
+  const pre = opts.pre || [];
+  try {
+    const r = await db.batch([
+      ...pre,
+      db.prepare('UPDATE players SET chips = chips - MIN(chips, ?1), debt = debt + ?1 - MIN(chips, ?1) WHERE id = ?2' + (pre.length ? ' AND changes() > 0' : '')).bind(amount, id),
+      db.prepare("INSERT INTO chip_log (player, delta, reason, at, ref, env) SELECT ?1, ?2, ?6, ?3, ?4, ?5 WHERE changes() > 0").bind(id, -amount, Date.now(), ref, opts.env || null, opts.reason || 'refund'),
+      ...(opts.also || [])
+    ]);
+    return r[pre.length].meta.changes === 1;
+  } catch (e) {
+    if (/UNIQUE/.test(e.message)) return false;
+    throw e;
+  }
+}
+
+// What a refund of a deleted account left, put back on the account that signs in with the same identity: the refund count, and the
+// debt as a refund would take it (out of what the account holds, the rest owed).
+async function restoreMoney(db, id, h) {
+  const row = await db.prepare('SELECT refunds, debt FROM money_ids WHERE hash = ? AND until > ?').bind(h, Date.now()).first();
+  if (!row) return;
+  const gone = db.prepare('DELETE FROM money_ids WHERE hash = ?1 AND refunds = ?2 AND debt = ?3').bind(h, row.refunds, row.debt);
+  const count = db.prepare('UPDATE players SET refunds = refunds + ?1 WHERE id = ?2 AND changes() > 0').bind(row.refunds, id);
+  if (row.debt > 0) await takeBack(db, id, row.debt, 'restore:' + h, { pre: [gone], also: [count] });
+  else await db.batch([gone, count]);
 }
 
 // The bonus for the first time an identity is attached to any account. It pays once: the hash stays in linked_ids when the account is
@@ -150,12 +196,12 @@ export async function creditAll(db, list, guard, args, done) {
 }
 
 // The deal's charge in one batch: the held amount (ref <match>:in) and the table fee (ref <match>:fee) both go, or neither.
-// False when the player cannot cover both.
-export async function charge(db, id, held, fee, match) {
+// False when the player cannot cover both. friend: chips bought in the last 72 hours do not count.
+export async function charge(db, id, held, fee, match, friend = false) {
   if (!held && !fee) return true;
   const ref = match + ':in';
   if (await db.prepare('SELECT 1 FROM chip_log WHERE player = ? AND ref = ?').bind(id, ref).first()) return true;
-  const stmts = creditStmts(db, id, -held, 'escrow', ref, { set: {}, where: 'chips >= ?', args: [held + fee] });
+  const stmts = creditStmts(db, id, -held, 'escrow', ref, { set: {}, where: 'chips >= ? AND debt = 0' + (friend ? ' AND (fresh_until IS NULL OR fresh_until <= ? OR chips - fresh >= ?)' : ''), args: friend ? [held + fee, Date.now(), held + fee] : [held + fee] });
   if (fee) stmts.push(...creditStmts(db, id, -fee, 'fee', match + ':fee', { set: {}, where: 'EXISTS (SELECT 1 FROM chip_log WHERE player = ? AND ref = ?)', args: [id, ref] }));
   try {
     const r = await db.batch(stmts);
@@ -304,7 +350,7 @@ function profile(p, ages) {
   const last = Math.floor(p.daily_at / DAY);
   const now = today();
   return {
-    seed: p.name_seed, avatar: p.avatar.split(',').map(Number), chips: p.chips, tokens: p.tokens, vipUntil: isVip(p) ? p.vip_until : 0, wear: worn(p), xp: p.xp, level: p.level,
+    seed: p.name_seed, avatar: p.avatar.split(',').map(Number), chips: p.chips, debt: p.debt, tokens: p.tokens, vipUntil: isVip(p) ? p.vip_until : 0, wear: worn(p), xp: p.xp, level: p.level,
     from: 50 * p.level * (p.level - 1), to: 50 * p.level * (p.level + 1), games: p.games, wins: p.wins,
     daily: { ready: last < now, streak: last >= now - 1 ? p.streak : 0, reward: reward(p) },
     bailout: p.chips < MIN_ROOM && Math.floor(p.bail_at / DAY) < now,
@@ -359,6 +405,7 @@ async function guest(db, a, kind, born) {
     ...creditStmts(db, id, START, 'start'),
     ...await sessionStmts(db, id, secret)
   ]);
+  if (kind) await restoreMoney(db, id, await hash(kind + ':' + a.sub));
   return json({ id: id, secret: secret });
 }
 
@@ -416,6 +463,7 @@ async function enter(env, request, a, kind, born, existing) {
       // an account made before the bonus existed has no record yet; this pays nothing, it only stops a later delete and sign-in from being paid
       db.prepare('INSERT OR IGNORE INTO linked_ids (hash, at) VALUES (?, ?)').bind(await hash(kind + ':' + a.sub), Date.now())
     ]);
+    await restoreMoney(db, old.id, await hash(kind + ':' + a.sub));
     return json({ id: old.id, secret: secret });
   }
   const bad = await bornBad(env, request, born);
@@ -447,6 +495,7 @@ async function link(env, request, p) {
     if (/UNIQUE/.test(e.message)) return json({ k: 'taken' }, 409);
     throw e;
   }
+  await restoreMoney(env.DB, p.id, h);
 }
 
 async function linkGoogle(env, request, p) {
@@ -464,6 +513,7 @@ async function linkGoogle(env, request, p) {
     if (/UNIQUE/.test(e.message)) return json({ k: 'taken' }, 409);
     throw e;
   }
+  await restoreMoney(env.DB, p.id, h);
 }
 
 // An account made before the date was asked for answers once. Too young: the account is locked, shut out like a ban, and deleted after 30 days
@@ -481,6 +531,16 @@ async function setBorn(env, p, request) {
   await db.prepare('DELETE FROM devices WHERE player = ?').bind(p.id).run();
   await env.HUB.get(env.HUB.idFromName('h')).drop(p.id, null).catch(() => {});
   return fail('young', 403);
+}
+
+// The store's answer about the player's age, as the app reports it. Nothing can check it, so it only ever closes things: "under 18" is
+// kept until support clears it, "18 or over" opens nothing and is not kept.
+async function signal(db, p, request) {
+  const b = await body(request);
+  if (b.range !== 'minor' && b.range !== 'adult') return fail('range');
+  if (b.range === 'adult') return null;
+  await db.prepare("UPDATE players SET signal = 'minor', signal_at = ?1, signal_src = ?2 WHERE id = ?3 AND signal IS NULL").bind(Date.now(), b.source === 'apple' || b.source === 'google' ? b.source : null, p.id).run();
+  return null;
 }
 
 async function reroll(db, p) {
@@ -556,13 +616,24 @@ function countryOf(env, request) {
   return /^[A-Z]{2}$/.test(c || '') && c !== 'XX' && c !== 'T1' ? c : null;
 }
 
-// The country the call came from, kept on the account for the chip pack switch. It is the address's, so nothing the player sends
-// can change it; the dev server has no real one, so the tests pin it by header.
+// The US state of the address a call came from, as US-WA, or null for any other country or a state Cloudflare does not give; the dev
+// server has none either, so the tests pin it by header.
+function stateOf(env, request, country) {
+  const r = env.PACE ? request.headers.get('X-Region') : request.cf && request.cf.regionCode;
+  return country === 'US' && /^[A-Z0-9]{1,3}$/.test(r || '') ? 'US-' + r : null;
+}
+
+// The country and US state the call came from, kept on the account for the chip pack switch. They are the address's, so nothing the
+// player sends can change them; the dev server has no real ones, so the tests pin them by header. A US call without a state keeps
+// the state already stored.
 export async function placed(env, p, request) {
   const c = countryOf(env, request);
-  if (!c || c === p.country) return;
-  await env.DB.prepare('UPDATE players SET country = ? WHERE id = ?').bind(c, p.id).run();
+  if (!c) return;
+  const st = stateOf(env, request, c);
+  if (c === p.country && (st === p.state || c === 'US' && !st)) return;
+  await env.DB.prepare('UPDATE players SET country = ?1, state = ?2 WHERE id = ?3').bind(c, st, p.id).run();
   p.country = c;
+  p.state = st;
 }
 
 async function region(env, p, request) {
@@ -589,6 +660,7 @@ async function signout(env, p, request) {
 }
 
 async function bailout(db, p) {
+  if (p.debt > 0) return fail('debt', 409);
   if (p.chips >= MIN_ROOM) return fail('rich', 409);
   // the balance read above is part of the claim: a match settling in between makes the top-up miss, and the next try gets it
   const claim = { set: { bail_at: Date.now() }, where: 'bail_at < ? AND chips = ?', args: [today() * DAY, p.chips] };
@@ -606,7 +678,18 @@ export async function erase(env, p, ctx) {
   const ids = [];
   if (keep && p.apple) ids.push(await hash('apple:' + p.apple));
   if (keep && p.google) ids.push(await hash('google:' + p.google));
+  const now = Date.now();
+  // What a refund would hold against the account stays under the identity for a year, and the chip purchases of the last 90 days
+  // with the people the account sat with at friend tables, so a refund that comes after the deletion still counts. Kept apart from the ban.
+  const idh = [];
+  if (p.apple) idh.push(await hash('apple:' + p.apple));
+  if (p.google) idh.push(await hash('google:' + p.google));
+  const recent = (await db.prepare("SELECT tx, chips FROM purchases WHERE player = ? AND kind = 'chips' AND refunded = 0 AND env IS NOT 'SANDBOX' AND at > ?").bind(p.id, now - 90 * DAY).all()).results;
+  const owed = idh.length && (p.debt > 0 || p.refunds > 0 || recent.length);
+  const partners = owed && recent.length ? JSON.stringify((await db.prepare("SELECT DISTINCT b.player FROM match_seat a JOIN match_seat b ON b.match = a.match AND b.player <> a.player WHERE a.player = ? AND a.kind = 'friend' AND a.at > ? AND b.fake = 0").bind(p.id, now - 7 * DAY).all()).results.map(r => r.player)) : null;
   await db.batch([
+    ...idh.length && (p.debt > 0 || p.refunds > 0) ? idh.map(h => db.prepare('INSERT OR REPLACE INTO money_ids (hash, refunds, debt, until) VALUES (?, ?, ?, ?)').bind(h, p.refunds, p.debt, now + 365 * DAY)) : [],
+    ...owed ? recent.map(r => db.prepare('INSERT OR REPLACE INTO gone_tx (tx, hash, chips, until, partners) VALUES (?, ?, ?, ?, ?)').bind(r.tx, idh[0], r.chips, now + 90 * DAY, partners)) : [],
     ...ids.map(h => db.prepare('INSERT OR IGNORE INTO banned_ids (hash, at) VALUES (?, ?)').bind(h, Date.now())),
     ...ids.map(h => db.prepare('INSERT OR IGNORE INTO kept_ids (player, hash) VALUES (?, ?)').bind(p.id, h)),
     ...(keep ? [db.prepare('INSERT OR REPLACE INTO kept (player, until) VALUES (?, ?)').bind(p.id, Date.now() + 365 * 86400000)] : []),
@@ -712,6 +795,7 @@ export async function api(request, env, ctx) {
   else if (path === '/api/device') err = await device(db, p, request);
   else if (path === '/api/push') err = await prefs(db, p, request);
   else if (path === '/api/born') err = await setBorn(env, p, request);
+  else if (path === '/api/signal') err = await signal(db, p, request);
   else if (path === '/api/region') err = await region(env, p, request);
   else if (path === '/api/typed') err = await typedSwitch(db, p, request);
   else if (path === '/api/voice') err = await voiceSwitch(db, p, request);

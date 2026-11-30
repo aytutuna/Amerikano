@@ -3,7 +3,7 @@ import Game from '../../www/js/game.js';
 import Names from '../../www/js/names.js';
 import Chat from '../../www/js/chat.js';
 import Catalog from '../../www/js/catalog.js';
-import { verify, refusal, player, award, seat, credit, charge, strike, unstrike, grantTokens, gainOf, hold, feeFor, barred, prizes, signedIn, stakeOk, strongFor, STAKES, ENTRY } from './account.js';
+import { verify, refusal, player, award, seat, credit, charge, strike, unstrike, grantTokens, gainOf, hold, feeFor, barred, canStake, prizes, signedIn, stakeOk, strongFor, STAKES, ENTRY } from './account.js';
 import { owns } from './shop.js';
 import { won, personaWeek, rel, apart } from './social.js';
 import { clean, mask, contact, scrub } from './filter.js';
@@ -325,9 +325,8 @@ export class Room extends DurableObject {
     if (ws.readyState !== 1) return;
     if (!p) return this.refuse(ws, await refusal(this.env.DB, m.auth));
     if (this.r) return this.refuse(ws, 'taken');
-    const no = barred(p, stake, false);
+    const no = barred(p, stake, false) || canStake(p, stake, 'friend');
     if (no) return this.refuse(ws, no.k, no);
-    if (p.chips < ENTRY * stake) return this.refuse(ws, 'poor');
     this.r = {
       code: a.code, n: n, games: g, pub: false, stake: stake, region: p.region || DEFAULT, host: -1, scale: this.env.PACE ? Number(m.scale) || undefined : undefined,
       seats: Array(n).fill(null), started: false, over: false, since: 0, ready: [], dead: 0
@@ -365,9 +364,8 @@ export class Room extends DurableObject {
       if (i >= 0 && r.seats[i].bot && !r.seats[i].fake) return this.refuse(ws, 'left');
       if (i < 0) {
         if (r.started) return this.refuse(ws, 'nocode');
-        const no = barred(p, r.stake, false);
+        const no = barred(p, r.stake, false) || canStake(p, r.stake, 'friend');
         if (no) return this.refuse(ws, no.k, no);
-        if (p.chips < ENTRY * r.stake) return this.refuse(ws, 'poor');
         i = r.seats.indexOf(null);
         if (i < 0) return this.refuse(ws, 'nocode');
         r.seats[i] = human(seat(p), 0);
@@ -410,7 +408,7 @@ export class Room extends DurableObject {
       for (const s of r.seats) {
         if (!s) continue;
         const p = await player(this.env.DB, s.pid);
-        if (!p || barred(p, stake, false) || p.chips < ENTRY * stake) return this.fail(ws, 'stakeSeat');
+        if (!p || barred(p, stake, false) || canStake(p, stake, 'friend')) return this.fail(ws, 'stakeSeat');
       }
       if (r.open || r.started || this.r !== r) return;
       r.stake = stake;
@@ -641,7 +639,7 @@ export class Room extends DurableObject {
       // a ban lands while the table waits, when match_seat holds no row yet: the seat is taken out here and costs nothing
       const banned = await this.env.DB.prepare('SELECT banned FROM players WHERE id = ?').bind(s.pid).first();
       // a leave swaps the seat for a copy, so after every wait the seat is looked up again
-      if (!(banned && banned.banned) && await charge(this.env.DB, s.pid, held, fee, r.id)) {
+      if (!(banned && banned.banned) && await charge(this.env.DB, s.pid, held, fee, r.id, !r.pub && r.stake > 0)) {
         // saved at once: if the next read fails for good, the refund still knows what was taken
         const cur = r.seats[i];
         Object.assign(cur, { esc: true, held: held, fee: fee });
@@ -1313,7 +1311,8 @@ export class Room extends DurableObject {
     if (!rm) return this.fail(ws, 'phase');
     if (rm.want.includes(i)) return;
     const p = await player(this.env.DB, r.seats[i].pid);
-    if (!p || p.chips < ENTRY * r.stake) return this.fail(ws, 'poor');
+    const no = p && canStake(p, r.stake, r.pub ? 'pub' : 'friend');
+    if (!p || no) return this.fail(ws, no ? no.k : 'poor');
     if (r.rm !== rm || rm.want.includes(i)) return;
     rm.want.push(i);
     this.save();
