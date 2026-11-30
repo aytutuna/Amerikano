@@ -8497,6 +8497,18 @@ async function goneSec() {
   assert.deepStrictEqual([row(duo2).chips, row(duo2).debt, row(duo2).refunds], [1000, 0, 1], 'restored once');
   assert.deepStrictEqual(sql("SELECT refunds, debt FROM money_ids WHERE hash = '" + sha('apple:duo-' + s5) + "'")[0], { refunds: 0, debt: 0 }, 'the other identity has nothing left to restore');
   assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE player = " + who(duo2) + " AND ref LIKE 'restore:%'")[0].n, 1);
+
+  // a pack that was refused never credited anything, so deleting the account leaves nothing for a late refund to take
+  const s6 = sub();
+  const wa = await signIn(s6);
+  await call('GET', '/api/me', wa, undefined, undefined, where('US', 'WA'));
+  await buy(wa, 8000, 'g-6');
+  assert.deepStrictEqual(sql("SELECT refused FROM purchases WHERE tx = 'g-6'"), [{ refused: 1 }]);
+  await call('DELETE', '/api/me', wa);
+  assert.deepStrictEqual([sql("SELECT count(*) AS n FROM gone_tx WHERE tx = 'g-6'")[0].n, kept(s6)], [0, undefined], 'a refused pack is not kept');
+  const wa2 = await signIn(s6);
+  await refundOf({ id: wa.id }, 8000, 'g-6');
+  assert.deepStrictEqual([row(wa2).chips, row(wa2).debt, row(wa2).refunds], [5000, 0, 0], 'and its refund costs the new account nothing');
   stub.close();
   console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
 }
@@ -8742,6 +8754,16 @@ async function reviewSec(rc) {
   await refundOf(wa, 8000, 'rf-1');
   assert.deepStrictEqual([row(wa).chips, row(wa).refunds, row(wa).debt], [5000, 0, 0], 'a refund of a refused pack takes nothing');
   accounted(wa);
+
+  // a refusal that lands between the purchase row and its credit leaves the pack uncredited
+  const rc2 = await buyer();
+  sql("CREATE TRIGGER race_refuse AFTER INSERT ON purchases WHEN NEW.tx = 'race-1' BEGIN UPDATE purchases SET refused = 1 WHERE tx = NEW.tx; END");
+  await buy(rc2, 8000, 'race-1');
+  sql('DROP TRIGGER race_refuse');
+  assert.deepStrictEqual([row(rc2).chips, sql("SELECT refused FROM purchases WHERE tx = 'race-1'")[0].refused], [5000, 1], 'a pack refused in the same batch is not credited');
+  await refundOf(rc2, 8000, 'race-1');
+  assert.deepStrictEqual([row(rc2).chips, row(rc2).debt], [5000, 0]);
+  accounted(rc2);
 
   // refund, reversal, refund again
   const d = await buyer();

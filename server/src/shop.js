@@ -216,7 +216,7 @@ async function takeChips(env, id, product, tx, o) {
   }
   const also = [freshStmt(db, id, true)];
   if (why) also.push(db.prepare("INSERT INTO flags (kind, a, b, x, y, at, note) SELECT 'chipbuy', ?1, ?2, ?3, 0, ?4, ?5 WHERE changes() > 0").bind(id, tx, chips, Date.now(), why));
-  await credit(db, id, chips, 'purchase', 'buy:' + tx, { set: {}, where: 'EXISTS (SELECT 1 FROM purchases WHERE tx = ? AND player = ? AND refunded = 0)', args: [tx, id], pre: [rowStmt(db, id, product, tx, 0, 0, o)], env: envOf(o.env), also: also });
+  await credit(db, id, chips, 'purchase', 'buy:' + tx, { set: {}, where: 'EXISTS (SELECT 1 FROM purchases WHERE tx = ? AND player = ? AND refunded = 0 AND refused = 0)', args: [tx, id], pre: [rowStmt(db, id, product, tx, 0, 0, o)], env: envOf(o.env), also: also });
   const now = await db.prepare('SELECT refunded FROM purchases WHERE tx = ?').bind(tx).first();
   return !(now && now.refunded);
 }

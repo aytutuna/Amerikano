@@ -696,7 +696,7 @@ export async function erase(env, p, ctx) {
   const idh = [];
   if (p.apple) idh.push(await hash('apple:' + p.apple));
   if (p.google) idh.push(await hash('google:' + p.google));
-  const recent = (await db.prepare("SELECT tx, chips FROM purchases WHERE player = ? AND kind = 'chips' AND refunded = 0 AND env IS NOT 'SANDBOX' AND at > ?").bind(p.id, now - 90 * DAY).all()).results;
+  const recent = (await db.prepare("SELECT tx, chips FROM purchases WHERE player = ? AND kind = 'chips' AND refunded = 0 AND refused = 0 AND env IS NOT 'SANDBOX' AND at > ?").bind(p.id, now - 90 * DAY).all()).results;
   const owed = idh.length && (p.debt > 0 || p.refunds > 0 || recent.length);
   const grp = random(8);
   const partners = owed && recent.length ? JSON.stringify((await db.prepare("SELECT DISTINCT b.player FROM match_seat a JOIN match_seat b ON b.match = a.match AND b.player <> a.player WHERE a.player = ? AND a.kind = 'friend' AND a.at > ? AND b.fake = 0").bind(p.id, now - 7 * DAY).all()).results.map(r => r.player)) : null;
