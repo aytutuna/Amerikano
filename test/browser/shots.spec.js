@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { test, expect, guest } = require('./fixtures');
+const { test, expect, guest, fakeStore, sql } = require('./fixtures');
 
 const out = path.join(__dirname, 'out');
 
@@ -50,6 +50,7 @@ const baseline = (() => {
 for (const v of variants) {
   test('Arabic screens, ' + v.name, async ({ page }, info) => {
     await page.setViewportSize({ width: v.w, height: v.h });
+    await fakeStore(page);
     await guest(page, 'ar');
     if (v.scale) {
       await page.evaluate(s => document.documentElement.style.setProperty('font-size', 17 * s + 'px', 'important'), v.scale);
@@ -80,6 +81,20 @@ for (const v of variants) {
     await sheet('me', '.sw');
     await sheet('set', '.sw');
     await sheet('tokens', '.sw .shop-top');
+    // an adult with an account in a place where chips are sold: the Chips tab, and the sheet before a purchase
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
+    sql("UPDATE players SET apple = 'test-' || id, country = 'CA' WHERE id = '" + id + "'");
+    await page.evaluate(() => Account.refresh());
+    await page.locator('[data-k=tokens]').dispatchEvent('click');
+    const first = page.locator('.sheet .itile').first();
+    await expect(first.locator('.btn.primary')).toBeEnabled();
+    await expect(page.locator('.sheet .shop .tab').first()).toHaveAttribute('aria-selected', 'true');
+    await shot('chips');
+    await first.locator('.btn.primary').dispatchEvent('click');
+    await expect(page.locator('.sheet:has(.sale)')).toBeVisible();
+    await shot('sale');
+    await page.evaluate(() => Sheet.closeAll());
+    await expect(page.locator('.sw')).toHaveCount(0);
     await page.click('[data-k=go]');
     await page.click('.sheet .btn.primary');
     await expect(page.locator('#hand .rc').first()).toBeVisible();

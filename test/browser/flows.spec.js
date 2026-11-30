@@ -1,4 +1,4 @@
-const { test, expect, guest, pickBorn, signedIn, fakeStore, sql } = require('./fixtures');
+const { test, expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql } = require('./fixtures');
 
 test('guest sign-in reaches the lobby', async ({ page }) => {
   await page.goto(process.env.AMK_WEB + '/');
@@ -103,6 +103,7 @@ test('shop: buy a token pack and wear a cosmetic', async ({ page }) => {
   // the store's prices arrive after the sheet opens
   await expect(tiles.nth(1).locator('.btn.primary')).toBeEnabled();
   await tiles.nth(1).locator('.btn.primary').click();
+  await confirmSale(page);
   // the sheet's own sync is still inside the server's ten second gap, so the app waits it out
   await expect(page.locator('.shop-bal')).toContainText('500', { timeout: 40000 });
   await page.click('[data-k=tabframe]');

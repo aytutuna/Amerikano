@@ -91,7 +91,7 @@ async function fakeStore(page) {
     if (!r.ok) throw new Error('webhook ' + r.status);
   });
   await page.addInitScript(() => {
-    const usd = { 80: '0.99', 500: '4.99', 1200: '9.99', 2500: '19.99', 6500: '49.99', 14000: '99.99', 30000: '199.99' };
+    const usd = { 80: '0.99', 500: '4.99', 1200: '9.99', 2500: '19.99', 6500: '49.99', 14000: '99.99', 30000: '199.99', 8000: '0.99', 50000: '4.99', 120000: '9.99', 250000: '19.99', 650000: '49.99', 1400000: '99.99', 3000000: '199.99' };
     const price = i => usd[i.split('.').pop()] || '4.99';
     window.Capacitor = { getPlatform: () => 'ios', Plugins: { Purchases: {
       configure: async () => ({}), logIn: async () => ({}), restorePurchases: async () => ({}),
@@ -101,4 +101,11 @@ async function fakeStore(page) {
   });
 }
 
-module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, sql };
+// the sheet shown before every purchase: read, then confirmed
+async function confirmSale(page) {
+  const sale = page.locator('.sheet:has(.sale)');
+  await base.expect(sale).toBeVisible();
+  await sale.locator('.sh-acts .btn.primary').click();
+}
+
+module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql };
