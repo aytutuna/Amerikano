@@ -212,6 +212,7 @@
       out: 'Keluar akun',
       privacy: 'Kebijakan privasi',
       terms: 'Ketentuan Penggunaan',
+      sales: 'Informasi pembelian',
       contact: 'Hubungi dukungan',
       copy: 'Salin alamat',
       copied: 'Disalin',
@@ -386,6 +387,9 @@
     },
 
     hall: {
+      nocash: 'Chip adalah uang permainan: tidak bisa diuangkan dan tidak ada yang bisa dimenangkan di sini.',
+      moveLink: 'Bagaimana chip berpindah',
+      move: { title: 'Bagaimana chip berpindah', trade: 'Chip tidak bisa dipertukarkan atau dijual antarpemain.', gift: 'Hadiah memakai chip dan tidak ada yang menerimanya.', friends: 'Di meja teman, chip berpindah antarpemain yang duduk di meja itu.', tokens: 'Token tidak pernah menjadi chip.' },
       rooms: 'Ruang',
       playing: v => v.n + ' bermain',
       pick: 'Pilih ruang',
@@ -574,16 +578,16 @@
 
     warn: {
       title: 'Sebelum mengirim',
-      text: 'Mau membagikan kontak atau tidak itu terserah kamu, tapi jangan pernah berikan ke orang yang tidak kamu kenal. Chip Amerikano tidak bisa dibeli atau dijual. Laporkan siapa pun yang menawarkan jual beli chip.',
+      text: 'Mau membagikan kontak atau tidak itu terserah kamu, tapi jangan pernah berikan ke orang yang tidak kamu kenal. Chip tidak bisa dipertukarkan antarpemain dan tidak dijual di luar paket chip di toko. Laporkan siapa pun yang menawarkan jual beli chip.',
       send: 'Tetap kirim',
       edit: 'Ubah',
-      note: 'Hati-hati dengan tautan dan kontak dari pemain lain. Chip tidak pernah dijual.'
+      note: 'Hati-hati dengan tautan dan kontak dari pemain lain. Chip hanya dijual sebagai paket chip di toko, tidak pernah antarpemain.'
     },
 
     shop: {
       title: 'Toko',
       count: v => pl(v.n, { other: '# token' }),
-      tab: { tokens: 'Token', frame: 'Bingkai', plate: 'Papan nama', back: 'Punggung kartu', felt: 'Alas meja', emote: 'Emote', vip: 'VIP' },
+      tab: { chips: 'Chip', tokens: 'Token', frame: 'Bingkai', plate: 'Papan nama', back: 'Punggung kartu', felt: 'Alas meja', emote: 'Emote', vip: 'VIP' },
       loading: 'Memuat toko.',
       buyFor: v => 'Beli ' + v.name + ' seharga ' + v.n,
       ask: v => 'Beli seharga ' + v.n + '?',
@@ -602,7 +606,25 @@
       web: 'Beli token di aplikasi iPhone',
       guest: 'Masuk untuk membeli. Chip dan itemmu ikut bersamamu.',
       earn: (v, t) => 'Setiap pertandingan online yang kamu selesaikan memberi ' + t('shop.count', { n: v.n }) + ', maksimal ' + v.cap + ' per hari. Hari ini: ' + v.got + ' dari ' + v.cap + '.',
-      rule: 'Token hanya untuk membeli item tampilan. Token tidak pernah berubah menjadi chip, dan chip tidak pernah dijual.',
+      rule: 'Token hanya untuk membeli item tampilan dan tidak pernah berubah menjadi chip. Chip hanya dijual sebagai paket chip, untuk orang dewasa.',
+      chipLine: 'Untuk orang dewasa. Chip adalah uang permainan: tidak bisa diuangkan dan tidak ada yang bisa dimenangkan di sini.',
+      chipCount: v => chips(v.n),
+      chipsAdded: v => chips(v.n) + ' ditambahkan.',
+      chipsWeb: 'Beli chip di aplikasi iPhone',
+      deny: { minor: 'Paket chip untuk orang dewasa.', closed: 'Paket chip tidak tersedia di tempatmu.', refunds: 'Paket chip tidak lagi tersedia untuk akun ini.' },
+      sheet: {
+        title: 'Sebelum membayar',
+        price: v => 'Kamu membeli ' + v.name + ' seharga ' + v.price + ', sudah termasuk pajak jika berlaku.',
+        pay: 'Dengan mengonfirmasi pesanan, kamu wajib membayar.',
+        now: 'Pengiriman langsung. Setelah sampai, hakmu untuk membatalkan pembelian berakhir.',
+        refund: 'Pengembalian dana ditangani toko tempatmu membeli. Pembelian yang dananya dikembalikan ditarik kembali: token yang masih kamu miliki dihapus dan VIP berakhir.',
+        refundChips: 'Pengembalian dana ditangani toko. Pengembalian dana menarik kembali chip. Jika chip sudah dimainkan, saldomu bisa di bawah nol dan kamu tidak bisa duduk di meja mana pun sampai dilunasi. Setelah dua kali pengembalian dana, akun tidak lagi bisa membeli paket chip. Chip yang dibeli dalam 72 jam terakhir tidak bisa dipakai di meja teman.',
+        complain: 'Pertanyaan atau keluhan: support@alazy.app. Di Turki kamu juga bisa mengajukannya ke komite arbitrase konsumen.',
+        seller: 'Penjual',
+        info: 'Formulir informasi pendahuluan',
+        contract: 'Perjanjian jual beli jarak jauh',
+        confirm: 'Konfirmasi dan bayar'
+      },
       emoNote: 'Setiap paket menambah empat emote ke obrolan meja, terlihat oleh semua orang di meja.',
       pending: 'Menunggu persetujuan. Token akan masuk setelah disetujui.',
       bonus: v => '+' + v.n + '%',

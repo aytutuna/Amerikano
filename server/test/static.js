@@ -64,6 +64,14 @@ for (const [code, re] of wrong) {
     if (typeof v === 'string' && re.test(v)) fail('wrong line in ' + code + ': ' + k);
   }
 }
+// chips are sold as chip packs now: the three lines that used to say they never are must name the packs instead
+for (const [code, never, packs] of [['en', /never (be )?(bought|sold)|can never be bought|are never sold/i, /chip packs?/i], ['tr', /asla (alınıp )?satılamaz|asla satılmaz|hiçbir zaman satılmaz/i, /çip paket/i]]) {
+  for (const k of ['warn.text', 'warn.note', 'shop.rule']) {
+    const v = get(S[code], k);
+    if (never.test(v)) fail(k + ' in ' + code + ' still says chips are never sold');
+    if (!packs.test(v)) fail(k + ' in ' + code + ' does not name chip packs');
+  }
+}
 // one chip and one token read in the singular
 const one = { 'end.change': { n: 1, abs: '1' }, 'end.tokens': { n: 1 }, 'end.bonus': { n: 1 }, 'hall.stakeAt': { n: 1 }, 'pf.got': { n: 1 }, 'gift.cost': { n: 1 }, 'fr.invText': { name: 'A', n: 1 }, 'end.unit': { stake: 10, unit: '1', n: 1 } };
 for (const [k, v] of Object.entries(one)) {

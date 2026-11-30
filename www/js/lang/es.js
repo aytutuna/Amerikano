@@ -215,6 +215,7 @@
       out: 'Cerrar sesión',
       privacy: 'Política de privacidad',
       terms: 'Términos de uso',
+      sales: 'Información de compra',
       contact: 'Contactar a soporte',
       copy: 'Copiar dirección',
       copied: 'Copiado',
@@ -389,6 +390,9 @@
     },
 
     hall: {
+      nocash: 'Las fichas son dinero de juego: no se pueden cobrar y aquí no se puede ganar nada.',
+      moveLink: 'Cómo se mueven las fichas',
+      move: { title: 'Cómo se mueven las fichas', trade: 'Las fichas no se pueden intercambiar ni vender entre jugadores.', gift: 'Un regalo cuesta fichas y nadie las recibe.', friends: 'En una mesa de amigos, las fichas pasan entre los jugadores sentados en esa mesa.', tokens: 'Las gemas nunca se convierten en fichas.' },
       rooms: 'Salas',
       playing: v => v.n + ' jugando',
       pick: 'Elige una sala',
@@ -577,16 +581,16 @@
 
     warn: {
       title: 'Antes de enviar',
-      text: 'Compartir tus datos de contacto es decisión tuya, pero nunca los compartas con personas que no conoces. Las fichas de Amerikano no se pueden comprar ni vender. Reporta a quien te ofrezca intercambiarlas.',
+      text: 'Compartir tus datos de contacto es decisión tuya, pero nunca los compartas con personas que no conoces. Las fichas no se pueden intercambiar entre jugadores ni vender fuera de los paquetes de fichas de la tienda. Reporta a quien te ofrezca intercambiarlas.',
       send: 'Enviar de todos modos',
       edit: 'Editar',
-      note: 'Ten cuidado con los enlaces y datos de contacto de otros jugadores. Las fichas nunca se venden.'
+      note: 'Ten cuidado con los enlaces y datos de contacto de otros jugadores. Las fichas solo se venden en paquetes de fichas en la tienda, nunca entre jugadores.'
     },
 
     shop: {
       title: 'Tienda',
       count: v => pl(v.n, { one: '# gema', other: '# gemas' }),
-      tab: { tokens: 'Gemas', frame: 'Marcos', plate: 'Placas', back: 'Dorsos', felt: 'Tapetes', emote: 'Emotes', vip: 'VIP' },
+      tab: { chips: 'Fichas', tokens: 'Gemas', frame: 'Marcos', plate: 'Placas', back: 'Dorsos', felt: 'Tapetes', emote: 'Emotes', vip: 'VIP' },
       loading: 'Cargando la tienda.',
       buyFor: v => 'Comprar ' + v.name + ' por ' + v.n,
       ask: v => '¿Comprar por ' + v.n + '?',
@@ -605,7 +609,25 @@
       web: 'Compra gemas en la app para iPhone',
       guest: 'Inicia sesión para comprar. Tus fichas y artículos se van contigo.',
       earn: (v, t) => 'Cada partida en línea que termines te da ' + t('shop.count', { n: v.n }) + ', hasta ' + v.cap + ' al día. Hoy: ' + v.got + ' de ' + v.cap + '.',
-      rule: 'Las gemas solo sirven para comprar artículos cosméticos. Nunca se convierten en fichas, y las fichas no se venden.',
+      rule: 'Las gemas solo sirven para comprar artículos cosméticos y nunca se convierten en fichas. Las fichas solo se venden en paquetes de fichas, a adultos.',
+      chipLine: 'Para adultos. Las fichas son dinero de juego: no se pueden cobrar y aquí no se puede ganar nada.',
+      chipCount: v => chips(v.n),
+      chipsAdded: v => chips(v.n) + ' añadidas.',
+      chipsWeb: 'Compra fichas en la app para iPhone',
+      deny: { minor: 'Los paquetes de fichas son para adultos.', closed: 'Los paquetes de fichas no están disponibles donde estás.', refunds: 'Los paquetes de fichas ya no están disponibles para esta cuenta.' },
+      sheet: {
+        title: 'Antes de pagar',
+        price: v => 'Vas a comprar ' + v.name + ' por ' + v.price + ', con impuestos incluidos donde corresponda.',
+        pay: 'Al confirmar el pedido, te comprometes a pagar.',
+        now: 'Se entrega al instante. Una vez entregado, termina tu derecho de desistimiento de la compra.',
+        refund: 'Los reembolsos los gestiona la tienda donde compras. Una compra reembolsada se retira: las gemas que aún tengas se quitan y el VIP termina.',
+        refundChips: 'Los reembolsos los gestiona la tienda. Un reembolso retira las fichas. Si ya las has jugado, tu saldo puede quedar por debajo de cero y no podrás sentarte en ninguna mesa hasta saldarlo. Tras dos reembolsos, ya no se venden paquetes de fichas a la cuenta. Las fichas compradas en las últimas 72 horas no se pueden usar en mesas de amigos.',
+        complain: 'Dudas o reclamaciones: support@alazy.app. En Turquía también puedes acudir a la junta de arbitraje de consumo.',
+        seller: 'Vendedor',
+        info: 'Formulario de información previa',
+        contract: 'Contrato de venta a distancia',
+        confirm: 'Confirmar y pagar'
+      },
       emoNote: 'Cada paquete añade cuatro emotes al chat de la mesa, visibles para todos en la mesa.',
       pending: 'Esperando aprobación. Las gemas llegarán cuando se apruebe.',
       bonus: v => '+' + v.n + '%',

@@ -214,6 +214,7 @@
       out: 'Abmelden',
       privacy: 'Datenschutz',
       terms: 'Nutzungsbedingungen',
+      sales: 'Kaufinformationen',
       contact: 'Support kontaktieren',
       copy: 'Adresse kopieren',
       copied: 'Kopiert',
@@ -388,6 +389,9 @@
     },
 
     hall: {
+      nocash: 'Chips sind Spielgeld: Sie lassen sich nicht auszahlen, und hier kann nichts gewonnen werden.',
+      moveLink: 'Wie Chips wandern',
+      move: { title: 'Wie Chips wandern', trade: 'Chips lassen sich zwischen Spielern weder tauschen noch verkaufen.', gift: 'Ein Geschenk kostet Chips, und niemand bekommt sie.', friends: 'An einem Freundestisch wechseln Chips zwischen den Spielern, die an diesem Tisch sitzen.', tokens: 'Token werden nie zu Chips.' },
       rooms: 'Räume',
       playing: v => v.n + ' spielen',
       pick: 'Wähle einen Raum',
@@ -576,16 +580,16 @@
 
     warn: {
       title: 'Vor dem Senden',
-      text: 'Ob du Kontaktdaten teilst, entscheidest du selbst, aber gib sie nie an Leute weiter, die du nicht kennst. Amerikano-Chips lassen sich nie kaufen oder verkaufen. Melde jeden, der anbietet, sie zu tauschen.',
+      text: 'Ob du Kontaktdaten teilst, entscheidest du selbst, aber gib sie nie an Leute weiter, die du nicht kennst. Chips lassen sich zwischen Spielern nicht tauschen und außerhalb der Chip-Pakete im Shop nicht verkaufen. Melde jeden, der anbietet, sie zu tauschen.',
       send: 'Trotzdem senden',
       edit: 'Bearbeiten',
-      note: 'Sei vorsichtig mit Links und Kontaktdaten von anderen Spielern. Chips werden nie verkauft.'
+      note: 'Sei vorsichtig mit Links und Kontaktdaten von anderen Spielern. Chips werden nur als Chip-Pakete im Shop verkauft, nie zwischen Spielern.'
     },
 
     shop: {
       title: 'Shop',
       count: v => pl(v.n, { one: '# Token', other: '# Token' }),
-      tab: { tokens: 'Token', frame: 'Rahmen', plate: 'Namensschilder', back: 'Kartenrücken', felt: 'Filz', emote: 'Emotes', vip: 'VIP' },
+      tab: { chips: 'Chips', tokens: 'Token', frame: 'Rahmen', plate: 'Namensschilder', back: 'Kartenrücken', felt: 'Filz', emote: 'Emotes', vip: 'VIP' },
       loading: 'Shop wird geladen.',
       buyFor: v => v.name + ' kaufen für ' + v.n,
       ask: v => 'Für ' + v.n + ' kaufen?',
@@ -604,7 +608,25 @@
       web: 'Token gibt es in der iPhone-App',
       guest: 'Melde dich an, um zu kaufen. Deine Chips und Artikel bleiben dir erhalten.',
       earn: (v, t) => 'Jede abgeschlossene Online-Partie bringt ' + t('shop.count', { n: v.n }) + ', maximal ' + v.cap + ' pro Tag. Heute: ' + v.got + ' von ' + v.cap + '.',
-      rule: 'Mit Token kaufst du nur Kosmetik. Sie werden nie zu Chips, und Chips werden nie verkauft.',
+      rule: 'Mit Token kaufst du nur Kosmetik, sie werden nie zu Chips. Chips gibt es nur als Chip-Pakete, und nur für Erwachsene.',
+      chipLine: 'Für Erwachsene. Chips sind Spielgeld: Sie lassen sich nicht auszahlen, und hier kann nichts gewonnen werden.',
+      chipCount: v => chips(v.n),
+      chipsAdded: v => chips(v.n) + ' gutgeschrieben.',
+      chipsWeb: 'Chips gibt es in der iPhone-App',
+      deny: { minor: 'Chip-Pakete sind für Erwachsene.', closed: 'Chip-Pakete sind dort, wo du bist, nicht erhältlich.', refunds: 'Für dieses Konto sind keine Chip-Pakete mehr erhältlich.' },
+      sheet: {
+        title: 'Bevor du zahlst',
+        price: v => 'Du kaufst ' + v.name + ' für ' + v.price + ', Steuern inklusive, wo sie anfallen.',
+        pay: 'Mit der Bestätigung der Bestellung verpflichtest du dich zur Zahlung.',
+        now: 'Die Lieferung erfolgt sofort. Sobald sie angekommen ist, erlischt dein Widerrufsrecht für den Kauf.',
+        refund: 'Erstattungen übernimmt der Store, bei dem du kaufst. Ein erstatteter Kauf wird zurückgenommen: Token, die du noch hast, werden entfernt, und VIP endet.',
+        refundChips: 'Erstattungen übernimmt der Store. Eine Erstattung nimmt die Chips zurück. Hast du sie schon gespielt, kann dein Guthaben unter null fallen, und du kannst an keinem Tisch sitzen, bis es ausgeglichen ist. Nach zwei Erstattungen werden dem Konto keine Chip-Pakete mehr verkauft. Chips, die du in den letzten 72 Stunden gekauft hast, kannst du an Freundestischen nicht einsetzen.',
+        complain: 'Fragen oder Beschwerden: support@alazy.app. In der Türkei kannst du dich auch an den Verbraucherschlichtungsausschuss wenden.',
+        seller: 'Verkäufer',
+        info: 'Formular zur vorvertraglichen Information',
+        contract: 'Fernabsatzvertrag',
+        confirm: 'Bestätigen und zahlen'
+      },
       emoNote: 'Jedes Paket fügt dem Tischchat vier Emotes hinzu, die alle am Tisch sehen.',
       pending: 'Warten auf Freigabe. Die Token kommen, sobald sie erteilt ist.',
       bonus: v => '+' + v.n + '%',

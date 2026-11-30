@@ -215,6 +215,7 @@
       out: 'Se déconnecter',
       privacy: 'Politique de confidentialité',
       terms: 'Conditions d’utilisation',
+      sales: 'Informations d’achat',
       contact: 'Contacter l’assistance',
       copy: 'Copier l’adresse',
       copied: 'Copié',
@@ -389,6 +390,9 @@
     },
 
     hall: {
+      nocash: 'Les jetons sont de l’argent de jeu : ils ne peuvent pas être encaissés et rien ici ne peut être gagné.',
+      moveLink: 'Comment circulent les jetons',
+      move: { title: 'Comment circulent les jetons', trade: 'Les jetons ne peuvent être ni échangés ni vendus entre joueurs.', gift: 'Un cadeau coûte des jetons et personne ne les reçoit.', friends: 'À une table d’amis, les jetons passent d’un joueur à l’autre parmi ceux assis à cette table.', tokens: 'Les gemmes ne se changent jamais en jetons.' },
       rooms: 'Salles',
       playing: v => v.n + ' en jeu',
       pick: 'Choisis une salle',
@@ -577,16 +581,16 @@
 
     warn: {
       title: 'Avant d’envoyer',
-      text: 'Partager tes coordonnées, c’est ton choix, mais ne les donne jamais à des gens que tu ne connais pas. Les jetons d’Amerikano ne peuvent ni s’acheter ni se vendre. Signale toute personne qui propose de les échanger.',
+      text: 'Partager tes coordonnées, c’est ton choix, mais ne les donne jamais à des gens que tu ne connais pas. Les jetons ne peuvent pas être échangés entre joueurs ni vendus en dehors des packs de jetons de la boutique. Signale toute personne qui propose de les échanger.',
       send: 'Envoyer quand même',
       edit: 'Modifier',
-      note: 'Fais attention aux liens et aux coordonnées venant d’autres joueurs. Les jetons ne sont jamais vendus.'
+      note: 'Fais attention aux liens et aux coordonnées venant d’autres joueurs. Les jetons ne se vendent que sous forme de packs de jetons dans la boutique, jamais entre joueurs.'
     },
 
     shop: {
       title: 'Boutique',
       count: v => pl(v.n, { one: '# gemme', many: '# de gemmes', other: '# gemmes' }),
-      tab: { tokens: 'Gemmes', frame: 'Cadres', plate: 'Plaques', back: 'Dos', felt: 'Tapis', emote: 'Émotes', vip: 'VIP' },
+      tab: { chips: 'Jetons', tokens: 'Gemmes', frame: 'Cadres', plate: 'Plaques', back: 'Dos', felt: 'Tapis', emote: 'Émotes', vip: 'VIP' },
       loading: 'Chargement de la boutique.',
       buyFor: v => 'Acheter ' + v.name + ' pour ' + v.n,
       ask: v => 'Acheter pour ' + v.n + ' ?',
@@ -605,7 +609,25 @@
       web: 'Achète des gemmes dans l\'app iPhone',
       guest: 'Connecte-toi pour acheter. Tes jetons et tes articles te suivent.',
       earn: (v, t) => 'Chaque partie en ligne terminée te rapporte ' + t('shop.count', { n: v.n }) + ', jusqu\'à ' + v.cap + ' par jour. Aujourd\'hui : ' + v.got + ' sur ' + v.cap + '.',
-      rule: 'Les gemmes servent uniquement à acheter des cosmétiques. Elles ne se changent jamais en jetons, et les jetons ne sont jamais vendus.',
+      rule: 'Les gemmes servent uniquement à acheter des cosmétiques et ne se changent jamais en jetons. Les jetons ne se vendent que sous forme de packs de jetons, aux adultes.',
+      chipLine: 'Pour les adultes. Les jetons sont de l’argent de jeu : ils ne peuvent pas être encaissés et rien ici ne peut être gagné.',
+      chipCount: v => chips(v.n),
+      chipsAdded: v => 'Ajout de ' + chips(v.n) + '.',
+      chipsWeb: 'Achète des jetons dans l’app iPhone',
+      deny: { minor: 'Les packs de jetons sont réservés aux adultes.', closed: 'Les packs de jetons ne sont pas disponibles là où tu es.', refunds: 'Les packs de jetons ne sont plus disponibles pour ce compte.' },
+      sheet: {
+        title: 'Avant de payer',
+        price: v => 'Tu vas acheter ' + v.name + ' pour ' + v.price + ', taxes comprises là où elles s’appliquent.',
+        pay: 'En confirmant la commande, tu t’engages à payer.',
+        now: 'La livraison est immédiate. Une fois livré, ton droit de rétractation prend fin.',
+        refund: 'Les remboursements sont gérés par la boutique où tu achètes. Un achat remboursé est repris : les gemmes qu’il te reste sont retirées et le VIP prend fin.',
+        refundChips: 'Les remboursements sont gérés par la boutique. Un remboursement reprend les jetons. Si tu les as déjà joués, ton solde peut passer sous zéro et tu ne peux t’asseoir à aucune table tant qu’il n’est pas remboursé. Après deux remboursements, le compte ne se voit plus vendre de packs de jetons. Les jetons achetés dans les dernières 72 heures ne peuvent pas servir aux tables d’amis.',
+        complain: 'Questions ou réclamations : support@alazy.app. En Turquie, tu peux aussi saisir la commission d’arbitrage des consommateurs.',
+        seller: 'Vendeur',
+        info: 'Formulaire d’information précontractuelle',
+        contract: 'Contrat de vente à distance',
+        confirm: 'Confirmer et payer'
+      },
       emoNote: 'Chaque pack ajoute quatre émotes au chat de la table, visibles par tout le monde à la table.',
       pending: 'En attente d’approbation. Les gemmes arrivent dès qu’elle est donnée.',
       bonus: v => '+' + v.n + ' %',

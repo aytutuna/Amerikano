@@ -216,6 +216,7 @@
       out: 'Wyloguj się',
       privacy: 'Polityka prywatności',
       terms: 'Warunki korzystania',
+      sales: 'Informacje o zakupie',
       contact: 'Skontaktuj się z pomocą',
       copy: 'Kopiuj adres',
       copied: 'Skopiowano',
@@ -390,6 +391,9 @@
     },
 
     hall: {
+      nocash: 'Żetony to pieniądze do gry: nie można ich wypłacić i nic tu nie da się wygrać.',
+      moveLink: 'Jak krążą żetony',
+      move: { title: 'Jak krążą żetony', trade: 'Żetonów nie można wymieniać ani sprzedawać między graczami.', gift: 'Prezent kosztuje żetony i nikt ich nie dostaje.', friends: 'Przy stole ze znajomymi żetony przechodzą między graczami siedzącymi przy tym stole.', tokens: 'Klejnoty nigdy nie zamieniają się w żetony.' },
       rooms: 'Pokoje',
       playing: v => 'Gra: ' + v.n,
       pick: 'Wybierz pokój',
@@ -578,16 +582,16 @@
 
     warn: {
       title: 'Zanim wyślesz',
-      text: 'To, czy podasz dane kontaktowe, zależy od ciebie, ale nigdy nie podawaj ich osobom, których nie znasz. Żetonów Amerikano nie można kupić ani sprzedać. Zgłoś każdego, kto proponuje ich wymianę.',
+      text: 'To, czy podasz dane kontaktowe, zależy od ciebie, ale nigdy nie podawaj ich osobom, których nie znasz. Żetonów nie można wymieniać między graczami ani sprzedawać poza pakietami żetonów w sklepie. Zgłoś każdego, kto proponuje ich wymianę.',
       send: 'Wyślij mimo to',
       edit: 'Edytuj',
-      note: 'Uważaj na linki i dane kontaktowe od innych graczy. Żetony nigdy nie są sprzedawane.'
+      note: 'Uważaj na linki i dane kontaktowe od innych graczy. Żetony są sprzedawane tylko w pakietach żetonów w sklepie, nigdy między graczami.'
     },
 
     shop: {
       title: 'Sklep',
       count: v => pl(v.n, { one: '# klejnot', few: '# klejnoty', many: '# klejnotów', other: '# klejnotu' }),
-      tab: { tokens: 'Klejnoty', frame: 'Ramki', plate: 'Tabliczki', back: 'Rewersy', felt: 'Sukna', emote: 'Emotki', vip: 'VIP' },
+      tab: { chips: 'Żetony', tokens: 'Klejnoty', frame: 'Ramki', plate: 'Tabliczki', back: 'Rewersy', felt: 'Sukna', emote: 'Emotki', vip: 'VIP' },
       loading: 'Wczytywanie sklepu.',
       buyFor: v => 'Kup: ' + v.name + ' za ' + v.n,
       ask: v => 'Kupić za ' + v.n + '?',
@@ -606,7 +610,25 @@
       web: 'Klejnoty kupisz w aplikacji na iPhone\'a',
       guest: 'Zaloguj się, aby kupować. Twoje żetony i przedmioty pójdą z tobą.',
       earn: (v, t) => 'Każda ukończona gra online daje ' + t('shop.count', { n: v.n }) + ', maksymalnie ' + v.cap + ' dziennie. Dziś: ' + v.got + ' z ' + v.cap + '.',
-      rule: 'Klejnoty służą tylko do kupowania ozdób. Nigdy nie zamieniają się w żetony, a żetony nigdy nie są sprzedawane.',
+      rule: 'Klejnoty służą tylko do kupowania ozdób i nigdy nie zamieniają się w żetony. Żetony są sprzedawane tylko w pakietach żetonów, dorosłym.',
+      chipLine: 'Dla dorosłych. Żetony to pieniądze do gry: nie można ich wypłacić i nic tu nie da się wygrać.',
+      chipCount: v => chips(v.n),
+      chipsAdded: v => 'Dodano: ' + chips(v.n) + '.',
+      chipsWeb: 'Żetony kupisz w aplikacji na iPhone’a',
+      deny: { minor: 'Pakiety żetonów są dla dorosłych.', closed: 'Pakiety żetonów nie są dostępne tam, gdzie jesteś.', refunds: 'Pakiety żetonów nie są już dostępne dla tego konta.' },
+      sheet: {
+        title: 'Zanim zapłacisz',
+        price: v => 'Kupujesz: ' + v.name + ' za ' + v.price + ', z podatkiem tam, gdzie obowiązuje.',
+        pay: 'Potwierdzając zamówienie, zobowiązujesz się do zapłaty.',
+        now: 'Dostawa następuje od razu. Gdy zakup dotrze, wygasa twoje prawo do odstąpienia od umowy.',
+        refund: 'Zwrotami zajmuje się sklep, w którym kupujesz. Zwrócony zakup jest cofany: klejnoty, które jeszcze masz, zostaną odebrane, a VIP się skończy.',
+        refundChips: 'Zwrotami zajmuje się sklep. Zwrot odbiera żetony. Jeśli zostały już rozegrane, saldo może spaść poniżej zera i nie usiądziesz przy żadnym stole, dopóki go nie wyrównasz. Po dwóch zwrotach konto nie może już kupować pakietów żetonów. Żetonów kupionych w ciągu ostatnich 72 godzin nie można używać przy stołach ze znajomymi.',
+        complain: 'Pytania i reklamacje: support@alazy.app. W Turcji możesz też zwrócić się do komisji arbitrażowej ds. konsumentów.',
+        seller: 'Sprzedawca',
+        info: 'Formularz informacji przedumownych',
+        contract: 'Umowa sprzedaży na odległość',
+        confirm: 'Potwierdź i zapłać'
+      },
       emoNote: 'Każdy pakiet dodaje cztery emotki do czatu przy stole, widoczne dla wszystkich przy stole.',
       pending: 'Czekamy na zatwierdzenie. Klejnoty pojawią się po zatwierdzeniu.',
       bonus: v => '+' + v.n + '%',

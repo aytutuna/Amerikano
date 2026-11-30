@@ -206,6 +206,7 @@ var I18n = (function () {
       out: 'Sign out',
       privacy: 'Privacy policy',
       terms: 'Terms of Use',
+      sales: 'Purchase information',
       contact: 'Contact support',
       copy: 'Copy address',
       copied: 'Copied',
@@ -380,6 +381,9 @@ var I18n = (function () {
     },
 
     hall: {
+      nocash: 'Chips are play money: they cannot be cashed out and nothing here can be won.',
+      moveLink: 'How chips move',
+      move: { title: 'How chips move', trade: 'Chips cannot be traded or sold between players.', gift: 'A gift costs chips and nobody receives them.', friends: 'At a friend table, chips move between the players seated at that table.', tokens: 'Tokens never become chips.' },
       rooms: 'Rooms',
       playing: v => v.n + ' playing',
       pick: 'Pick a room',
@@ -568,16 +572,16 @@ var I18n = (function () {
 
     warn: {
       title: 'Before you send',
-      text: 'Sharing contact details is up to you, but never share them with people you do not know. Amerikano chips can never be bought or sold. Report anyone who offers to trade them.',
+      text: 'Sharing contact details is up to you, but never share them with people you do not know. Chips cannot be traded between players or sold outside the chip packs in the shop. Report anyone who offers to trade them.',
       send: 'Send anyway',
       edit: 'Edit',
-      note: 'Be careful with links and contact details from other players. Chips are never sold.'
+      note: 'Be careful with links and contact details from other players. Chips are sold only as chip packs in the shop, never between players.'
     },
 
     shop: {
       title: 'Shop',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),
-      tab: { tokens: 'Tokens', frame: 'Frames', plate: 'Name plates', back: 'Card backs', felt: 'Felts', emote: 'Emotes', vip: 'VIP' },
+      tab: { chips: 'Chips', tokens: 'Tokens', frame: 'Frames', plate: 'Name plates', back: 'Card backs', felt: 'Felts', emote: 'Emotes', vip: 'VIP' },
       loading: 'Loading the shop.',
       buyFor: v => 'Buy ' + v.name + ' for ' + v.n,
       ask: v => 'Buy for ' + v.n + '?',
@@ -596,7 +600,25 @@ var I18n = (function () {
       web: 'Buy tokens in the iPhone app',
       guest: 'Sign in to buy. Your chips and items go with you.',
       earn: (v, t) => 'Every online match you finish earns ' + t('shop.count', { n: v.n }) + ', up to ' + v.cap + ' a day. Today: ' + v.got + ' of ' + v.cap + '.',
-      rule: 'Tokens only buy cosmetics. They never turn into chips, and chips are never sold.',
+      rule: 'Tokens only buy looks and never turn into chips. Chips are sold only as chip packs, to adults.',
+      chipLine: 'For adults. Chips are play money: they cannot be cashed out and nothing here can be won.',
+      chipCount: v => chips(v.n, fmt(v.n)),
+      chipsAdded: v => chips(v.n, fmt(v.n)) + ' added.',
+      chipsWeb: 'Buy chips in the iPhone app',
+      deny: { minor: 'Chip packs are for adults.', closed: 'Chip packs are not available where you are.', refunds: 'Chip packs are no longer available for this account.' },
+      sheet: {
+        title: 'Before you pay',
+        price: v => 'You are buying ' + v.name + ' for ' + v.price + ', tax included where it applies.',
+        pay: 'Confirming the order obliges you to pay.',
+        now: 'It is delivered at once. Once it has arrived, your right to withdraw from the purchase ends.',
+        refund: 'Refunds are handled by the store you buy from. A refunded purchase is taken back: tokens you still hold are removed and VIP ends.',
+        refundChips: 'Refunds are handled by the store. A refund takes the chips back. If you have already played them, your balance can drop below zero and you cannot sit at any table until it is repaid. After two refunds, chip packs are no longer sold to the account. Chips bought in the last 72 hours cannot be used at friend tables.',
+        complain: 'Questions or complaints: support@alazy.app. In Turkey you can also apply to the consumer arbitration committee.',
+        seller: 'Seller',
+        info: 'Preliminary information form',
+        contract: 'Distance sales contract',
+        confirm: 'Confirm and pay'
+      },
       emoNote: 'Each pack adds four emotes to the table chat, visible to everyone at the table.',
       pending: 'Waiting for approval. The tokens arrive once it is approved.',
       bonus: v => '+' + v.n + '%',
@@ -929,6 +951,7 @@ var I18n = (function () {
       out: 'Çıkış yap',
       privacy: 'Gizlilik politikası',
       terms: 'Kullanım Koşulları',
+      sales: 'Satın alma bilgileri',
       contact: 'Destekle iletişime geç',
       copy: 'Adresi kopyala',
       copied: 'Kopyalandı',
@@ -1104,6 +1127,9 @@ var I18n = (function () {
     },
 
     hall: {
+      nocash: 'Çipler oyun parasıdır: nakde çevrilemez ve burada hiçbir şey kazanılamaz.',
+      moveLink: 'Çipler nasıl el değiştirir',
+      move: { title: 'Çipler nasıl el değiştirir', trade: 'Çipler oyuncular arasında takas edilemez ve satılamaz.', gift: 'Hediye çipe mal olur, çipi kimse almaz.', friends: 'Arkadaş masasında çipler, o masada oturan oyuncular arasında el değiştirir.', tokens: 'Jetonlar asla çipe dönüşmez.' },
       rooms: 'Odalar',
       playing: v => v.n + ' kişi oynuyor',
       pick: 'Bir oda seç',
@@ -1292,16 +1318,16 @@ var I18n = (function () {
 
     warn: {
       title: 'Göndermeden önce',
-      text: 'İletişim bilgilerini paylaşmak sana kalmış, ama tanımadığın kişilerle asla paylaşma. Amerikano çipleri asla alınıp satılamaz. Çip takası öneren herkesi şikâyet et.',
+      text: 'İletişim bilgilerini paylaşmak sana kalmış, ama tanımadığın kişilerle asla paylaşma. Çipler oyuncular arasında takas edilemez, mağazadaki çip paketleri dışında satılamaz. Çip takası öneren herkesi şikâyet et.',
       send: 'Yine de gönder',
       edit: 'Düzenle',
-      note: 'Diğer oyuncuların gönderdiği bağlantılara ve iletişim bilgilerine dikkat et. Çipler asla satılmaz.'
+      note: 'Diğer oyuncuların gönderdiği bağlantılara ve iletişim bilgilerine dikkat et. Çipler yalnızca mağazadaki çip paketleriyle satılır, oyuncular arasında asla.'
     },
 
     shop: {
       title: 'Mağaza',
       count: v => pl(v.n, { other: '# jeton' }),
-      tab: { tokens: 'Jetonlar', frame: 'Çerçeveler', plate: 'İsim levhaları', back: 'Kart arkaları', felt: 'Masa çuhaları', emote: 'İfadeler', vip: 'VIP' },
+      tab: { chips: 'Çipler', tokens: 'Jetonlar', frame: 'Çerçeveler', plate: 'İsim levhaları', back: 'Kart arkaları', felt: 'Masa çuhaları', emote: 'İfadeler', vip: 'VIP' },
       loading: 'Mağaza yükleniyor.',
       buyFor: v => 'Satın al: ' + v.name + ', ' + v.n,
       ask: v => v.n + ' karşılığında alınsın mı?',
@@ -1320,7 +1346,25 @@ var I18n = (function () {
       web: 'Jeton almak için iPhone uygulamasını kullan',
       guest: 'Satın almak için giriş yap. Çiplerin ve eşyaların seninle gelir.',
       earn: (v, t) => 'Bitirdiğin her çevrimiçi maç ' + t('shop.count', { n: v.n }) + ' kazandırır, günde en çok ' + v.cap + '. Bugün: ' + v.got + '/' + v.cap + '.',
-      rule: 'Jetonla yalnızca görünüm eşyaları alınır. Jeton asla çipe dönüşmez, çip de hiçbir zaman satılmaz.',
+      rule: 'Jetonla yalnızca görünüm eşyaları alınır; jeton asla çipe dönüşmez. Çipler yalnızca çip paketi olarak, yetişkinlere satılır.',
+      chipLine: 'Yetişkinler içindir. Çipler oyun parasıdır: nakde çevrilemez ve burada hiçbir şey kazanılamaz.',
+      chipCount: v => fmt(v.n) + ' çip',
+      chipsAdded: v => fmt(v.n) + ' çip' + ' hesabına eklendi.',
+      chipsWeb: 'Çip almak için iPhone uygulamasını kullan',
+      deny: { minor: 'Çip paketleri yetişkinler içindir.', closed: 'Çip paketleri bulunduğun yerde sunulmuyor.', refunds: 'Bu hesap için çip paketleri artık sunulmuyor.' },
+      sheet: {
+        title: 'Ödemeden önce',
+        price: v => v.name + ' için ' + v.price + ' ödeyeceksin; geçerli olduğu yerde vergiler dahildir.',
+        pay: 'Siparişi onaylamak, ödeme yükümlülüğü doğurur.',
+        now: 'Hemen teslim edilir. Teslim edildikten sonra cayma hakkın sona erer.',
+        refund: 'İadeleri satın aldığın mağaza yapar. İade edilen alım geri alınır: elinde kalan jetonlar silinir ve VIP sona erer.',
+        refundChips: 'İadeleri mağaza yapar. İade, çipleri geri alır. Çipleri oynadıysan bakiyen sıfırın altına inebilir ve borç ödenene kadar hiçbir masaya oturamazsın. İki iadeden sonra hesaba çip paketi satılmaz. Son 72 saatte alınan çipler arkadaş masalarında kullanılamaz.',
+        complain: 'Soru ve şikâyetler için: support@alazy.app. Türkiye’de ayrıca Tüketici Hakem Heyeti’ne başvurabilirsin.',
+        seller: 'Satıcı',
+        info: 'Ön bilgilendirme formu',
+        contract: 'Mesafeli satış sözleşmesi',
+        confirm: 'Onayla ve öde'
+      },
       emoNote: 'Her paket masa sohbetine dört ifade ekler, masadaki herkes görür.',
       pending: 'Onay bekleniyor. Onaylanınca jetonlar gelir.',
       bonus: v => '+' + v.n + '%',
@@ -1538,8 +1582,11 @@ var I18n = (function () {
     return lang === 'tr' ? base + page + '.html#tr' : base + 'legal/' + page + '-' + lang + '.html';
   }
 
+  // the preliminary information form and the distance sales contract, in Turkish for Turkish and English for everyone else
+  const sales = () => 'https://amerikano.pages.dev/legal/' + (lang === 'tr' ? 'sales-tr.html' : 'sales.html');
+
   return {
-    legal: legal, t: t, set: set, add: (c, tbl) => { S[c] = tbl; }, cap: cap, num: num, fmt: fmt, pl: pl,
+    legal: legal, sales: sales, t: t, set: set, add: (c, tbl) => { S[c] = tbl; }, cap: cap, num: num, fmt: fmt, pl: pl,
     pref: () => pref, lang: () => lang, loc: () => loc, codes: CODES, names: NAMES, S: S
   };
 })();

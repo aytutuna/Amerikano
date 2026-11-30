@@ -216,6 +216,7 @@
       out: 'Uitloggen',
       privacy: 'Privacybeleid',
       terms: 'Gebruiksvoorwaarden',
+      sales: 'Aankoopinformatie',
       contact: 'Contact met support',
       copy: 'Adres kopiëren',
       copied: 'Gekopieerd',
@@ -390,6 +391,9 @@
     },
 
     hall: {
+      nocash: 'Fiches zijn speelgeld: ze kunnen niet worden uitbetaald en hier valt niets te winnen.',
+      moveLink: 'Hoe fiches verplaatsen',
+      move: { title: 'Hoe fiches verplaatsen', trade: 'Fiches kunnen tussen spelers niet worden geruild of verkocht.', gift: 'Een cadeau kost fiches en niemand ontvangt ze.', friends: 'Aan een vriendentafel gaan fiches over van de ene speler naar de andere aan die tafel.', tokens: 'Tokens worden nooit fiches.' },
       rooms: 'Kamers',
       playing: v => v.n + ' aan het spelen',
       pick: 'Kies een kamer',
@@ -578,16 +582,16 @@
 
     warn: {
       title: 'Voor je verstuurt',
-      text: 'Of je contactgegevens deelt, bepaal je zelf, maar deel ze nooit met mensen die je niet kent. Amerikano-fiches kun je nooit kopen of verkopen. Meld iedereen die aanbiedt ze te ruilen.',
+      text: 'Of je contactgegevens deelt, bepaal je zelf, maar deel ze nooit met mensen die je niet kent. Fiches kunnen niet tussen spelers worden geruild en niet buiten de fichepakketten in de winkel worden verkocht. Meld iedereen die aanbiedt ze te ruilen.',
       send: 'Toch versturen',
       edit: 'Aanpassen',
-      note: 'Wees voorzichtig met links en contactgegevens van andere spelers. Fiches worden nooit verkocht.'
+      note: 'Wees voorzichtig met links en contactgegevens van andere spelers. Fiches worden alleen als fichepakket in de winkel verkocht, nooit tussen spelers.'
     },
 
     shop: {
       title: 'Winkel',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),
-      tab: { tokens: 'Tokens', frame: 'Lijsten', plate: 'Naamplaten', back: 'Kaartruggen', felt: 'Vilt', emote: 'Emotes', vip: 'VIP' },
+      tab: { chips: 'Fiches', tokens: 'Tokens', frame: 'Lijsten', plate: 'Naamplaten', back: 'Kaartruggen', felt: 'Vilt', emote: 'Emotes', vip: 'VIP' },
       loading: 'De winkel laden.',
       buyFor: v => 'Koop ' + v.name + ' voor ' + v.n,
       ask: v => 'Kopen voor ' + v.n + '?',
@@ -606,7 +610,25 @@
       web: 'Koop tokens in de iPhone-app',
       guest: 'Log in om te kopen. Je fiches en items gaan met je mee.',
       earn: (v, t) => 'Elke online partij die je afmaakt levert ' + t('shop.count', { n: v.n }) + ' op, tot ' + v.cap + ' per dag. Vandaag: ' + v.got + ' van ' + v.cap + '.',
-      rule: 'Met tokens koop je alleen cosmetica. Ze worden nooit fiches, en fiches worden nooit verkocht.',
+      rule: 'Met tokens koop je alleen cosmetica en ze worden nooit fiches. Fiches worden alleen als fichepakket verkocht, aan volwassenen.',
+      chipLine: 'Voor volwassenen. Fiches zijn speelgeld: ze kunnen niet worden uitbetaald en hier valt niets te winnen.',
+      chipCount: v => chips(v.n),
+      chipsAdded: v => chips(v.n) + ' toegevoegd.',
+      chipsWeb: 'Koop fiches in de iPhone-app',
+      deny: { minor: 'Fichepakketten zijn voor volwassenen.', closed: 'Fichepakketten zijn niet beschikbaar waar je bent.', refunds: 'Fichepakketten zijn niet meer beschikbaar voor dit account.' },
+      sheet: {
+        title: 'Voordat je betaalt',
+        price: v => 'Je koopt ' + v.name + ' voor ' + v.price + ', inclusief belasting waar die van toepassing is.',
+        pay: 'Door de bestelling te bevestigen verplicht je je tot betaling.',
+        now: 'Levering is direct. Zodra het binnen is, vervalt je herroepingsrecht voor de aankoop.',
+        refund: 'Terugbetalingen worden afgehandeld door de winkel waar je koopt. Een terugbetaalde aankoop wordt teruggedraaid: tokens die je nog hebt worden weggehaald en VIP eindigt.',
+        refundChips: 'Terugbetalingen worden door de winkel afgehandeld. Een terugbetaling haalt de fiches terug. Heb je ze al gespeeld, dan kan je saldo onder nul komen en kun je aan geen enkele tafel zitten tot het is aangezuiverd. Na twee terugbetalingen worden aan het account geen fichepakketten meer verkocht. Fiches die in de afgelopen 72 uur zijn gekocht, kun je niet gebruiken aan vriendentafels.',
+        complain: 'Vragen of klachten: support@alazy.app. In Turkije kun je je ook wenden tot het consumentenarbitragecomité.',
+        seller: 'Verkoper',
+        info: 'Formulier voor voorafgaande informatie',
+        contract: 'Overeenkomst op afstand',
+        confirm: 'Bevestigen en betalen'
+      },
       emoNote: 'Elk pakket voegt vier emotes toe aan de tafelchat, zichtbaar voor iedereen aan tafel.',
       pending: 'Wacht op goedkeuring. De tokens komen zodra het is goedgekeurd.',
       bonus: v => '+' + v.n + '%',

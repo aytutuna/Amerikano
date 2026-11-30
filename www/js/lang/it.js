@@ -215,6 +215,7 @@
       out: 'Esci',
       privacy: 'Informativa sulla privacy',
       terms: 'Condizioni d’uso',
+      sales: 'Informazioni sull’acquisto',
       contact: 'Contatta l’assistenza',
       copy: 'Copia indirizzo',
       copied: 'Copiato',
@@ -389,6 +390,9 @@
     },
 
     hall: {
+      nocash: 'Le fiches sono denaro di gioco: non si possono incassare e qui non si può vincere nulla.',
+      moveLink: 'Come si spostano le fiches',
+      move: { title: 'Come si spostano le fiches', trade: 'Le fiches non si possono scambiare né vendere tra giocatori.', gift: 'Un regalo costa fiches e nessuno le riceve.', friends: 'A un tavolo tra amici le fiches passano tra i giocatori seduti a quel tavolo.', tokens: 'Le gemme non diventano mai fiches.' },
       rooms: 'Sale',
       playing: v => v.n + ' in gioco',
       pick: 'Scegli una sala',
@@ -577,16 +581,16 @@
 
     warn: {
       title: 'Prima di inviare',
-      text: 'Condividere i tuoi contatti è una tua scelta, ma non darli mai a persone che non conosci. Le fiches di Amerikano non si possono comprare né vendere. Segnala chi si offre di scambiarle.',
+      text: 'Condividere i tuoi contatti è una tua scelta, ma non darli mai a persone che non conosci. Le fiches non si possono scambiare tra giocatori né vendere al di fuori dei pacchetti di fiches dello store. Segnala chi si offre di scambiarle.',
       send: 'Invia comunque',
       edit: 'Modifica',
-      note: 'Fai attenzione a link e contatti inviati da altri giocatori. Le fiches non si vendono mai.'
+      note: 'Fai attenzione a link e contatti inviati da altri giocatori. Le fiches si vendono solo nei pacchetti di fiches dello store, mai tra giocatori.'
     },
 
     shop: {
       title: 'Negozio',
       count: v => pl(v.n, { one: '# gemma', other: '# gemme' }),
-      tab: { tokens: 'Gemme', frame: 'Cornici', plate: 'Targhette', back: 'Dorsi', felt: 'Panni', emote: 'Emote', vip: 'VIP' },
+      tab: { chips: 'Fiches', tokens: 'Gemme', frame: 'Cornici', plate: 'Targhette', back: 'Dorsi', felt: 'Panni', emote: 'Emote', vip: 'VIP' },
       loading: 'Caricamento del negozio.',
       buyFor: v => 'Acquista ' + v.name + ' a ' + v.n,
       ask: v => 'Acquistare per ' + v.n + '?',
@@ -605,7 +609,25 @@
       web: 'Compra gemme nell\'app per iPhone',
       guest: 'Accedi per acquistare. Le tue fiches e i tuoi oggetti vengono con te.',
       earn: (v, t) => 'Ogni partita online che finisci ti dà ' + t('shop.count', { n: v.n }) + ', fino a ' + v.cap + ' al giorno. Oggi: ' + v.got + ' su ' + v.cap + '.',
-      rule: 'Le gemme servono solo per gli oggetti estetici. Non diventano mai fiches, e le fiches non si vendono mai.',
+      rule: 'Le gemme servono solo per gli oggetti estetici e non diventano mai fiches. Le fiches si vendono solo in pacchetti di fiches, agli adulti.',
+      chipLine: 'Per adulti. Le fiches sono denaro di gioco: non si possono incassare e qui non si può vincere nulla.',
+      chipCount: v => chips(v.n),
+      chipsAdded: v => 'Aggiunte: ' + chips(v.n) + '.',
+      chipsWeb: 'Compra le fiches nell’app per iPhone',
+      deny: { minor: 'I pacchetti di fiches sono per adulti.', closed: 'I pacchetti di fiches non sono disponibili dove ti trovi.', refunds: 'I pacchetti di fiches non sono più disponibili per questo account.' },
+      sheet: {
+        title: 'Prima di pagare',
+        price: v => 'Stai per acquistare ' + v.name + ' a ' + v.price + ', imposte incluse dove previsto.',
+        pay: 'Confermando l’ordine ti obblighi a pagare.',
+        now: 'La consegna è immediata. Una volta arrivato, il tuo diritto di recesso dall’acquisto termina.',
+        refund: 'I rimborsi sono gestiti dallo store in cui acquisti. Un acquisto rimborsato viene ritirato: le gemme che hai ancora vengono tolte e il VIP termina.',
+        refundChips: 'I rimborsi sono gestiti dallo store. Un rimborso ritira le fiches. Se le hai già giocate, il saldo può scendere sotto zero e non puoi sederti a nessun tavolo finché non è ripianato. Dopo due rimborsi, all’account non si vendono più pacchetti di fiches. Le fiches acquistate nelle ultime 72 ore non si possono usare ai tavoli tra amici.',
+        complain: 'Domande o reclami: support@alazy.app. In Turchia puoi rivolgerti anche al comitato di arbitrato dei consumatori.',
+        seller: 'Venditore',
+        info: 'Modulo di informazioni precontrattuali',
+        contract: 'Contratto di vendita a distanza',
+        confirm: 'Conferma e paga'
+      },
       emoNote: 'Ogni pacchetto aggiunge quattro emote alla chat del tavolo, visibili a tutti al tavolo.',
       pending: 'In attesa di approvazione. Le gemme arrivano appena approvato.',
       bonus: v => '+' + v.n + '%',
