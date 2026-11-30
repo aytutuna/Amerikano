@@ -93,8 +93,8 @@ const WORDS = {
     tr: ['doğum tarihi', 'Google', '2.500', 'hash', 'Resend', 'RevenueCat', 'Cloudflare', 'AdMob', '12 ay', '30 gün', '35 gün', '90 gün', 'bilgisayar oyuncuları', 'oyuncu numarası', 'çip alım satımı', '6698', '11. maddesi', 'Güney Kore']
   },
   terms: {
-    en: ['computer players', 'no cash value', 'Ontario', 'refund', 'South Korea', 'Turkey'],
-    tr: ['bilgisayar oyuncuları', 'Nakit değerleri yoktur', 'Tüketici Hakem Heyeti', '6502', 'Tüketici Mahkemesi', 'Güney Kore']
+    en: ['computer players', 'no cash value', 'Ontario', 'refund', 'South Korea', 'Turkey', 'Chip packs are the one exception', 'Washington State or Kentucky', '72 hours', '/legal/sales.html'],
+    tr: ['bilgisayar oyuncuları', 'Nakit değerleri yoktur', 'Tüketici Hakem Heyeti', '6502', 'Tüketici Mahkemesi', 'Güney Kore', 'Çip paketleri', 'Washington Eyaleti', '72 saat', '/legal/sales-tr.html']
   }
 };
 for (const page of ['privacy', 'terms']) {
@@ -126,6 +126,16 @@ for (const page of ['privacy', 'terms']) {
       if (!fs.existsSync(path.join(root, 'www', m[1]))) fail(f + ' links to ' + m[1] + ', which is not in www');
     }
   }
+}
+
+// the two forms shown before every purchase: the information form and the distance sales contract, in English and in Turkish
+for (const [f, code] of [['www/legal/sales.html', 'en'], ['www/legal/sales-tr.html', 'tr']]) {
+  const h = read(f);
+  for (const w of ['Alazy Inc.', '99 Earl St, Kingston, ON K7L 2G8', 'support@alazy.app', 'id="info"', 'id="contract"']) if (!h.includes(w)) fail(f + ' lacks: ' + w);
+  if (!part(h, code)) fail(f + ' lacks its ' + code + ' section');
+  if (/ALAZY INC|Aytu/.test(h)) fail(f + ' names the company in capitals or a person');
+  if (code === 'tr' && /Ontario|Kanada mahkeme/.test(h)) fail(f + ' names Ontario or a Canadian court');
+  for (const m of h.matchAll(/href="(\/[^"#]*)"/g)) if (!fs.existsSync(path.join(root, 'www', m[1]))) fail(f + ' links to ' + m[1] + ', which is not in www');
 }
 
 // the page that deletes an account on the web: English and Turkish, each with the controls the script looks for, and nothing inline
