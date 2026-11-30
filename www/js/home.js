@@ -455,9 +455,11 @@ var UI = (function () {
   function purse(me) {
     const b = raw('pq', () => profile());
     b.dataset.k = 'chips';
-    b.setAttribute('aria-label', t('pf.chips') + ' ' + fmt(me.chips));
+    // a debt after a refund shows as a negative balance
+    const net = me.chips - (me.debt || 0);
+    b.setAttribute('aria-label', t('pf.chips') + ' ' + fmt(net));
     b.appendChild(Cards.icon('i-chip', 'chip'));
-    b.appendChild(node('b', '', fmt(me.chips)));
+    b.appendChild(node('b', '', fmt(net)));
     b.appendChild(node('i', 'add', '+'));
     return b;
   }
@@ -850,7 +852,7 @@ var UI = (function () {
       left.appendChild(top);
 
       const stats = node('dl', 'stats');
-      for (const [k, v] of [['chips', fmt(me.chips)], ['games', fmt(me.games)], ['wins', fmt(me.wins)]]) {
+      for (const [k, v] of [['chips', fmt(me.chips - (me.debt || 0))], ['games', fmt(me.games)], ['wins', fmt(me.wins)]]) {
         const d = node('div');
         d.appendChild(node('dt', '', t('pf.' + k)));
         d.appendChild(node('dd', '', v));

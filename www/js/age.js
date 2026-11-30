@@ -22,10 +22,9 @@ var Age = (function () {
   async function start() {
     const p = plug();
     if (!p || !Account.has()) return;
-    let need = Date.now() - last() > GAP;
-    if (!need) {
-      try { need = !!(await p.required()).required && !last(); } catch (e) {}
-    }
+    // the first start asks only where the system requires it, otherwise the first visit to the Chips tab does
+    let need = false;
+    try { need = last() ? Date.now() - last() > GAP : !!(await p.required()).required; } catch (e) {}
     if (need) ask();
   }
 

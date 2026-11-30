@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { test, expect, guest, fakeStore, sql } = require('./fixtures');
+const { test, expect, guest, fakeStore, sql, place } = require('./fixtures');
 
 const out = path.join(__dirname, 'out');
 
@@ -83,7 +83,8 @@ for (const v of variants) {
     await sheet('tokens', '.sw .shop-top');
     // an adult with an account in a place where chips are sold: the Chips tab, and the sheet before a purchase
     const id = await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
-    sql("UPDATE players SET apple = 'test-' || id, country = 'CA' WHERE id = '" + id + "'");
+    sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + id + "'");
+    place(page, 'CA');
     await page.evaluate(() => Account.refresh());
     await page.locator('[data-k=tokens]').dispatchEvent('click');
     const first = page.locator('.sheet .itile').first();

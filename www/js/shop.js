@@ -73,6 +73,23 @@ var Shop = (function () {
     ask = '';
     load().then(() => UI.redraw(), () => {});
     link();
+    help();
+  }
+
+  // A chip pack the store charged for was refused: only the buyer can ask Apple for the money back, so the next app open says how,
+  // once for each refused purchase (the server counts them until it is told).
+  let helping = false;
+  async function help() {
+    if (helping) return;
+    helping = true;
+    try {
+      const me = await Account.refresh();
+      if (!me || !me.refundAsk) return;
+      Sheet.open({ kind: 'center', title: t('shop.title'), body: node('p', '', t('shop.askApple')), actions: [{ label: t('close'), kind: 'primary' }] });
+      await Account.call('POST', '/api/shop/told');
+    } catch (e) { /* asked again at the next start */ } finally {
+      helping = false;
+    }
   }
 
   // the day's VIP chips: the server answers with the shop as it is after
@@ -290,7 +307,7 @@ var Shop = (function () {
     } catch (e) {
       busy = false;
       // Ask to Buy: the parent has to approve, and the webhook credits the tokens then
-      if (String(e && (e.code || (e.data && e.data.code))) === '20') msg = t('shop.pending');
+      if (String(e && (e.code || (e.data && e.data.code))) === '20') msg = t(Catalog.chipsOf(product) ? 'shop.pendingChips' : product === Catalog.VIP ? 'shop.pendingVip' : product === Catalog.PASS ? 'shop.pendingPass' : 'shop.pending');
       else if (!cancelled(e)) msg = t('shop.failed');
       return draw();
     }
@@ -403,6 +420,13 @@ var Shop = (function () {
       bal.appendChild(Cards.icon('i-token', 'chip'));
       bal.appendChild(node('b', '', t('shop.count', { n: state ? state.tokens : me.tokens || 0 })));
       top.appendChild(bal);
+      if (chipsOn()) {
+        // chips less what is owed after a refund, so a debt shows as a negative balance
+        const purse = node('span', 'shop-bal');
+        purse.appendChild(Cards.icon('i-chip', 'chip'));
+        purse.appendChild(node('b', '', fmt(Account.me().chips - (Account.me().debt || 0))));
+        top.appendChild(purse);
+      }
       const list = node('div', 'tabs sub');
       list.setAttribute('role', 'tablist');
       for (const k of tabs()) {

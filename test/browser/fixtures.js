@@ -24,6 +24,15 @@ let ips = Math.floor(Math.random() * 15000);
 
 const test = base.test.extend({
   page: async ({ page }, use) => {
+    // the test server reads the place of a call from headers, which a browser cannot send; place() sets them on every call of the page
+    await page.route('**/api/**', route => {
+      const h = Object.assign({}, route.request().headers());
+      if (page.place) {
+        h['x-country'] = page.place.country;
+        if (page.place.state) h['x-region'] = page.place.state;
+      }
+      return route.fallback({ headers: h });
+    });
     // the server lets one address make three guests a minute, so each guest comes from its own address, as in the server suite
     await page.route('**/api/guest', route => route.continue({ headers: Object.assign({}, route.request().headers(), { 'cf-connecting-ip': '10.1.' + Math.floor(++ips / 250) + '.' + (ips % 250) }) }));
     const errors = [];
@@ -38,6 +47,11 @@ const test = base.test.extend({
     base.expect(errors, 'errors in the page').toEqual([]);
   },
 });
+
+// where the page's calls come from, as a country and an optional US state code
+function place(page, country, state) {
+  page.place = { country: country, state: state };
+}
 
 // the date of birth the sign-in page asks for: nothing is preset, so each part is picked and the date confirmed
 async function pickBorn(page, iso) {
@@ -108,4 +122,4 @@ async function confirmSale(page) {
   await sale.locator('.sh-acts .btn.primary').click();
 }
 
-module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql };
+module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place };

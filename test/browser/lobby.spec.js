@@ -1,4 +1,4 @@
-const { test, expect, guest, signedIn, sql } = require('./fixtures');
+const { test, expect, guest, signedIn, sql, place } = require('./fixtures');
 
 const idOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
 
@@ -43,8 +43,7 @@ test('a VIP subscriber collects the day\'s chips beside the daily bonus', async 
     body: JSON.stringify({ event: { type: 'INITIAL_PURCHASE', app_user_id: id, product_id: 'com.aytutuna.amerikano.vip.monthly', transaction_id: 'vip-' + id, original_transaction_id: 'o-vip-' + id, environment: 'SANDBOX', expiration_at_ms: Date.now() + 10 * 86400000 } }),
   });
   expect(r.ok).toBeTruthy();
-  // a browser has no country in the test server, so the place is set by hand
-  sql("UPDATE players SET country = 'CA' WHERE id = '" + id + "'");
+  place(page, 'CA');
   await page.reload();
   const b = page.locator('[data-k=vipchips]');
   await expect(b).toContainText('VIP chips +');

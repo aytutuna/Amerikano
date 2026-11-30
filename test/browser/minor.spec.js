@@ -1,4 +1,4 @@
-const { test, expect, guest, signedIn, fakeStore, sql } = require('./fixtures');
+const { test, expect, guest, signedIn, fakeStore, sql, place } = require('./fixtures');
 
 const line = 'Chips are play money: they cannot be cashed out and nothing here can be won.';
 
@@ -8,7 +8,8 @@ async function minor(page) {
   await signedIn(page, 1);
   const id = await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
   const born = new Date(Date.now() - 15 * 365.25 * 86400000).toISOString().slice(0, 10);
-  sql("UPDATE players SET country = 'CA', born = '" + born + "' WHERE id = '" + id + "'");
+  place(page, 'CA');
+  sql("UPDATE players SET born = '" + born + "' WHERE id = '" + id + "'");
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
 }

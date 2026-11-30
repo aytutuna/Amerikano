@@ -1,13 +1,15 @@
-const { test, expect, guest, signedIn, fakeStore, confirmSale, sql } = require('./fixtures');
+const { test, expect, guest, signedIn, fakeStore, confirmSale, sql, place } = require('./fixtures');
 
 const idOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
 
-// an adult with an account, in a place where chips are sold; a browser has no country in the test server, so it is set by hand
+// an adult with an account, in a place where chips are sold
 async function adult(page) {
   await guest(page);
   await signedIn(page, 1);
   const id = await idOf(page);
-  sql("UPDATE players SET country = 'CA' WHERE id = '" + id + "'");
+  place(page, 'CA');
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
   return id;
 }
 
@@ -80,7 +82,7 @@ test('no Chips tab for a guest, a minor or a Kentucky session', async ({ page })
   const id = await idOf(page);
   // the admin spec empties the list, so it is put back the way the migration leaves it
   sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('chipsoff', 'US-WA,US-KY')");
-  sql("UPDATE players SET country = 'US', state = 'US-KY' WHERE id = '" + id + "'");
+  place(page, 'US', 'KY');
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
   await page.click('[data-k=tokens]');
@@ -89,10 +91,72 @@ test('no Chips tab for a guest, a minor or a Kentucky session', async ({ page })
   await page.evaluate(() => Sheet.closeAll());
 
   const born = new Date(Date.now() - 15 * 365.25 * 86400000).toISOString().slice(0, 10);
-  sql("UPDATE players SET country = 'CA', state = NULL, born = '" + born + "' WHERE id = '" + id + "'");
+  place(page, 'CA');
+  sql("UPDATE players SET born = '" + born + "' WHERE id = '" + id + "'");
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
   await page.click('[data-k=tokens]');
   await expect(page.locator('.sheet .shop .tab').first()).toHaveText('VIP');
   await expect(tabs(page).filter({ hasText: /^Chips$/ })).toHaveCount(0);
+});
+
+test('a debt after a refund shows as a negative balance in the lobby, the profile and the shop', async ({ page }) => {
+  await fakeStore(page);
+  const id = await adult(page);
+  sql("UPDATE players SET chips = 0, debt = 300 WHERE id = '" + id + "'");
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  await expect(page.locator('[data-k=chips]')).toContainText('-300');
+  await page.click('[data-k=tokens]');
+  await expect(page.locator('.sheet .shop-top')).toContainText('-300');
+  await page.evaluate(() => Sheet.closeAll());
+  await page.click('[data-k=chips]');
+  await expect(page.locator('.sheet dl.stats')).toContainText('-300');
+});
+
+// the app's age plugin, as the system answers it
+async function ageStore(page, required) {
+  await page.addInitScript(r => {
+    window.__ages = 0;
+    window.Capacitor.isNativePlatform = () => true;
+    window.Capacitor.Plugins.Age = { required: async () => ({ required: r }), ask: async () => { window.__ages++; return { range: 'adult', source: 'test' }; } };
+  }, required);
+}
+
+test('the age question waits for the Chips tab unless the system requires it at the start', async ({ page }) => {
+  await fakeStore(page);
+  await ageStore(page, false);
+  await adult(page);
+  await page.evaluate(() => Age.start());
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => localStorage.getItem('amerikano.ageAsked'))).toBeNull();
+  await page.click('[data-k=tokens]');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('amerikano.ageAsked'))).not.toBeNull();
+});
+
+test('the age question is asked at the first start where the system requires it', async ({ page }) => {
+  await fakeStore(page);
+  await ageStore(page, true);
+  await adult(page);
+  await page.evaluate(() => Age.start());
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('amerikano.ageAsked'))).not.toBeNull();
+});
+
+test('a refused chip pack bought through Apple tells the buyer how to ask for a refund, once', async ({ page }) => {
+  await fakeStore(page);
+  const id = await adult(page);
+  const born = new Date(Date.now() - 15 * 365.25 * 86400000).toISOString().slice(0, 10);
+  sql("UPDATE players SET born = '" + born + "' WHERE id = '" + id + "'");
+  const r = await fetch(process.env.AMK_API + '/api/rc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: process.env.AMK_HOOK },
+    body: JSON.stringify({ event: { type: 'NON_RENEWING_PURCHASE', app_user_id: id, product_id: 'com.aytutuna.amerikano.chips.8000', transaction_id: 'ask-' + id, environment: 'PRODUCTION', store: 'APP_STORE' } }),
+  });
+  expect(r.ok).toBeTruthy();
+  await page.reload();
+  await expect(page.locator('.sheet')).toContainText('reportaproblem.apple.com');
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  await page.waitForTimeout(1000);
+  await expect(page.locator('.sheet')).toHaveCount(0);
 });
