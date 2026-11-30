@@ -165,14 +165,16 @@ export async function takeBack(db, id, amount, ref, opts = {}) {
 }
 
 // What a refund of a deleted account left, put back on the account that signs in with the same identity: the refund count, and the
-// debt as a refund would take it (out of what the account holds, the rest owed).
+// debt as a refund would take it (out of what the account holds, the rest owed). All identities of the deleted account share one
+// group, so the debt comes back once whichever of them signs in first; the rows stay, pointing at the account that holds it now, so a
+// refund that comes later reaches that account at once.
 async function restoreMoney(db, id, h) {
-  const row = await db.prepare('SELECT refunds, debt FROM money_ids WHERE hash = ? AND until > ?').bind(h, Date.now()).first();
+  const row = await db.prepare('SELECT refunds, debt, grp FROM money_ids WHERE hash = ? AND until > ?').bind(h, Date.now()).first();
   if (!row) return;
-  const gone = db.prepare('DELETE FROM money_ids WHERE hash = ?1 AND refunds = ?2 AND debt = ?3').bind(h, row.refunds, row.debt);
+  const mark = db.prepare('UPDATE money_ids SET refunds = 0, debt = 0, owner = ?1 WHERE grp = ?2 AND EXISTS (SELECT 1 FROM money_ids m WHERE m.hash = ?3 AND m.grp = ?2 AND m.refunds = ?4 AND m.debt = ?5)').bind(id, row.grp, h, row.refunds, row.debt);
   const count = db.prepare('UPDATE players SET refunds = refunds + ?1 WHERE id = ?2 AND changes() > 0').bind(row.refunds, id);
-  if (row.debt > 0) await takeBack(db, id, row.debt, 'restore:' + h, { pre: [gone], also: [count] });
-  else await db.batch([gone, count]);
+  if (row.debt > 0) await takeBack(db, id, row.debt, 'restore:' + row.grp, { pre: [mark], also: [count] });
+  else await db.batch([mark, count]);
 }
 
 // The bonus for the first time an identity is attached to any account. It pays once: the hash stays in linked_ids when the account is
@@ -692,10 +694,11 @@ export async function erase(env, p, ctx) {
   if (p.google) idh.push(await hash('google:' + p.google));
   const recent = (await db.prepare("SELECT tx, chips FROM purchases WHERE player = ? AND kind = 'chips' AND refunded = 0 AND env IS NOT 'SANDBOX' AND at > ?").bind(p.id, now - 90 * DAY).all()).results;
   const owed = idh.length && (p.debt > 0 || p.refunds > 0 || recent.length);
+  const grp = random(8);
   const partners = owed && recent.length ? JSON.stringify((await db.prepare("SELECT DISTINCT b.player FROM match_seat a JOIN match_seat b ON b.match = a.match AND b.player <> a.player WHERE a.player = ? AND a.kind = 'friend' AND a.at > ? AND b.fake = 0").bind(p.id, now - 7 * DAY).all()).results.map(r => r.player)) : null;
   await db.batch([
-    ...idh.length && (p.debt > 0 || p.refunds > 0) ? idh.map(h => db.prepare('INSERT OR REPLACE INTO money_ids (hash, refunds, debt, until) VALUES (?, ?, ?, ?)').bind(h, p.refunds, p.debt, now + 365 * DAY)) : [],
-    ...owed ? recent.map(r => db.prepare('INSERT OR REPLACE INTO gone_tx (tx, hash, chips, until, partners) VALUES (?, ?, ?, ?, ?)').bind(r.tx, idh[0], r.chips, now + 90 * DAY, partners)) : [],
+    ...owed ? idh.map(h => db.prepare('INSERT OR REPLACE INTO money_ids (hash, refunds, debt, until, grp, owner) VALUES (?, ?, ?, ?, ?, NULL)').bind(h, p.refunds, p.debt, now + 365 * DAY, grp)) : [],
+    ...owed ? recent.map(r => db.prepare('INSERT OR REPLACE INTO gone_tx (tx, hash, chips, until, partners, grp) VALUES (?, ?, ?, ?, ?, ?)').bind(r.tx, idh[0], r.chips, now + 90 * DAY, partners, grp)) : [],
     ...ids.map(h => db.prepare('INSERT OR IGNORE INTO banned_ids (hash, at) VALUES (?, ?)').bind(h, Date.now())),
     ...ids.map(h => db.prepare('INSERT OR IGNORE INTO kept_ids (player, hash) VALUES (?, ?)').bind(p.id, h)),
     ...(keep ? [db.prepare('INSERT OR REPLACE INTO kept (player, until) VALUES (?, ?)').bind(p.id, Date.now() + 365 * 86400000)] : []),

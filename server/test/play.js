@@ -8422,7 +8422,7 @@ async function goneSec() {
   const back = await signIn(s1);
   const r1 = row(back);
   assert.deepStrictEqual([r1.chips, r1.debt, r1.refunds], [0, 2500, 1], 'the count and the debt come back, out of the chips of the new account');
-  assert.strictEqual(kept(s1), undefined, 'and are not put back twice');
+  assert.deepStrictEqual([kept(s1).refunds, kept(s1).debt], [0, 0], 'and are not put back twice');
   console.log('gone: a refunded account deleted and made again with the same identity has its count and debt back');
 
   // an account with nothing to hold against it leaves nothing
@@ -8440,7 +8440,7 @@ async function goneSec() {
   sql("INSERT INTO match_seat (match, code, kind, stake, player, fake, seat, at) VALUES ('gm1', 'AAAA', 'friend', 100, " + who(ex) + ", 0, 0, " + Date.now() + "), ('gm1', 'AAAA', 'friend', 100, " + who(mate) + ", 0, 1, " + Date.now() + ")");
   await call('DELETE', '/api/me', ex);
   assert.strictEqual(sql("SELECT chips FROM gone_tx WHERE tx = 'g-2'")[0].chips, 8000, 'the purchase of the last 90 days is kept');
-  assert.strictEqual(kept(s2), undefined, 'with nothing owed yet');
+  assert.deepStrictEqual(kept(s2) && [kept(s2).refunds, kept(s2).debt], [0, 0], 'with nothing owed yet, only the place to find the account again');
   assert.strictEqual((await refundOf({ id: ex.id }, 8000, 'g-2')).status, 200);
   assert.deepStrictEqual(kept(s2) && [kept(s2).refunds, kept(s2).debt], [1, 8000]);
   const late = flagsOf('g-2');
@@ -8464,6 +8464,36 @@ async function goneSec() {
   assert.strictEqual((await adm('POST', 'unban', ADMIN, { id: bad.id }, addr())).status, 200);
   assert.strictEqual(sql("SELECT count(*) AS n FROM banned_ids WHERE hash = '" + sha('google:' + s3) + "'")[0].n, 0, 'the ban is lifted');
   assert.deepStrictEqual(kept(s3) && [kept(s3).refunds, kept(s3).debt], [1, 7500], 'the refund record stays');
+
+  // the identity is back before the refund: the live account pays at once, and once
+  const s4 = sub();
+  const old = await signIn(s4);
+  await call('GET', '/api/me', old, undefined, undefined, where('CA'));
+  await buy(old, 8000, 'g-4');
+  await call('DELETE', '/api/me', old);
+  const live = await signIn(s4);
+  assert.strictEqual(row(live).chips, 5000);
+  assert.strictEqual((await refundOf({ id: old.id }, 8000, 'g-4')).status, 200);
+  assert.deepStrictEqual([row(live).chips, row(live).debt, row(live).refunds], [0, 3000, 1], 'the refund reaches the account that has the identity now');
+  accounted(live);
+  await refundOf({ id: old.id }, 8000, 'g-4');
+  assert.deepStrictEqual([row(live).debt, row(live).refunds], [3000, 1], 'once');
+  await call('DELETE', '/api/me', live);
+  const third = await signIn(s4);
+  assert.deepStrictEqual([row(third).chips, row(third).debt, row(third).refunds], [2000, 0, 1], 'a second deletion carries the debt on and a second sign-in restores it');
+
+  // two identities on one deleted account: the debt comes back once, whichever signs in first
+  const s5 = sub();
+  const duo = await signIn(s5);
+  await call('GET', '/api/me', duo, undefined, undefined, where('CA'));
+  sql("UPDATE players SET apple = 'duo-" + s5 + "', apple_refresh = 'rf', apple_client = 'cl', chips = 0, debt = 4000, refunds = 1 WHERE id = " + who(duo));
+  await call('DELETE', '/api/me', duo);
+  const rows = sql("SELECT hash, refunds, debt FROM money_ids WHERE hash IN ('" + sha('google:' + s5) + "', '" + sha('apple:duo-' + s5) + "')");
+  assert.deepStrictEqual(rows.map(x => [x.refunds, x.debt]), [[1, 4000], [1, 4000]], 'a row for each identity');
+  const duo2 = await signIn(s5);
+  assert.deepStrictEqual([row(duo2).chips, row(duo2).debt, row(duo2).refunds], [1000, 0, 1], 'restored once');
+  assert.deepStrictEqual(sql("SELECT refunds, debt FROM money_ids WHERE hash = '" + sha('apple:duo-' + s5) + "'")[0], { refunds: 0, debt: 0 }, 'the other identity has nothing left to restore');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE player = " + who(duo2) + " AND ref LIKE 'restore:%'")[0].n, 1);
   stub.close();
   console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
 }
