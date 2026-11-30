@@ -348,7 +348,7 @@ async function friends() {
     assert.strictEqual((p.xp - 10 * rounds - p.wins * 30) % 5, 0, who + ' xp parts');
     const view = (acc === accA ? a : bs).st;
     const net = change(100, 5, view.players[0].chips);
-    const bonus = acc === accA ? 2000 : 0;
+    const bonus = acc === accA ? 400 : 0;
     assert.strictEqual(p.chips, 5000 + net + bonus, who + ' chips after escrow, fee and payout');
     assert.strictEqual(view.res.net, net, who + ' result in the view');
     assert.deepStrictEqual([p.tokens, view.res.tok], [2, 2], who + ' earned tokens for the match');
@@ -715,32 +715,41 @@ async function accounts() {
   assert.strictEqual(me.chips, 5000);
   assert.strictEqual(me.level, 1);
   assert.strictEqual(me.to, 100);
-  assert.deepStrictEqual(me.daily, { ready: true, streak: 0, reward: 750 });
+  assert.deepStrictEqual(me.daily, { ready: true, streak: 0, day: 1, reward: 500, next: [700, 900, 1100, 1300, 1500, 1700] });
   assert.strictEqual(me.bailout, false);
   assert.strictEqual(me.avatar.length, 4);
   console.log('guest', acc.id.slice(0, 8), 'seed', me.seed, 'avatar', me.avatar.join());
 
   const back = days => sql("UPDATE players SET daily_at = daily_at - " + days * 86400000 + " WHERE id = '" + acc.id + "'");
   let r = await call('POST', '/api/daily', acc);
-  assert.strictEqual(r.body.chips, 5750);
+  assert.strictEqual(r.body.chips, 5500);
   assert.strictEqual(r.body.daily.ready, false);
   assert.strictEqual(r.body.daily.streak, 1);
   assert.strictEqual((await call('POST', '/api/daily', acc)).status, 409);
   console.log('daily claimed once, second claim refused');
   back(1);
   r = await call('POST', '/api/daily', acc);
-  assert.strictEqual(r.body.chips, 5750 + 1000);
+  assert.strictEqual(r.body.chips, 5500 + 700);
   assert.strictEqual(r.body.daily.streak, 2);
   back(3);
   r = await call('POST', '/api/daily', acc);
-  assert.strictEqual(r.body.daily.streak, 1);
-  assert.strictEqual(r.body.chips, 5750 + 1000 + 750);
+  assert.strictEqual(r.body.daily.streak, 1, 'two missed days take four days back, never below day 1');
+  assert.strictEqual(r.body.chips, 5500 + 700 + 500);
   sql("UPDATE players SET streak = 7 WHERE id = '" + acc.id + "'");
   back(1);
   r = await call('POST', '/api/daily', acc);
   assert.strictEqual(r.body.daily.streak, 7);
-  assert.strictEqual(r.body.chips, 5750 + 1000 + 750 + 2250);
-  console.log('streak grows, resets after a missed day, caps at 7');
+  assert.strictEqual(r.body.chips, 5500 + 700 + 500 + 1700);
+  sql("UPDATE players SET streak = 5 WHERE id = '" + acc.id + "'");
+  back(2);
+  r = await call('POST', '/api/daily', acc);
+  assert.strictEqual(r.body.daily.streak, 4, 'claimed day 5, skipped one day: day 4');
+  sql("UPDATE players SET streak = 7 WHERE id = '" + acc.id + "'");
+  back(4);
+  r = await call('POST', '/api/daily', acc);
+  assert.strictEqual(r.body.daily.streak, 2, 'three missed days from day 7 land on day 2');
+  assert.strictEqual(r.body.chips, 5500 + 700 + 500 + 1700 + 1100 + 700);
+  console.log('streak grows, loses two days for each missed day, caps at 7');
 
   assert.strictEqual((await call('POST', '/api/bailout', acc)).status, 409);
   sql("UPDATE players SET chips = 200 WHERE id = '" + acc.id + "'");
@@ -761,7 +770,7 @@ async function accounts() {
   assert.strictEqual(race.filter(x => x.status === 200).length, 1);
   assert.deepStrictEqual([count('daily'), count('bailout')], [1, 1]);
   assert.strictEqual((await call('GET', '/api/me', racer)).body.chips, 1000);
-  assert.strictEqual(sql("SELECT sum(delta) AS n FROM chip_log WHERE player = '" + racer.id + "' AND reason <> 'start'")[0].n, 750 + 800);
+  assert.strictEqual(sql("SELECT sum(delta) AS n FROM chip_log WHERE player = '" + racer.id + "' AND reason <> 'start'")[0].n, 500 + 800);
   console.log('daily and bailout fired together pay once');
 
   r = await call('POST', '/api/avatar', acc, { avatar: [8, 6, 15, 8] });
@@ -782,8 +791,8 @@ async function accounts() {
   assert.strictEqual(rolls.filter(x => x.status === 200).length, 0);
 
   const rows = sql("SELECT delta, reason FROM chip_log WHERE player = '" + acc.id + "' ORDER BY id");
-  assert.deepStrictEqual(rows.map(x => x.reason), ['start', 'daily', 'daily', 'daily', 'daily', 'bailout']);
-  assert.deepStrictEqual(rows.map(x => x.delta), [5000, 750, 1000, 750, 2250, 800]);
+  assert.deepStrictEqual(rows.map(x => x.reason), ['start', 'daily', 'daily', 'daily', 'daily', 'daily', 'daily', 'bailout']);
+  assert.deepStrictEqual(rows.map(x => x.delta), [5000, 500, 700, 500, 1700, 1100, 700, 800]);
 
   assert.strictEqual((await call('DELETE', '/api/me', acc)).status, 200);
   assert.strictEqual((await call('GET', '/api/me', acc)).status, 401);
@@ -2614,7 +2623,7 @@ async function pool() {
   firsts.forEach((m, n) => {
     for (const p of m.players.slice(1)) {
       assert(rich.includes(p.pid), 'only personas with enough chips are picked');
-      assert.strictEqual(p.bank, 100000 + 3 * 750 - hold(runs[n].stake, 4) - feeFor(runs[n].stake), 'the days since the last top-up are paid before what is held and the fee are taken');
+      assert.strictEqual(p.bank, 100000 + 3 * 1700 - hold(runs[n].stake, 4) - feeFor(runs[n].stake), 'the days since the last top-up are paid before what is held and the fee are taken');
       ids.push(p.pid);
     }
   });
@@ -3608,11 +3617,11 @@ async function cupPoor() {
   h.ws.close();
 }
 
-// Humans enter and personas fill the rest. Nothing moves at the first tables, and the final pays 50/25/15/10 of eight buy-ins.
+// Humans enter and personas fill the rest. Nothing moves at the first tables, and the final pays 50/25/15/10 of 90 % of eight buy-ins.
 // With six humans one leaves right after the start: it is let go at once, gets no prize, and its share stays unpaid.
 async function cupRun(n, buy = 1000) {
   const sharp = buy === 1000 ? 1 : 2;
-  const prizes = [4, 2, 1.2, 0.8].map(x => x * buy);
+  const prizes = [3600, 1800, 1080, 720].map(x => x * buy / 1000);
   const hs = [];
   const finals = new Set();
   const probes = [];
@@ -3750,7 +3759,7 @@ async function cupRun(n, buy = 1000) {
   assert(flowRows >= (n === 2 ? 2 : 1), 'the tournament wrote its flow rows');
   const after = sql('SELECT sum(chips) AS n FROM personas WHERE id IN (' + ids() + ')')[0].n;
   paid += after - snap.rows.reduce((n, r) => n + r.chips, 0);
-  const unpaid = 8 * buy - paid;
+  const unpaid = 72 * buy / 10 - paid;
   assert(n === 6 ? [0, ...prizes].includes(unpaid) : unpaid === 0, 'the pool was paid out, less the share of a leaver: ' + unpaid);
   sql('UPDATE players SET chips = chips + 5000 WHERE id = ' + who(a.acc));
   const free = a.h.next(m => m.t === 'seated');
@@ -3914,7 +3923,7 @@ async function shop(rc) {
   const a = await guest();
   const b = await guest();
   assert.strictEqual((await call('GET', '/api/shop')).status, 401);
-  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false });
+  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false, vipChips: { open: false, ready: false, amount: 0 }, pass: { offer: false, until: 0, held: false } });
   link(b);
   assert.strictEqual((await shopOf(b)).signed, true, 'an account with an identity is signed in');
   sql("UPDATE players SET apple = NULL WHERE id = '" + b.id + "'");
@@ -4653,16 +4662,11 @@ async function cap() {
   const acc = link(await guest());
   const day = Math.floor(Date.now() / DAY);
   const match = async () => {
-    const c = client('/ws/new');
-    await c.ready;
-    c.send({ t: 'create', auth: acc.auth, players: 3, games: 3, stake: 100 });
-    const done = played(c);
-    await c.next(m => m.t === 'joined');
-    c.send({ t: 'start' });
-    await within(done, 120000, 'match');
+    const t = await quickAt(acc, 100);
+    await within(t.done, 240000, 'match');
     await sleep(500);
-    const end = c.st;
-    c.ws.close();
+    const end = t.r.st;
+    t.h.ws.close();
     return end;
   };
   sql('UPDATE players SET earn_day = ' + day + ', earned = 20 WHERE id = ' + who(acc));
@@ -4674,7 +4678,16 @@ async function cap() {
   const s = await shopOf(acc);
   assert.deepStrictEqual([s.tokens, s.earned, end.res.tok], [2, 2, 2], 'a new day starts from zero');
   assert.deepStrictEqual(sql('SELECT delta, reason FROM token_log WHERE player = ' + who(acc)), [{ delta: 2, reason: 'match' }]);
-  console.log('shop: 2 tokens a finished match, 20 a day');
+  // a friend table pays xp and chips but no tokens, with or without a stake
+  sql('UPDATE players SET earn_day = ' + (day - 1) + ', earned = 0, pub_games = 10 WHERE id = ' + who(acc));
+  const xp = sql('SELECT xp FROM players WHERE id = ' + who(acc))[0].xp;
+  const fr = await friendAt(acc, 3, 100);
+  await within(fr.done, 240000, 'friend match');
+  await sleep(500);
+  assert(sql('SELECT xp FROM players WHERE id = ' + who(acc))[0].xp > xp, 'the friend match paid xp');
+  assert.deepStrictEqual([(await shopOf(acc)).tokens, fr.r.st.res.tok], [2, undefined], 'and no tokens');
+  fr.r.ws.close();
+  console.log('shop: 2 tokens a finished public match, 20 a day, none at a friend table');
 }
 
 async function dms() {
@@ -5513,8 +5526,8 @@ async function push() {
   const everyone = [d1, d2, d3, n1, n2, n3, n4, d4, n5].flatMap(p => p.tokens);
   const hit = () => [...f.apns, ...f.fcm].filter(m => everyone.includes(m.token)).map(m => m.token).sort();
   assert.deepStrictEqual(hit(), [d1.tokens[0], d2.tokens[0], d3.tokens[0], d4.tokens[0]].sort(), 'ready, evening until 22:00, switched on; only the device in its evening');
-  assert.deepStrictEqual(to(f.apns, d1.tokens[0])[0].body, { aps: { alert: { title: 'Günlük bonus', body: '1.500 çiplik günlük bonusun hazır.' }, sound: 'default' }, t: 'daily' });
-  assert.deepStrictEqual(to(f.fcm, d2.tokens[0])[0].message.notification, { title: 'Daily bonus', body: 'Your daily bonus of 750 chips is ready.' });
+  assert.deepStrictEqual(to(f.apns, d1.tokens[0])[0].body, { aps: { alert: { title: 'Günlük bonus', body: '1.100 çiplik günlük bonusun hazır.' }, sound: 'default' }, t: 'daily' });
+  assert.deepStrictEqual(to(f.fcm, d2.tokens[0])[0].message.notification, { title: 'Daily bonus', body: 'Your daily bonus of 500 chips is ready.' });
   assert.deepStrictEqual(to(f.fcm, d2.tokens[0])[0].message.data, { t: 'daily' });
   seen.push(...f.apns, ...f.fcm);
   await tick(now + 60000);
@@ -8455,6 +8468,173 @@ async function goneSec() {
   console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
 }
 
+// ---- VIP's daily chips and the season pass product ----
+
+const PASS = 'com.aytutuna.amerikano.pass';
+const drop = () => {
+  const d = new Date();
+  return Math.ceil(40000 / new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate());
+};
+const month = () => {
+  const d = new Date();
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+};
+// a paid VIP month that ends in ten days, as a store sends it; more goes into the event
+const vipMonth = (acc, tx, more) => hook(event('INITIAL_PURCHASE', acc, VIP, tx, Object.assign({ expiration_at_ms: Date.now() + 10 * DAY, environment: 'PRODUCTION', store: 'APP_STORE', original_transaction_id: 'o-' + tx }, more)));
+const claimVip = (acc, c) => call('POST', '/api/shop/vipchips', acc, {}, undefined, c || where('CA'));
+
+async function vipchipsSec() {
+  const day = Math.floor(Date.now() / DAY);
+  assert([1291, 1334, 1380, 1429].includes(drop()), 'a month of 31, 30, 29 or 28 days gives 1,291, 1,334, 1,380 or 1,429 chips: ' + drop());
+
+  // one a day, and the log says so
+  const a = await buyer();
+  assert.deepStrictEqual((await call('GET', '/api/shop', a, undefined, undefined, where('CA'))).body.vipChips, { open: true, ready: false, amount: drop() }, 'nothing to collect without VIP');
+  assert.strictEqual((await claimVip(a)).body.error, 'vip', 'and nothing to collect');
+  await vipMonth(a, 'vc-a');
+  assert.deepStrictEqual((await call('GET', '/api/shop', a, undefined, undefined, where('CA'))).body.vipChips, { open: true, ready: true, amount: drop() });
+  const before = row(a).chips;
+  assert.strictEqual((await claimVip(a)).status, 200);
+  assert.strictEqual(row(a).chips, before + drop());
+  assert.deepStrictEqual(sql("SELECT delta, reason, ref FROM chip_log WHERE player = " + who(a) + " AND reason = 'vip'"), [{ delta: drop(), reason: 'vip', ref: 'vip:' + day }]);
+  assert.deepStrictEqual(sql('SELECT day, sub FROM vip_drops WHERE player = ' + who(a)), [{ day: day, sub: 'o-vc-a' }], 'the drop is written under the subscription');
+  const again = await claimVip(a);
+  assert.deepStrictEqual([again.status, again.body.error], [409, 'claimed'], 'a second claim the same day');
+  assert.strictEqual((await shopOf(a)).vipChips.ready, false);
+  const race = await Promise.all(Array.from({ length: 4 }, () => claimVip(a)));
+  assert(race.every(x => x.status === 409), 'and a burst');
+  assert.strictEqual(row(a).chips, before + drop());
+  // yesterday's drop is no bar to today's
+  sql('UPDATE vip_drops SET day = day - 1 WHERE player = ' + who(a));
+  sql("UPDATE chip_log SET ref = 'vip:" + (day - 1) + "' WHERE player = " + who(a) + " AND reason = 'vip'");
+  assert.strictEqual((await claimVip(a)).status, 200);
+  assert.strictEqual(row(a).chips, before + 2 * drop(), 'a new day pays again');
+  accounted(a);
+
+  // a subscription restored onto a second account the same day pays nothing there
+  const b = await buyer();
+  await vipMonth(b, 'vc-a');
+  assert.strictEqual(sql("SELECT player FROM purchases WHERE tx = 'vc-a'")[0].player, b.id, 'the month moved');
+  const bb = row(b).chips;
+  assert.strictEqual((await claimVip(b)).body.error, 'claimed', 'the subscription already paid today');
+  assert.strictEqual(row(b).chips, bb);
+
+  // a grace period and a trial pay nothing
+  const c = await buyer();
+  await vipMonth(c, 'vc-c');
+  sql("UPDATE purchases SET until = " + (Date.now() - 1000) + " WHERE tx = 'vc-c'");
+  sql('UPDATE players SET vip_until = ' + (Date.now() + DAY) + ' WHERE id = ' + who(c));
+  assert.strictEqual((await claimVip(c)).body.error, 'vip', 'grace pays no chips');
+  assert.strictEqual((await shopOf(c)).vipChips.ready, false);
+  const t = await buyer();
+  await vipMonth(t, 'vc-t', { period_type: 'TRIAL', price: 0 });
+  assert.strictEqual((await claimVip(t)).body.error, 'vip', 'a trial pays none');
+
+  // a minor and a closed place see no button and get no chips
+  const kid = await buyer();
+  await vipMonth(kid, 'vc-k');
+  sql("UPDATE players SET born = '" + bornAge(15) + "' WHERE id = " + who(kid));
+  assert.deepStrictEqual([(await claimVip(kid)).status, (await claimVip(kid)).body.error], [403, 'minor']);
+  assert.strictEqual((await shopOf(kid)).vipChips.open, false);
+  const wa = await buyer('US', 'WA');
+  await vipMonth(wa, 'vc-w');
+  assert.deepStrictEqual([(await claimVip(wa, where('US', 'WA'))).status, (await claimVip(wa, where('US', 'WA'))).body.error], [403, 'closed']);
+  assert.strictEqual((await call('GET', '/api/shop', wa, undefined, undefined, where('US', 'WA'))).body.vipChips.open, false);
+  const nowhere = await member();
+  await vipMonth(nowhere, 'vc-n');
+  assert.strictEqual((await claimVip(nowhere, {})).body.error, 'closed', 'an unknown place is closed too');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'vip' AND player IN (" + [kid, wa, nowhere].map(who).join(',') + ')')[0].n, 0);
+  // two refunds do not close them
+  const r2 = await buyer();
+  await vipMonth(r2, 'vc-r');
+  sql('UPDATE players SET refunds = 3 WHERE id = ' + who(r2));
+  assert.strictEqual((await claimVip(r2)).status, 200, 'refunds keep the drops');
+
+  // a debt is repaid first
+  const d = await buyer();
+  await vipMonth(d, 'vc-d');
+  sql('UPDATE players SET chips = 0, debt = 5000 WHERE id = ' + who(d));
+  sql('DELETE FROM chip_log WHERE player = ' + who(d));
+  sql('INSERT INTO chip_log (player, delta, reason, at, ref) VALUES (' + who(d) + ", -5000, 'refund', " + Date.now() + ", 'seed:vc-d')");
+  assert.strictEqual((await claimVip(d)).status, 200);
+  assert.deepStrictEqual([row(d).chips, row(d).debt], [0, 5000 - drop()], 'the drop pays the debt before the balance');
+  accounted(d);
+
+  // a refunded month takes its drops back, and counts as a refund
+  const e = await buyer();
+  await vipMonth(e, 'vc-e');
+  const e0 = row(e).chips;
+  await claimVip(e);
+  assert.strictEqual((await hook(event('CANCELLATION', e, VIP, 'vc-e', { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'PRODUCTION', expiration_at_ms: Date.now() + 10 * DAY }))).status, 200);
+  assert.deepStrictEqual([row(e).chips, row(e).refunds], [e0, 1], 'the drops are taken back');
+  assert.deepStrictEqual(flagsOf('vc-e:vip').map(x => [x.kind, x.x]), [['refund', drop()]]);
+  accounted(e);
+
+  // a sandbox drop is marked and a wipe takes it
+  const s = await buyer();
+  await vipMonth(s, 'vc-s', { environment: 'SANDBOX' });
+  const s0 = row(s).chips;
+  await claimVip(s);
+  assert.strictEqual(sql("SELECT env FROM chip_log WHERE player = " + who(s) + " AND reason = 'vip'")[0].env, 'SANDBOX');
+  assert.strictEqual((await adm('POST', 'wipe', ADMIN, { id: s.id, confirm: true }, addr())).status, 200);
+  assert.strictEqual(row(s).chips, s0, 'the wipe takes the sandbox drop back');
+  accounted(s);
+  console.log('vipchips: one drop a day, the month sized to its days, debt repaid first, none in grace or a trial, for a minor or a closed place; refunds and wipes take them back');
+}
+
+async function passSec(rc) {
+  const set = value => adm('POST', 'settings', ADMIN, { key: 'pass', value: value });
+  const passBuy = (acc, tx, more) => hook(event('NON_RENEWING_PURCHASE', acc, PASS, tx, Object.assign({ environment: 'PRODUCTION', store: 'APP_STORE', original_transaction_id: 'o-' + tx }, more)));
+  const a = await buyer();
+  assert.deepStrictEqual((await shopOf(a)).pass, { offer: false, until: 0, held: false }, 'not offered while the setting is 0');
+  assert.strictEqual((await checkOf(a, PASS)).body.ok, true, 'a check passes for the pass');
+  const start = row(a).chips;
+  assert.strictEqual((await passBuy(a, 'ps-1')).status, 200);
+  const pr = sql("SELECT kind, tokens, until, product FROM purchases WHERE tx = 'ps-1'")[0];
+  assert.deepStrictEqual(pr, { kind: 'pass', tokens: 0, until: month(), product: PASS });
+  assert.strictEqual(row(a).pass_until, month(), 'the pass runs to the end of the month');
+  assert.deepStrictEqual([(await shopOf(a)).tokens, row(a).chips], [0, start], 'no tokens or chips come with it');
+  await passBuy(a, 'ps-1');
+  assert.deepStrictEqual([row(a).pass_until, sql("SELECT count(*) AS n FROM purchases WHERE tx = 'ps-1'")[0].n], [month(), 1], 'the same purchase counts once');
+  assert.deepStrictEqual((await shopOf(a)).pass, { offer: false, until: month(), held: true });
+
+  // a refund ends it, a reversal gives it back, and it does not count as a chip refund
+  assert.strictEqual((await hook(event('CANCELLATION', a, PASS, 'ps-1', { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'PRODUCTION' }))).status, 200);
+  assert.deepStrictEqual([row(a).pass_until, row(a).refunds, sql("SELECT refunded FROM purchases WHERE tx = 'ps-1'")[0].refunded], [null, 0, 1]);
+  await hook(event('REFUND_REVERSED', a, PASS, 'ps-1', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(a).pass_until, sql("SELECT refunded FROM purchases WHERE tx = 'ps-1'")[0].refunded], [month(), 0]);
+
+  // two in a month: a refund of one leaves the other standing
+  await passBuy(a, 'ps-2');
+  await hook(event('CANCELLATION', a, PASS, 'ps-2', { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'PRODUCTION' }));
+  assert.strictEqual(row(a).pass_until, month(), 'the first purchase still holds the month');
+
+  // a refund that comes before its purchase blocks it
+  const b = await buyer();
+  await hook(event('CANCELLATION', b, PASS, 'ps-3', { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'PRODUCTION' }));
+  await passBuy(b, 'ps-3');
+  assert.strictEqual(row(b).pass_until, null);
+
+  // the sync brings one the webhook never delivered
+  const c = await buyer();
+  rc.subs[c.id] = { [PASS]: [{ id: 'z', store_transaction_id: 'ps-4', is_sandbox: false }] };
+  assert.strictEqual((await call('POST', '/api/shop/sync', c)).status, 200);
+  assert.strictEqual(row(c).pass_until, month());
+
+  // VIP holds the pass through its paid months
+  const v = await buyer();
+  assert.strictEqual((await shopOf(v)).pass.held, false);
+  await vipMonth(v, 'ps-v');
+  assert.deepStrictEqual((await shopOf(v)).pass, { offer: false, until: 0, held: true });
+
+  // the setting turns the offer on
+  assert.strictEqual((await set('1')).status, 200);
+  assert.strictEqual((await shopOf(b)).pass.offer, true);
+  assert.strictEqual((await set('0')).status, 200);
+  assert.strictEqual((await shopOf(b)).pass.offer, false);
+  console.log('pass: a purchase sets the end of the month once, a refund clears it, VIP holds it, the shop offers it only when the setting is on');
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -8578,6 +8758,8 @@ process.on('unhandledRejection', e => {
   await sec('chips', () => chipsSec(rc));
   await sec('fresh', () => freshSec());
   await sec('gone', () => goneSec());
+  await sec('vipchips', () => vipchipsSec());
+  await sec('pass', () => passSec(rc));
   rc.server.close();
   rs.server.close();
   const bad = only.filter(x => !names.has(x));
