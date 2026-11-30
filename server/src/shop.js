@@ -51,6 +51,40 @@ export async function vipChips(env, p) {
   return await closed(env, p) ? 'closed' : null;
 }
 
+// The paid VIP period a drop comes from: the unrefunded month with the latest end that has not ended and paid tokens (a trial or a grace
+// period pays nothing). sub is its subscription's original transaction id, which a restore onto another account keeps.
+const period = (db, id, now) => db.prepare('SELECT coalesce(orig, tx) AS sub, env FROM purchases WHERE player = ? AND product = ? AND refunded = 0 AND tokens > 0 AND until > ? AND at <= ? ORDER BY until DESC LIMIT 1').bind(id, Catalog.VIP, now, now).first();
+
+// 40,000 chips a month in daily drops: the month's days divide it, rounded up
+export function dropSize(now = Date.now()) {
+  const d = new Date(now);
+  return Math.ceil(40000 / new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate());
+}
+
+// what the VIP chips button shows: open says whether they are paid to this player at all (an adult in an open place), ready whether
+// today's drop is there to collect
+async function dropView(env, p, now) {
+  if (await vipChips(env, p)) return { open: false, ready: false, amount: 0 };
+  const sub = isVip(p, now) && await period(env.DB, p.id, now);
+  const day = Math.floor(now / DAY);
+  const taken = sub && await env.DB.prepare('SELECT 1 FROM vip_drops WHERE day = ?1 AND (sub = ?2 OR player = ?3)').bind(day, sub.sub, p.id).first();
+  return { open: true, ready: !!sub && !taken, amount: dropSize(now) };
+}
+
+// The day's VIP drop, once per day and per subscription. The drop row, the chips (the debt first) and the log go in one batch.
+async function drop(env, p) {
+  const now = Date.now();
+  const why = await vipChips(env, p);
+  if (why) return fail(why, 403);
+  const sub = await period(env.DB, p.id, now);
+  if (!sub) return fail('vip', 403);
+  const day = Math.floor(now / DAY);
+  if (await env.DB.prepare('SELECT 1 FROM vip_drops WHERE day = ?1 AND (sub = ?2 OR player = ?3)').bind(day, sub.sub, p.id).first()) return fail('claimed', 409);
+  const pre = env.DB.prepare('INSERT OR IGNORE INTO vip_drops (day, sub, player) VALUES (?, ?, ?)').bind(day, sub.sub, p.id);
+  if (!await credit(env.DB, p.id, dropSize(now), 'vip', 'vip:' + day, { set: {}, where: 'changes() > 0', args: [], pre: [pre], env: sub.env })) return fail('claimed', 409);
+  return null;
+}
+
 async function view(env, id) {
   const db = env.DB;
   const p = await player(db, id);
@@ -61,8 +95,17 @@ async function view(env, id) {
   return json({
     tokens: p.tokens, owned: results.map(r => r.item).concat(vip ? Catalog.ITEMS.filter(i => i.vip).map(i => i.id) : []), worn: worn(p),
     vipUntil: vip ? p.vip_until : 0, signed: signedIn(p),
-    earned: p.earn_day === Math.floor(Date.now() / DAY) ? p.earned : 0, cap: Catalog.DAILY, chips: !await chipsOpen(env, p)
+    earned: p.earn_day === Math.floor(Date.now() / DAY) ? p.earned : 0, cap: Catalog.DAILY, chips: !await chipsOpen(env, p),
+    vipChips: await dropView(env, p, Date.now()), pass: await passView(env, p)
   });
+}
+
+// The season pass is not offered while the admin setting is 0; a pass runs to the end of its month, and VIP holds it through its paid months.
+export const hasPass = (p, now = Date.now()) => p.pass_until > now || isVip(p, now);
+
+async function passView(env, p) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'pass'").first();
+  return { offer: !!row && row.value === '1', until: p.pass_until > Date.now() ? p.pass_until : 0, held: hasPass(p) };
 }
 
 // what this account has bought, newest first, for the parent view; refunded ones are marked
@@ -113,7 +156,13 @@ const envOf = e => e === 'SANDBOX' || e === 'PRODUCTION' ? e : null;
 const countryOf = c => typeof c === 'string' && /^[A-Z]{2}$/.test(c) ? c : null;
 const storeOf = s => typeof s === 'string' && /^[A-Za-z_]{3,20}$/.test(s) ? s.toUpperCase() : null;
 const origOf = s => typeof s === 'string' && s && s.length <= 100 ? s : null;
-const kindOf = product => product === Catalog.VIP ? 'vip' : Catalog.chipsOf(product) ? 'chips' : 'tokens';
+const kindOf = product => product === Catalog.VIP ? 'vip' : product === Catalog.PASS ? 'pass' : Catalog.chipsOf(product) ? 'chips' : 'tokens';
+
+// the first moment of the next UTC month: a pass bought now runs to it
+const monthEnd = at => {
+  const d = new Date(at);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+};
 
 // The purchase row of one store transaction. agreed is the time of the buyer's confirmation of this product in the hour before.
 function rowStmt(db, id, product, tx, tokens, until, o) {
@@ -178,11 +227,14 @@ async function take(env, id, product, tx, o) {
     if (vip) await move(db, tx, old, id, o.until);
     return vip;
   }
-  const until = vip ? o.until || 0 : 0;
+  const pass = product === Catalog.PASS;
+  // a repeated pass event keeps the end its first purchase got
+  const until = vip ? o.until || 0 : pass ? old ? old.until : monthEnd(Date.now()) : 0;
   const tokens = o.paid === false ? 0 : worth(product);
   const row = rowStmt(db, id, product, tx, tokens, until, o);
   const post = [db.prepare('UPDATE purchases SET country = ?1 WHERE tx = ?2 AND country IS NULL AND ?1 IS NOT NULL').bind(countryOf(o.country), tx)];
   if (vip) post.push(db.prepare('UPDATE players SET vip_until = MAX(vip_until, ?1) WHERE id = ?2 AND ?1 > 0 AND EXISTS (SELECT 1 FROM purchases WHERE tx = ?3 AND player = ?2 AND refunded = 0)').bind(until, id, tx));
+  if (pass) post.push(db.prepare('UPDATE players SET pass_until = MAX(coalesce(pass_until, 0), ?1) WHERE id = ?2 AND EXISTS (SELECT 1 FROM purchases WHERE tx = ?3 AND player = ?2 AND refunded = 0)').bind(until, id, tx));
   const given = tokens > 0 && await db.prepare('SELECT 1 FROM token_log WHERE ref = ?').bind('rc:' + tx).first();
   if (tokens > 0 && !given) await grantTokens(db, id, tokens, 'purchase', 'rc:' + tx, undefined, { env: envOf(o.env), pre: [row], guard: 'EXISTS (SELECT 1 FROM purchases WHERE tx = ? AND player = ? AND refunded = 0)', args: [tx, id], post: post });
   else await db.batch([row, ...post]);
@@ -227,6 +279,7 @@ async function refund(db, tx, id, product, until) {
   }
   if (r.refunded) return r.player;
   if (r.product === Catalog.VIP) await vipBack(db, r);
+  if (r.product === Catalog.PASS) await passBack(db, r);
   const given = await db.prepare('SELECT player, delta FROM token_log WHERE ref = ?').bind('rc:' + tx).first();
   for (let i = 0; i < 3; i++) {
     const p = given && await player(db, given.player);
@@ -237,6 +290,11 @@ async function refund(db, tx, id, product, until) {
   }
   await db.prepare("INSERT INTO flags (kind, a, b, x, y, at) SELECT 'refund', ?1, ?2, ?3, 0, ?4 WHERE NOT EXISTS (SELECT 1 FROM flags WHERE kind = 'refund' AND b = ?2)").bind(given.player, tx, given.delta, Date.now()).run();
   return r.player;
+}
+
+// A refunded pass ends the pass it gave, unless another pass bought in the same month still stands
+async function passBack(db, r) {
+  await db.prepare('UPDATE players SET pass_until = NULL WHERE id = ?1 AND pass_until = ?2 AND NOT EXISTS (SELECT 1 FROM purchases WHERE player = ?1 AND product = ?3 AND refunded = 0 AND until = ?2 AND tx <> ?4)').bind(r.player, r.until, Catalog.PASS, r.tx).run();
 }
 
 // What a refund of a chip pack does, together in one batch so a repeated event counts once: the purchase turns refunded, the whole pack
@@ -305,6 +363,7 @@ async function reverse(db, tx) {
   const took = await db.prepare('SELECT player, delta FROM token_log WHERE ref = ?').bind('refund:' + tx).first();
   if (took) await grantTokens(db, took.player, -took.delta, 'reversed', 'reversed:' + tx);
   if (r.product === Catalog.VIP && r.until > Date.now()) await extend(db, r.player, r.until);
+  if (r.product === Catalog.PASS && r.until > Date.now()) await db.prepare('UPDATE players SET pass_until = MAX(coalesce(pass_until, 0), ?1) WHERE id = ?2').bind(r.until, r.player).run();
 }
 
 // A chip refund that was reversed: the pack counts again, the chips come back (the debt is repaid first) and the refund is not counted.
@@ -396,7 +455,7 @@ async function pack(env, e) {
   const id = String(e.app_user_id);
   const product = strip(e.product_id);
   const chips = Catalog.chipsOf(product);
-  if (!tx || !(Catalog.amount(product) || chips) || !ID.test(id)) return;
+  if (!tx || !(Catalog.amount(product) || chips || product === Catalog.PASS) || !ID.test(id)) return;
   // a refund of a chip pack can come after the account is gone
   if (!await player(db, id) && !(chips && e.type === 'CANCELLATION')) return;
   if (e.type === 'INITIAL_PURCHASE' || e.type === 'NON_RENEWING_PURCHASE') await take(env, id, product, tx, { env: e.environment, country: e.country_code, store: e.store, orig: e.original_transaction_id });
@@ -451,7 +510,7 @@ async function sync(env, p) {
   const list = sub.non_subscriptions || {};
   for (const key of Object.keys(list)) {
     const product = strip(key);
-    if (!(Catalog.amount(product) || Catalog.chipsOf(product)) || !Array.isArray(list[key])) continue;
+    if (!(Catalog.amount(product) || Catalog.chipsOf(product) || product === Catalog.PASS) || !Array.isArray(list[key])) continue;
     for (const t of list[key]) {
       // only the store's own transaction id is the one the webhook carries; RevenueCat's own would credit twice
       const tx = t && t.store_transaction_id;
@@ -479,6 +538,7 @@ export async function shop(request, env) {
   if (path === '/api/shop/buy') err = await buy(env.DB, p, request);
   else if (path === '/api/shop/wear') err = await wear(env.DB, p, request);
   else if (path === '/api/shop/sync') err = await sync(env, p);
+  else if (path === '/api/shop/vipchips') err = await drop(env, p);
   else return fail('nope', 404);
   return err || view(env, p.id);
 }
