@@ -63,7 +63,9 @@ const BORN = '1990-01-01';
 async function call(method, path, acc, body, origin, extra) {
   // an account link() made has no Apple token to answer with, so it goes back to a guest before it is deleted
   if (method === 'DELETE' && path === '/api/me' && acc) sql("UPDATE players SET apple = NULL WHERE id = '" + acc.id + "' AND apple LIKE 'test-%'");
-  const headers = Object.assign({ 'Content-Type': 'application/json' }, extra);
+  // a call is made from Canada unless it says otherwise; an empty object says it comes from nowhere known
+  const here = extra && Object.keys(extra).length === 0 || extra && 'X-Country' in extra ? {} : { 'X-Country': 'CA' };
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, here, extra);
   if (acc) headers.Authorization = 'Bearer ' + acc.id + '.' + acc.secret;
   if (origin) headers.Origin = origin;
   // guests are rate limited per address
@@ -3923,7 +3925,7 @@ async function shop(rc) {
   const a = await guest();
   const b = await guest();
   assert.strictEqual((await call('GET', '/api/shop')).status, 401);
-  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false, vipChips: { open: false, ready: false, amount: 0 }, pass: { offer: false, until: 0, held: false } });
+  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false, vipChips: { open: true, ready: false, amount: drop() }, pass: { offer: false, until: 0, held: false } });
   link(b);
   assert.strictEqual((await shopOf(b)).signed, true, 'an account with an identity is signed in');
   sql("UPDATE players SET apple = NULL WHERE id = '" + b.id + "'");
@@ -4461,20 +4463,22 @@ async function country() {
   assert.strictEqual(await chips(a, 'TR'), true, 'and open in Turkey until the list says otherwise');
   assert.deepStrictEqual(place(a), { country: 'TR', state: null }, 'the country is taken from the call');
   assert.strictEqual((await set('TR,US-WA,US-KY')).status, 200);
-  assert.strictEqual(await chips(a), false, 'the next call sees the list, with no restart');
+  assert.strictEqual(await chips(a, 'TR'), false, 'the next call sees the list, with no restart');
   const b = await member();
   assert.strictEqual(await chips(b, 'DE'), true, 'other countries are not affected');
   assert.strictEqual((await set('TR,DE')).status, 200);
-  assert.deepStrictEqual([await chips(a), await chips(b)], [false, false]);
+  assert.deepStrictEqual([await chips(a, 'TR'), await chips(b, 'DE')], [false, false]);
   assert.strictEqual((await set('')).status, 200);
-  assert.deepStrictEqual([await chips(a), await chips(b)], [true, true], 'removing it opens the packs again');
+  assert.deepStrictEqual([await chips(a, 'TR'), await chips(b, 'DE')], [true, true], 'removing it opens the packs again');
   // the player cannot move it
-  assert.strictEqual((await call('POST', '/api/region', a, { region: 'am' })).status, 200);
-  assert.strictEqual((await call('POST', '/api/region', a, { region: 'eu', country: 'US' })).status, 200);
+  assert.strictEqual((await call('POST', '/api/region', a, { region: 'am' }, undefined, where('TR'))).status, 200);
+  assert.strictEqual((await call('POST', '/api/region', a, { region: 'eu', country: 'US' }, undefined, where('TR'))).status, 200);
   assert.strictEqual(place(a).country, 'TR', 'POST /api/region leaves the country alone');
-  // a code that is not a country is ignored, /api/me refreshes it as well, and it follows the player on the road
-  for (const x of ['XX', 'tr1', '']) await call('GET', '/api/me', a, undefined, undefined, { 'X-Country': x });
-  assert.strictEqual(place(a).country, 'TR');
+  // a code that is not a country leaves the place unknown, /api/me refreshes it as well, and it follows the player on the road
+  for (const x of ['XX', 'tr1', '']) {
+    await call('GET', '/api/me', a, undefined, undefined, { 'X-Country': x });
+    assert.deepStrictEqual(place(a), { country: null, state: null }, 'no usable country: ' + x);
+  }
   await call('GET', '/api/me', a, undefined, undefined, { 'X-Country': 'CA' });
   assert.strictEqual(place(a).country, 'CA');
   // a purchase the store already took is never refused by the switch
@@ -4482,22 +4486,22 @@ async function country() {
   assert.strictEqual((await hook(event('NON_RENEWING_PURCHASE', a, PACK(500), 'cty-1', { country_code: 'CA' }))).status, 200);
   assert.deepStrictEqual([(await shopOf(a)).tokens, sql("SELECT country FROM purchases WHERE tx = 'cty-1'")[0].country], [500, 'CA'], 'the switch only closes the offer, and the store country is kept on the purchase');
 
-  // US states: the state comes with the US call, a US call without one keeps the last, and the list takes US-XX entries
+  // US states: the state comes with the US call, a US call without one reads as unknown, and the list takes US-XX entries
   assert.strictEqual((await set('US-WA,US-KY')).status, 200);
   assert.strictEqual(await chips(a, 'US', 'TX'), true);
   assert.deepStrictEqual(place(a), { country: 'US', state: 'US-TX' });
   assert.strictEqual(await chips(a, 'US', 'WA'), false, 'Washington is off from the start');
   assert.strictEqual(place(a).state, 'US-WA');
   assert.strictEqual(await chips(a, 'US', 'KY'), false, 'so is Kentucky');
-  assert.strictEqual(await chips(a, 'US'), false, 'a US call with no state keeps the last one');
-  assert.strictEqual(place(a).state, 'US-KY');
-  await chips(a, 'US', 'TX');
+  assert.strictEqual(await chips(a, 'US'), false, 'a US call with no state reads as unknown');
+  assert.strictEqual(place(a).state, null);
   assert.strictEqual((await set('US-TX')).status, 200);
-  assert.strictEqual(await chips(a), false, 'a state is closed by its own entry');
-  assert.strictEqual(await chips(b), true, 'and only that state');
+  assert.strictEqual(await chips(a, 'US', 'TX'), false, 'a state is closed by its own entry');
+  assert.strictEqual(await chips(a, 'US', 'OR'), true, 'and only that state');
+  assert.strictEqual(await chips(b, 'DE'), true);
   await chips(a, 'CA');
   assert.deepStrictEqual(place(a), { country: 'CA', state: null }, 'a state is dropped with the US');
-  assert.strictEqual(await chips(a), true);
+  assert.strictEqual(await chips(a, 'CA'), true);
   const lost = await member();
   await call('GET', '/api/me', lost, undefined, undefined, where('US'));
   assert.deepStrictEqual(place(lost), { country: 'US', state: null });
@@ -4609,10 +4613,9 @@ async function minors() {
   setBorn(kid, bornAge(15));
   const none = await member();
   setBorn(none, null);
-  // chip packs also need a known place, which the last call stores
-  sql("UPDATE players SET country = 'CA' WHERE id IN (" + [adult, kid, none].map(who).join(', ') + ')');
-  const chips = async acc => (await shopOf(acc)).chips;
-  const ads = async acc => (await call('GET', '/api/me', acc)).body.ads;
+  // chip packs also need a known place, which every call carries
+  const chips = async acc => (await call('GET', '/api/shop', acc, undefined, undefined, where('CA'))).body.chips;
+  const ads = async acc => (await call('GET', '/api/me', acc, undefined, undefined, where('CA'))).body.ads;
   assert.deepStrictEqual([await chips(adult), await chips(kid), await chips(none)], [true, false, false]);
   assert.deepStrictEqual([await ads(adult), await ads(kid), await ads(none)], [{ personal: true }, { personal: false }, { personal: false }]);
   setBorn(kid, bornAge(18));
