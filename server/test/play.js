@@ -351,7 +351,7 @@ async function friends() {
     const bonus = acc === accA ? 400 : 0;
     assert.strictEqual(p.chips, 5000 + net + bonus, who + ' chips after escrow, fee and payout');
     assert.strictEqual(view.res.net, net, who + ' result in the view');
-    assert.deepStrictEqual([p.tokens, view.res.tok], [2, 2], who + ' earned tokens for the match');
+    assert.deepStrictEqual([p.tokens, view.res.tok], [0, undefined], who + ' earned no tokens at a friend table');
     if (acc === accA) {
       assert.strictEqual(p.level, 2, 'level up');
       assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'level' AND player = '" + acc.id + "'")[0].n, 1);
