@@ -265,7 +265,7 @@
         if (to < hi(l)) return;
         l++;
         put(label, t('end.level', { n: l }));
-        put(bonus, t('end.bonus', { n: fmt(1000 * l) }));
+        put(bonus, t('end.bonus', { n: fmt(200 * l) }));
         bonus.classList.add('pop');
         label.classList.remove('pop');
         void label.offsetWidth;

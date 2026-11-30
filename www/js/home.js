@@ -473,7 +473,32 @@ var UI = (function () {
     return d;
   }
 
-  // seven days in a row; a missed day starts the count again
+  // the VIP chips of the day, when the account is a subscriber in a place where they are paid
+  function vipDrop(me) {
+    const v = Shop.vipChips();
+    if (!v || !v.open || !me.vipUntil) return null;
+    const wrap = node('div', 'vipdrop');
+    if (!v.ready) {
+      wrap.appendChild(node('p', 'note', t('pf.vipDone')));
+      return wrap;
+    }
+    const b = button(t('pf.vipChips', { n: fmt(v.amount) }), 'plain', () => {
+      b.disabled = true;
+      Shop.collect().then(() => {
+        $('live').textContent = t('pf.got', { n: fmt(v.amount) });
+        redraw();
+      }, e => {
+        b.disabled = false;
+        if (e.status !== 409) return notice(t('net.err.lost'));
+        redraw();
+      });
+    });
+    b.dataset.k = 'vipchips';
+    wrap.appendChild(b);
+    return wrap;
+  }
+
+  // seven days in a row; a missed day takes the streak back two days
   function daily(me) {
     const d = me.daily;
     const card = node('section', 'paper daily' + (d.ready ? ' ready' : ''));
@@ -485,17 +510,25 @@ var UI = (function () {
     head.appendChild(rew);
     card.appendChild(head);
     const days = node('ol', 'days');
-    const done = d.ready ? Math.min(d.streak + 1, 7) - 1 : d.streak;
+    const done = d.ready ? d.day - 1 : d.streak;
     for (let i = 0; i < 7; i++) {
       const li = node('li', i < done ? 'got' : d.ready && i === done ? 'now' : '');
       if (i < done) li.appendChild(Cards.icon('i-check', 'ic'));
-      else li.appendChild(node('span', '', i + 1));
+      else {
+        li.appendChild(node('span', '', i + 1));
+        // the server sends the pay of the day to claim and of the six after it; earlier days are past
+        const pay = i + 1 === d.day ? d.reward : d.next[i - d.day];
+        if (pay) li.appendChild(node('small', '', fmt(pay)));
+      }
       li.setAttribute('aria-label', t('pf.streakDay', { n: i + 1 }));
       days.appendChild(li);
     }
     card.appendChild(days);
     if (d.ready) card.appendChild(claim(me, 'primary', false));
     else card.appendChild(node('p', 'note', t('pf.dailyDone')));
+    card.appendChild(node('p', 'note', t('pf.dailyNote')));
+    const vd = vipDrop(me);
+    if (vd) card.appendChild(vd);
     return card;
   }
 
@@ -1286,7 +1319,7 @@ var UI = (function () {
       b.appendChild(node('b', 'plaque', short(buy)));
       b.appendChild(fullOval());
       const meta = node('span', 'rmeta');
-      meta.appendChild(node('b', '', t('cup.prize', { n: fmt(buy * 4) })));
+      meta.appendChild(node('b', '', t('cup.prize', { n: fmt(Catalog.prizes(buy)[0]) })));
       meta.appendChild(node('i', '', ok ? t('cup.line') : why));
       b.appendChild(meta);
       if (!ok) {
@@ -1328,16 +1361,17 @@ var UI = (function () {
     side.appendChild(node('p', 'stake', t('cup.buy', { n: fmt(buy) })));
     const ul = node('ul', 'pz');
     ul.setAttribute('aria-label', t('cup.prizes'));
-    [50, 25, 15, 10].forEach((pc, i) => {
+    Catalog.prizes(buy).forEach((prize, i) => {
       const li = node('li');
       li.appendChild(node('span', '', t('cup.place', { n: i + 1 })));
       const amount = node('b');
       amount.appendChild(Cards.icon('i-chip', 'chip'));
-      amount.appendChild(node('span', '', fmt(buy * 8 * pc / 100)));
+      amount.appendChild(node('span', '', fmt(prize)));
       li.appendChild(amount);
       ul.appendChild(li);
     });
     side.appendChild(ul);
+    side.appendChild(node('p', 'note', t('cup.none')));
     side.appendChild(node('p', 'note', t('cup.note')));
     body.appendChild(side);
     return { body: body, marks: marks, count: count, go: go };
@@ -1508,9 +1542,9 @@ var UI = (function () {
     else main.appendChild(offline());
     const play = node('div', 'hl-play');
     if (on && !cups) {
-      // the second room, or the best one the player can pay for
+      // the highest table the player holds 30 stakes for, or the smallest one they can sit at
       const ok = at.stakes.filter(s => afford(me, s));
-      const q = ok[Math.min(1, ok.length - 1)];
+      const q = ok.filter(s => me.chips >= 30 * s).pop() || ok[0];
       const quick = twoLines('primary', t('hall.quick'), q ? t('hall.quickAt', { n: fmt(q) }) : t('hall.locked'), () => {
         connecting('quick', t('hall.finding'));
         Net.play(q);

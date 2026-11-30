@@ -65,8 +65,19 @@ var Shop = (function () {
     // whatever the last account had is gone
     state = null;
     ask = '';
-    load().catch(() => {});
+    load().then(() => UI.redraw(), () => {});
     link();
+  }
+
+  // the day's VIP chips: the server answers with the shop as it is after
+  async function collect() {
+    try {
+      state = await Account.call('POST', '/api/shop/vipchips');
+    } catch (e) {
+      await load().catch(() => {});
+      throw e;
+    }
+    await Account.refresh();
   }
 
   function preview(item, i) {
@@ -267,6 +278,7 @@ var Shop = (function () {
     const list = node('ul', 'vipp');
     for (const k of ['badge', 'frame', 'items']) list.appendChild(node('li', '', t('shop.vip.' + k)));
     list.appendChild(node('li', '', t('shop.vip.monthly', { n: Catalog.VIP_TOKENS })));
+    if (state.vipChips && state.vipChips.open) list.appendChild(node('li', '', t('shop.vip.chips', { n: fmt(40000) })));
     list.appendChild(node('li', 'soon', t('shop.vip.pass')));
     left.appendChild(list);
     card.appendChild(left);
@@ -389,5 +401,5 @@ var Shop = (function () {
   // the extra emotes the player may use at a table
   const emotes = () => Catalog.ITEMS.filter(i => i.emotes && has(i.id)).flatMap(i => i.emotes);
 
-  return { open: open, start: start, emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
+  return { open: open, start: start, collect: collect, vipChips: () => (state ? state.vipChips : null), emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
 })();

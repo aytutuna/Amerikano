@@ -433,13 +433,17 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .dl-head h3 { font: 400 calc(17 * var(--r))/1.1 var(--disp); }
 .chips { display: inline-flex; align-items: center; gap: calc(4 * var(--u)); font-weight: 800; font-size: calc(14 * var(--r)); color: #2f7d5c; }
 .chips .chip { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
-.days { display: flex; justify-content: space-between; margin: calc(10 * var(--u)) 0; padding: 0; list-style: none; }
+.days { display: flex; justify-content: space-between; margin: calc(10 * var(--u)) 0 calc(24 * var(--u)); padding: 0; list-style: none; }
 .days li { flex: none; width: calc(26 * var(--u)); height: calc(26 * var(--u)); display: grid; place-items: center; border-radius: 50%; background: #e4d3ab; color: var(--edge); font-weight: 800; font-size: calc(12 * var(--r)); line-height: 1; }
+.days li { position: relative; }
+.days li small { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: calc(3 * var(--u)); font-size: calc(9 * var(--r)); font-weight: 700; white-space: nowrap; color: var(--edge); }
 .days li.got { background: #2f7d5c; color: #fff; }
 .days li.got .ic { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
 .days li.now { background: var(--gold); color: #3a2205; box-shadow: 0 0 0 calc(3 * var(--u)) rgba(240, 180, 41, .35); }
 .daily .btn { width: 100%; min-height: calc(36 * var(--u)); }
 .daily .note { text-align: center; font-size: calc(12 * var(--r)); }
+.vipdrop { margin-top: calc(8 * var(--u)); }
+.vipdrop .btn { width: 100%; }
 .frc { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .frc .dl-head h3 { font-size: calc(15 * var(--r)); }
 .frc .fl { flex: 1 1 auto; min-height: 0; margin: calc(8 * var(--u)) calc(-2 * var(--u)) calc(-2 * var(--u)); padding: calc(2 * var(--u)); display: flex; flex-direction: column; flex-wrap: wrap; overflow: hidden; }
