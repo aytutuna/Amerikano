@@ -425,6 +425,7 @@ var Shop = (function () {
       const grid = node('div', 'sgrid');
       const at = shown();
       if (at === 'chips') {
+        Age.chips();
         Catalog.CHIPS.forEach((n, i) => grid.appendChild(chipTile(n, i, draw)));
         body.appendChild(grid);
         body.appendChild(note(t('shop.chipLine')));

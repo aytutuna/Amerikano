@@ -892,6 +892,7 @@ var App = (function () {
       probe.remove();
       UI.show();
       Push.ready();
+      Age.start();
       // the timer covers a view that is not drawing yet, where rAF would never run
       requestAnimationFrame(free);
       setTimeout(free, 100);
