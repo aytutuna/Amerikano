@@ -208,15 +208,17 @@ async function takeChips(env, id, product, tx, o) {
   const p = await player(db, id);
   if (!p) return false;
   const why = await chipsOpen(env, p);
+  // a reversed refund that came before its purchase turns the row back in the same batch that credits it
+  const revive = o.revive ? [db.prepare('UPDATE purchases SET refunded = 0, cycles = cycles + 1 WHERE tx = ? AND refunded = 1').bind(tx)] : [];
   if (why && why !== 'refunds') {
     // the refusal is written down, so a later sync finds a row and never credits it from a place that would be open
-    await db.batch([rowStmt(db, id, product, tx, 0, 0, o), db.prepare("UPDATE purchases SET refused = 1 WHERE tx = ? AND NOT EXISTS (SELECT 1 FROM chip_log WHERE player = purchases.player AND ref = 'buy:' || purchases.tx)").bind(tx)]);
+    await db.batch([...revive, rowStmt(db, id, product, tx, 0, 0, o), db.prepare("UPDATE purchases SET refused = 1 WHERE tx = ? AND NOT EXISTS (SELECT 1 FROM chip_log WHERE player = purchases.player AND ref = 'buy:' || purchases.tx)").bind(tx)]);
     await chipbuy(env, id, tx, chips, why, o);
     return false;
   }
   const also = [freshStmt(db, id, true)];
   if (why) also.push(db.prepare("INSERT INTO flags (kind, a, b, x, y, at, note) SELECT 'chipbuy', ?1, ?2, ?3, 0, ?4, ?5 WHERE changes() > 0").bind(id, tx, chips, Date.now(), why));
-  await credit(db, id, chips, 'purchase', 'buy:' + tx, { set: {}, where: 'EXISTS (SELECT 1 FROM purchases WHERE tx = ? AND player = ? AND refunded = 0 AND refused = 0)', args: [tx, id], pre: [rowStmt(db, id, product, tx, 0, 0, o)], env: envOf(o.env), also: also });
+  await credit(db, id, chips, 'purchase', 'buy:' + tx, { set: {}, where: 'EXISTS (SELECT 1 FROM purchases WHERE tx = ? AND player = ? AND refunded = 0 AND refused = 0)', args: [tx, id], pre: [...revive, rowStmt(db, id, product, tx, 0, 0, o)], env: envOf(o.env), also: also });
   const now = await db.prepare('SELECT refunded FROM purchases WHERE tx = ?').bind(tx).first();
   return !(now && now.refunded);
 }
@@ -395,12 +397,13 @@ async function reverse(env, tx) {
   const r = await db.prepare('SELECT * FROM purchases WHERE tx = ?').bind(tx).first();
   if (!r || !r.refunded) return;
   if (r.kind === 'chips') return reverseChips(env, r);
-  await db.prepare('UPDATE purchases SET refunded = 0, cycles = cycles + 1 WHERE tx = ? AND refunded = 1').bind(tx).run();
+  // the purchase stays refunded until everything is paid back, so a store retry after a failure finds it; each step runs once by its ref
   const took = await db.prepare('SELECT player, delta FROM token_log WHERE ref = ?').bind(cyc('refund', tx, r.cycles)).first();
   if (took) await grantTokens(db, took.player, -took.delta, 'reversed', cyc('reversed', tx, r.cycles));
   if (r.product === Catalog.VIP) await vipUndo(db, r);
   if (r.product === Catalog.VIP && r.until > Date.now()) await extend(db, r.player, r.until);
   if (r.product === Catalog.PASS && r.until > Date.now()) await db.prepare('UPDATE players SET pass_until = MAX(coalesce(pass_until, 0), ?1) WHERE id = ?2').bind(r.until, r.player).run();
+  await db.prepare('UPDATE purchases SET refunded = 0, cycles = cycles + 1 WHERE tx = ? AND refunded = 1').bind(tx).run();
 }
 
 // A chip refund that was reversed: the pack counts again, the chips come back (the debt is repaid first) and the refund is not counted.
@@ -408,13 +411,14 @@ async function reverse(env, tx) {
 async function reverseChips(env, r) {
   const db = env.DB;
   const took = await db.prepare('SELECT delta FROM chip_log WHERE player = ? AND ref = ?').bind(r.player, cyc('refund', r.tx, r.cycles)).first();
+  // the credit comes first, or in the batch that turns the purchase back, so a failed one is retried by the store
+  if (took) await credit(db, r.player, -took.delta, 'reversed', cyc('reversed', r.tx, r.cycles));
+  else if (!r.refused && !await db.prepare('SELECT 1 FROM chip_log WHERE player = ? AND ref = ?').bind(r.player, 'buy:' + r.tx).first()) await takeChips(env, r.player, r.product, r.tx, { env: r.env, country: r.country, store: r.store, revive: true });
   await db.batch([
     db.prepare('UPDATE purchases SET refunded = 0, cycles = cycles + 1 WHERE tx = ? AND refunded = 1').bind(r.tx),
     db.prepare('UPDATE players SET refunds = MAX(refunds - ?1, 0) WHERE id = ?2 AND changes() > 0').bind(took ? 1 : 0, r.player),
     db.prepare("UPDATE flags SET cleared = ? WHERE kind = 'refund' AND b = ? AND cleared IS NULL").bind(Date.now(), r.tx)
   ]);
-  if (took) await credit(db, r.player, -took.delta, 'reversed', cyc('reversed', r.tx, r.cycles));
-  else if (!r.refused && !await db.prepare('SELECT 1 FROM chip_log WHERE player = ? AND ref = ?').bind(r.player, 'buy:' + r.tx).first()) await takeChips(env, r.player, r.product, r.tx, { env: r.env, country: r.country, store: r.store });
   await freshStmt(db, r.player, false).run();
 }
 

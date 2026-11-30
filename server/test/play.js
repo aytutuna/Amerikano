@@ -8787,6 +8787,27 @@ async function reviewSec(rc) {
   await hook(event('REFUND_REVERSED', f, CHIP(8000), 'cy-2', { environment: 'PRODUCTION' }));
   assert.deepStrictEqual([row(f).chips, row(f).refunds], [13000, 0], 'the reversal credits it');
   accounted(f);
+
+  // a reversal whose credit fails stays open, so the store's retry pays it
+  const rt = await buyer();
+  await buy(rt, 8000, 'rt-1');
+  await refundOf(rt, 8000, 'rt-1');
+  sql("CREATE TRIGGER fail_back BEFORE INSERT ON chip_log WHEN NEW.ref LIKE 'reversed:%' BEGIN SELECT RAISE(ABORT, 'no'); END");
+  await hook(event('REFUND_REVERSED', rt, CHIP(8000), 'rt-1', { environment: 'PRODUCTION' }));
+  sql('DROP TRIGGER fail_back');
+  assert.deepStrictEqual([row(rt).chips, row(rt).refunds], [5000, 1], 'nothing was paid while the credit failed');
+  await hook(event('REFUND_REVERSED', rt, CHIP(8000), 'rt-1', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(rt).chips, row(rt).refunds], [13000, 0], 'the retry pays it');
+  accounted(rt);
+  const rk = await buyer();
+  await hook(event('NON_RENEWING_PURCHASE', rk, PACK(80), 'rt-2', { environment: 'PRODUCTION' }));
+  await hook(event('CANCELLATION', rk, PACK(80), 'rt-2', { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'PRODUCTION' }));
+  assert.strictEqual((await shopOf(rk)).tokens, 0);
+  sql("CREATE TRIGGER fail_tok BEFORE INSERT ON token_log WHEN NEW.ref LIKE 'reversed:%' BEGIN SELECT RAISE(ABORT, 'no'); END");
+  await hook(event('REFUND_REVERSED', rk, PACK(80), 'rt-2', { environment: 'PRODUCTION' }));
+  sql('DROP TRIGGER fail_tok');
+  await hook(event('REFUND_REVERSED', rk, PACK(80), 'rt-2', { environment: 'PRODUCTION' }));
+  assert.strictEqual((await shopOf(rk)).tokens, 80, 'tokens come back on the retry too');
   console.log('review: a refused pack never credits later, refund and reversal cycles repeat, a reversal before the purchase credits the pack');
 
   // no usable place reads as unknown, and the packs close
