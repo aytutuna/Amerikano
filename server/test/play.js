@@ -12,7 +12,7 @@ const Names = require('../../www/js/names.js');
 const crypto = require('crypto');
 const Catalog = require('../../www/js/catalog.js');
 const httpServer = require('http');
-let payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor;
+let payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor, canStake;
 // what a seat's chips change by over a whole match: the payout less what was held and the fee
 const change = (stake, games, chips) => payout(stake, games, chips) - hold(stake, games) - feeFor(stake);
 
@@ -366,7 +366,7 @@ async function friends() {
 }
 
 async function math() {
-  ({ payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor } = await import('../src/account.js'));
+  ({ payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor, canStake } = await import('../src/account.js'));
   // what is held is the stake plus a tenth of it for each chip the match can cost: 10 + 4 per game
   assert.strictEqual(maxLoss(4), 26);
   assert.strictEqual(maxLoss(15), 70);
@@ -3884,7 +3884,7 @@ async function metrics() {
 
 // Plays RevenueCat's REST API on 8797: whatever a test puts in subs for a player id comes back as that player's purchases.
 function fakeRc() {
-  const f = { subs: {}, vip: {}, seen: [], down: false };
+  const f = { subs: {}, vip: {}, keys: {}, seen: [], down: false };
   f.server = fake('revenuecat', port('RC', 8797), (req, res) => {
     f.seen.push({ method: req.method, url: req.url, auth: req.headers.authorization });
     if (f.down) {
@@ -3893,12 +3893,15 @@ function fakeRc() {
     }
     res.writeHead(200, { 'content-type': 'application/json' });
     const id = req.url.split('/').pop();
-    res.end(JSON.stringify({ subscriber: { non_subscriptions: f.subs[id] || {}, subscriptions: f.vip[id] ? { [VIP]: f.vip[id] } : {} } }));
+    res.end(JSON.stringify({ subscriber: { non_subscriptions: f.subs[id] || {}, subscriptions: f.vip[id] ? { [f.keys[id] || VIP]: f.vip[id] } : {} } }));
   });
   return f;
 }
 
 const PACK = n => 'com.aytutuna.amerikano.tokens.' + n;
+const CHIP = n => 'com.aytutuna.amerikano.chips.' + n;
+// the headers that stand in for the address's country and US state on the dev server
+const where = (c, r) => Object.assign({ 'X-Country': c }, r ? { 'X-Region': r } : {});
 const VIP = 'com.aytutuna.amerikano.vip.monthly';
 const event = (type, acc, product, tx, more) => ({ api_version: '1.0', event: Object.assign({ type: type, app_user_id: acc.id, product_id: product, transaction_id: tx, environment: 'SANDBOX' }, more) });
 const hook = (body, auth) => call('POST', '/api/rc', null, body, undefined, auth === null ? {} : { Authorization: auth === undefined ? 'test-hook-auth' : auth });
@@ -3911,7 +3914,7 @@ async function shop(rc) {
   const a = await guest();
   const b = await guest();
   assert.strictEqual((await call('GET', '/api/shop')).status, 401);
-  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: true });
+  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false });
   link(b);
   assert.strictEqual((await shopOf(b)).signed, true, 'an account with an identity is signed in');
   sql("UPDATE players SET apple = NULL WHERE id = '" + b.id + "'");
@@ -4439,16 +4442,18 @@ async function sandbox() {
 
 // where the player is and where the store charged
 async function country() {
-  const a = await guest();
-  const chips = async (acc, c) => (await call('GET', '/api/shop', acc, undefined, undefined, c ? { 'X-Country': c } : {})).body.chips;
+  const a = await member();
+  const chips = async (acc, c, r) => (await call('GET', '/api/shop', acc, undefined, undefined, c ? where(c, r) : {})).body.chips;
   const set = list => adm('POST', 'settings', ADMIN, { key: 'chipsoff', value: list }, '10.9.0.6');
-  assert.strictEqual(await chips(a), true, 'chip packs are open by default');
-  assert.strictEqual(sql('SELECT country FROM players WHERE id = ' + who(a))[0].country, null);
+  const place = acc => sql('SELECT country, state FROM players WHERE id = ' + who(acc))[0];
+  assert.strictEqual(await chips(a), false, 'chip packs are closed until the place is known');
+  assert.deepStrictEqual(place(a), { country: null, state: null });
+  assert.strictEqual(await chips(a, 'XX'), false, 'XX and T1 say nothing about the place');
   assert.strictEqual(await chips(a, 'TR'), true, 'and open in Turkey until the list says otherwise');
-  assert.strictEqual(sql('SELECT country FROM players WHERE id = ' + who(a))[0].country, 'TR', 'the country is taken from the call');
-  assert.strictEqual((await set('TR')).status, 200);
+  assert.deepStrictEqual(place(a), { country: 'TR', state: null }, 'the country is taken from the call');
+  assert.strictEqual((await set('TR,US-WA,US-KY')).status, 200);
   assert.strictEqual(await chips(a), false, 'the next call sees the list, with no restart');
-  const b = await guest();
+  const b = await member();
   assert.strictEqual(await chips(b, 'DE'), true, 'other countries are not affected');
   assert.strictEqual((await set('TR,DE')).status, 200);
   assert.deepStrictEqual([await chips(a), await chips(b)], [false, false]);
@@ -4457,18 +4462,39 @@ async function country() {
   // the player cannot move it
   assert.strictEqual((await call('POST', '/api/region', a, { region: 'am' })).status, 200);
   assert.strictEqual((await call('POST', '/api/region', a, { region: 'eu', country: 'US' })).status, 200);
-  assert.strictEqual(sql('SELECT country FROM players WHERE id = ' + who(a))[0].country, 'TR', 'POST /api/region leaves the country alone');
+  assert.strictEqual(place(a).country, 'TR', 'POST /api/region leaves the country alone');
   // a code that is not a country is ignored, /api/me refreshes it as well, and it follows the player on the road
   for (const x of ['XX', 'tr1', '']) await call('GET', '/api/me', a, undefined, undefined, { 'X-Country': x });
-  assert.strictEqual(sql('SELECT country FROM players WHERE id = ' + who(a))[0].country, 'TR');
+  assert.strictEqual(place(a).country, 'TR');
   await call('GET', '/api/me', a, undefined, undefined, { 'X-Country': 'CA' });
-  assert.strictEqual(sql('SELECT country FROM players WHERE id = ' + who(a))[0].country, 'CA');
+  assert.strictEqual(place(a).country, 'CA');
   // a purchase the store already took is never refused by the switch
   assert.strictEqual((await set('CA')).status, 200);
   assert.strictEqual((await hook(event('NON_RENEWING_PURCHASE', a, PACK(500), 'cty-1', { country_code: 'CA' }))).status, 200);
   assert.deepStrictEqual([(await shopOf(a)).tokens, sql("SELECT country FROM purchases WHERE tx = 'cty-1'")[0].country], [500, 'CA'], 'the switch only closes the offer, and the store country is kept on the purchase');
-  await set('');
-  console.log('country: the list closes chip packs per country at once, the country follows the call and not the player');
+
+  // US states: the state comes with the US call, a US call without one keeps the last, and the list takes US-XX entries
+  assert.strictEqual((await set('US-WA,US-KY')).status, 200);
+  assert.strictEqual(await chips(a, 'US', 'TX'), true);
+  assert.deepStrictEqual(place(a), { country: 'US', state: 'US-TX' });
+  assert.strictEqual(await chips(a, 'US', 'WA'), false, 'Washington is off from the start');
+  assert.strictEqual(place(a).state, 'US-WA');
+  assert.strictEqual(await chips(a, 'US', 'KY'), false, 'so is Kentucky');
+  assert.strictEqual(await chips(a, 'US'), false, 'a US call with no state keeps the last one');
+  assert.strictEqual(place(a).state, 'US-KY');
+  await chips(a, 'US', 'TX');
+  assert.strictEqual((await set('US-TX')).status, 200);
+  assert.strictEqual(await chips(a), false, 'a state is closed by its own entry');
+  assert.strictEqual(await chips(b), true, 'and only that state');
+  await chips(a, 'CA');
+  assert.deepStrictEqual(place(a), { country: 'CA', state: null }, 'a state is dropped with the US');
+  assert.strictEqual(await chips(a), true);
+  const lost = await member();
+  await call('GET', '/api/me', lost, undefined, undefined, where('US'));
+  assert.deepStrictEqual(place(lost), { country: 'US', state: null });
+  assert.strictEqual(await chips(lost), false, 'a US address with no known state is closed too');
+  assert.strictEqual((await set('US-WA,US-KY')).status, 200);
+  console.log('country: the list closes chip packs per country and US state at once, the place follows the call and not the player');
 }
 
 // what a minor, or an account with no date of birth, says and hears: contact details hidden both ways, no chip packs, no personalised ads
@@ -4574,6 +4600,8 @@ async function minors() {
   setBorn(kid, bornAge(15));
   const none = await member();
   setBorn(none, null);
+  // chip packs also need a known place, which the last call stores
+  sql("UPDATE players SET country = 'CA' WHERE id IN (" + [adult, kid, none].map(who).join(', ') + ')');
   const chips = async acc => (await shopOf(acc)).chips;
   const ads = async acc => (await call('GET', '/api/me', acc)).body.ads;
   assert.deepStrictEqual([await chips(adult), await chips(kid), await chips(none)], [true, false, false]);
@@ -6094,16 +6122,19 @@ async function admin() {
 
   const got = async () => (await adm('GET', 'settings', ADMIN)).body.settings;
   assert.deepStrictEqual(JSON.parse((await got()).strong), { 100: 0, 500: 1, 2500: 2, 10000: 9, 50000: 9, cup1000: 1, cup5000: 2, cup25000: 9 });
-  assert.strictEqual((await got()).chipsoff, '');
-  for (const [key, value] of [['chipsoff', 'tr'], ['chipsoff', 'TR,'], ['strong', '{}'], ['strong', 'x'], ['nope', 'TR'], ['chipsoff', 5]]) {
+  assert.strictEqual((await got()).chipsoff, 'US-WA,US-KY', 'the two states are off from the start');
+  assert.strictEqual((await got()).pass, '0');
+  for (const [key, value] of [['chipsoff', 'tr'], ['chipsoff', 'TR,'], ['chipsoff', 'US-'], ['chipsoff', 'US-wa'], ['chipsoff', 'US-WASH'], ['pass', '2'], ['pass', ''], ['strong', '{}'], ['strong', 'x'], ['nope', 'TR'], ['chipsoff', 5]]) {
     assert.strictEqual((await adm('POST', 'settings', ADMIN, { key, value })).status, 400, key + ' ' + value);
   }
-  assert.strictEqual((await adm('POST', 'settings', ADMIN, { key: 'chipsoff', value: 'TR,CA' })).status, 200);
-  assert.strictEqual((await got()).chipsoff, 'TR,CA');
-  assert.strictEqual(sql("SELECT value FROM settings WHERE key = 'chipsoff'")[0].value, 'TR,CA', 'the next request reads what was saved');
-  assert.strictEqual((await adm('POST', 'settings', ADMIN, { key: 'chipsoff', value: '' })).status, 200);
+  assert.strictEqual((await adm('POST', 'settings', ADMIN, { key: 'chipsoff', value: 'TR,CA,US-WA' })).status, 200);
+  assert.strictEqual((await got()).chipsoff, 'TR,CA,US-WA');
+  assert.strictEqual(sql("SELECT value FROM settings WHERE key = 'chipsoff'")[0].value, 'TR,CA,US-WA', 'the next request reads what was saved');
+  assert.strictEqual((await adm('POST', 'settings', ADMIN, { key: 'chipsoff', value: 'US-WA,US-KY' })).status, 200);
+  assert.strictEqual((await adm('POST', 'settings', ADMIN, { key: 'pass', value: '1' })).status, 200);
+  assert.strictEqual((await adm('POST', 'settings', ADMIN, { key: 'pass', value: '0' })).status, 200);
   const log = (await adm('GET', 'log', ADMIN)).body.log;
-  assert.deepStrictEqual(log.slice(0, 2).map(x => [x.who, x.action, x.target, JSON.parse(x.detail).to]), [['admin', 'setting', 'chipsoff', ''], ['admin', 'setting', 'chipsoff', 'TR,CA']]);
+  assert.deepStrictEqual(log.slice(0, 4).map(x => [x.who, x.action, x.target, JSON.parse(x.detail).to]), [['admin', 'setting', 'pass', '0'], ['admin', 'setting', 'pass', '1'], ['admin', 'setting', 'chipsoff', 'US-WA,US-KY'], ['admin', 'setting', 'chipsoff', 'TR,CA,US-WA']]);
   console.log('admin: settings saved, read back and logged');
 
   const codes = await Promise.all(Array.from({ length: 45 }, () => adm('GET', 'log', 'guess', null, '10.9.0.2')));
@@ -6297,8 +6328,11 @@ function chipfn() {
     const text = fs.readFileSync(dir + f, 'utf8');
     for (const m of text.matchAll(/UPDATE\s+(\w+)\s+SET\s[^;`'"]*?\b(chips|tokens)\s*=|INSERT\s+(?:OR\s+\w+\s+)?INTO\s+(\w+)\s*\([^)]*\b(chips|tokens)\b/gi)) if ((m[1] || m[3]) === 'players') hits.push(f + ' ' + (m[2] || m[4]) + (m[1] ? '' : ' column'));
   }
-  // the new account row is made with 0 chips and the start grant follows in the same batch
-  assert.deepStrictEqual(hits.sort(), ['account.js chips', 'account.js chips column', 'account.js tokens', 'account.js tokens']);
+  // the new account row is made with 0 chips and the start grant follows in the same batch; takeBack is the one other place, for refunds
+  assert.deepStrictEqual(hits.sort(), ['account.js chips', 'account.js chips', 'account.js chips column', 'account.js tokens', 'account.js tokens']);
+  const account = fs.readFileSync(dir + 'account.js', 'utf8');
+  assert.strictEqual((account.match(/UPDATE players SET chips = chips - MIN\(chips/g) || []).length, 1, 'a refund is the only thing that takes below the balance, in takeBack');
+  assert.strictEqual((account.match(/debt = debt \+/g) || []).length, 1, 'and the only thing that writes debt upward');
   const persona = fs.readFileSync(dir + 'persona.js', 'utf8');
   assert(/outside the chip function/.test(persona), 'the computer players banks are marked as separate');
   console.log('chipfn: chips and tokens are set by account.js only, the computer players banks aside');
@@ -7871,6 +7905,556 @@ async function cupAbort() {
   hw.ws.close();
 }
 
+// ---- chips for sale: where the player is, the store's age answer, debt, the places chips may go, packs, 72 hours, deleted accounts ----
+
+// an adult with an Apple identity whose last call came from this country (and US state)
+async function buyer(c = 'CA', r) {
+  const acc = await member();
+  await call('GET', '/api/me', acc, undefined, undefined, where(c, r));
+  return acc;
+}
+const row = acc => sql('SELECT * FROM players WHERE id = ' + who(acc))[0];
+const logSum = acc => sql('SELECT coalesce(sum(delta), 0) AS n FROM chip_log WHERE player = ' + who(acc))[0].n;
+// chips lost at a table: the balance and the log move together
+function lose(acc, n) {
+  sql('UPDATE players SET chips = chips - ' + n + ' WHERE id = ' + who(acc));
+  sql('INSERT INTO chip_log (player, delta, reason, at, ref) VALUES (' + who(acc) + ', -' + n + ", 'escrow', " + Date.now() + ", 'lose:" + crypto.randomBytes(4).toString('hex') + "')");
+}
+const checkOf = (acc, product, c) => call('POST', '/api/shop/check', acc, { product: product }, undefined, c || where('CA'));
+const buy = (acc, n, tx, more) => hook(event('NON_RENEWING_PURCHASE', acc, CHIP(n), tx, Object.assign({ environment: 'PRODUCTION', store: 'APP_STORE', original_transaction_id: 'o-' + tx }, more)));
+const refundOf = (acc, n, tx) => hook(event('CANCELLATION', acc, CHIP(n), tx, { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'PRODUCTION' }));
+const flagsOf = tx => sql("SELECT kind, a, x, y, note, cleared FROM flags WHERE b = '" + tx + "' ORDER BY id");
+const accounted = acc => assert.strictEqual(logSum(acc), row(acc).chips - row(acc).debt, 'the log adds up to the balance less the debt');
+
+async function signalSec() {
+  const a = await buyer();
+  const sig = (acc, b) => call('POST', '/api/signal', acc, b);
+  const ask = async acc => (await checkOf(acc, CHIP(8000))).body;
+  assert.deepStrictEqual(await ask(a), { ok: true });
+  assert.strictEqual((await sig(a, { range: 'maybe' })).status, 400);
+  assert.strictEqual((await sig(a, {})).status, 400);
+  assert.strictEqual((await call('POST', '/api/signal', null, { range: 'minor' })).status, 401);
+  assert.strictEqual((await sig(a, { range: 'adult', source: 'apple' })).status, 200);
+  assert.strictEqual(row(a).signal, null, 'an answer of 18 or over is not kept');
+  assert.deepStrictEqual(await ask(a), { ok: true });
+
+  // under 18 closes the packs for an adult date of birth, and stays
+  assert.strictEqual((await sig(a, { range: 'minor', source: 'apple' })).status, 200);
+  const first = row(a);
+  assert.deepStrictEqual([first.signal, first.signal_src, first.signal_at > 0], ['minor', 'apple', true]);
+  assert.deepStrictEqual(await ask(a), { ok: false, reason: 'minor' });
+  assert.strictEqual((await shopOf(a)).chips, false);
+  assert.deepStrictEqual((await checkOf(a, PACK(500))).body, { ok: true }, 'tokens stay open to a minor');
+  assert.deepStrictEqual((await checkOf(a, VIP)).body, { ok: true }, 'and VIP');
+  await sleep(5);
+  assert.strictEqual((await sig(a, { range: 'adult' })).status, 200);
+  assert.strictEqual((await sig(a, { range: 'minor', source: 'google' })).status, 200);
+  assert.deepStrictEqual([row(a).signal, row(a).signal_src, row(a).signal_at], ['minor', 'apple', first.signal_at], 'a later answer cannot clear or change it');
+  assert.deepStrictEqual(await ask(a), { ok: false, reason: 'minor' });
+  assert.strictEqual((await buy(a, 8000, 'sig-0')).status, 200);
+  assert.strictEqual(row(a).chips, 5000, 'a pack bought on such an account gives nothing');
+
+  // only the admin clears it, with a reason, and it is logged
+  const clear = (id, reason) => adm('POST', 'signal', ADMIN, { id: id, reason: reason }, addr());
+  assert.deepStrictEqual([(await clear(a.id)).status, (await clear(a.id, '  ')).status], [400, 400]);
+  assert.strictEqual((await clear('0'.repeat(32), 'x')).status, 404);
+  assert.strictEqual((await adm('POST', 'signal', null, { id: a.id, reason: 'x' }, addr())).status, 401);
+  assert.strictEqual((await clear(a.id, 'a parent wrote in')).status, 200);
+  assert.deepStrictEqual([row(a).signal, row(a).signal_at, row(a).signal_src], [null, null, null]);
+  assert.deepStrictEqual(await ask(a), { ok: true });
+  assert.strictEqual((await clear(a.id, 'again')).status, 409, 'nothing left to clear');
+  assert.deepStrictEqual(JSON.parse(sql("SELECT detail FROM admin_log WHERE action = 'signal' AND target = " + who(a))[0].detail), { cleared: 'minor', reason: 'a parent wrote in' });
+
+  // an adult answer opens nothing for a minor date of birth
+  const m = await buyer();
+  sql('UPDATE players SET born = ' + "'" + bornAge(15) + "'" + ' WHERE id = ' + who(m));
+  assert.deepStrictEqual(await ask(m), { ok: false, reason: 'minor' });
+  assert.strictEqual((await sig(m, { range: 'adult', source: 'apple' })).status, 200);
+  assert.deepStrictEqual([await ask(m), row(m).signal], [{ ok: false, reason: 'minor' }, null]);
+
+  // support changing the date of birth after a purchase shuts the packs, before any purchase it does not
+  const mv = (acc, born) => adm('POST', 'born', ADMIN, { id: acc.id, born: born, reason: 'a typo' }, addr());
+  const c = await buyer();
+  assert.strictEqual((await buy(c, 8000, 'sig-1')).status, 200);
+  assert.strictEqual((await mv(c, BORN)).status, 200);
+  assert.strictEqual(row(c).born_moved, null, 'the same date changes nothing');
+  assert.strictEqual((await mv(c, '1985-05-05')).status, 200);
+  assert.strictEqual(row(c).born_moved, 1);
+  assert.deepStrictEqual(await ask(c), { ok: false, reason: 'minor' });
+  assert.strictEqual((await buy(c, 8000, 'sig-2')).status, 200);
+  assert.strictEqual(row(c).chips, 13000, 'and the next pack gives nothing');
+  const d = await buyer();
+  assert.strictEqual((await mv(d, '1985-05-05')).status, 200);
+  assert.deepStrictEqual([row(d).born_moved, await ask(d)], [null, { ok: true }]);
+  console.log('signal: an under-18 answer closes packs until support clears it, an adult answer opens nothing, a moved date of birth closes them');
+}
+
+async function debtSec() {
+  const a = await buyer();
+  lose(a, 4400);
+  assert.strictEqual((await buy(a, 8000, 'd-1')).status, 200);
+  assert.strictEqual(row(a).chips, 8600);
+  lose(a, 8300);
+  assert.strictEqual((await refundOf(a, 8000, 'd-1')).status, 200);
+  let r = row(a);
+  assert.deepStrictEqual([r.chips, r.debt, r.refunds], [0, 7700, 1], 'a refund larger than the balance leaves nothing and the rest owed');
+  assert.deepStrictEqual(flagsOf('d-1'), [{ kind: 'refund', a: a.id, x: 8000, y: 7700, note: null, cleared: null }], 'a flag with the debt left');
+  assert.strictEqual(sql("SELECT refunded FROM purchases WHERE tx = 'd-1'")[0].refunded, 1);
+  assert.deepStrictEqual(sql("SELECT delta, reason FROM chip_log WHERE ref = 'refund:d-1'"), [{ delta: -8000, reason: 'refund' }], 'the whole pack is in the log');
+  await refundOf(a, 8000, 'd-1');
+  r = row(a);
+  assert.deepStrictEqual([r.chips, r.debt, r.refunds, flagsOf('d-1').length], [0, 7700, 1, 1], 'a repeated refund counts once');
+  accounted(a);
+  assert.strictEqual((await call('GET', '/api/me', a)).body.debt, 7700);
+  assert.deepStrictEqual([(await call('POST', '/api/bailout', a)).status, (await call('POST', '/api/bailout', a)).body.error], [409, 'debt'], 'no bailout under a debt');
+
+  // every credit repays first, and the log keeps the whole amount
+  const reward = (await call('GET', '/api/me', a)).body.daily.reward;
+  assert.strictEqual((await call('POST', '/api/daily', a)).status, 200);
+  r = row(a);
+  assert.deepStrictEqual([r.chips, r.debt], [0, 7700 - reward], 'the daily bonus repays first');
+  assert.strictEqual(sql("SELECT delta FROM chip_log WHERE player = " + who(a) + " AND reason = 'daily'")[0].delta, reward);
+  assert.strictEqual((await adm('POST', 'balance', ADMIN, { id: a.id, delta: 1000, ref: 'dbt1' }, addr())).status, 200);
+  assert.deepStrictEqual([row(a).chips, row(a).debt], [0, 7700 - reward - 1000], 'so does a correction from the admin page');
+  const left = row(a).debt;
+  assert.strictEqual((await buy(a, 8000, 'd-2')).status, 200);
+  r = row(a);
+  assert.deepStrictEqual([r.chips, r.debt], [8000 - left, 0], 'a chip pack repays the debt first');
+  accounted(a);
+
+  // owing again with two refunds: chips are shut but a debt can still be cleared by support
+  lose(a, row(a).chips);
+  await refundOf(a, 8000, 'd-2');
+  r = row(a);
+  assert.deepStrictEqual([r.chips, r.debt, r.refunds], [0, 8000, 2]);
+  const clear = b => adm('POST', 'balance', ADMIN, Object.assign({ id: a.id, clearDebt: true, ref: 'clr1' }, b), addr());
+  assert.strictEqual((await clear({})).status, 400, 'clearing needs a reason');
+  assert.strictEqual((await clear({ reason: 'goodwill' })).status, 200);
+  assert.deepStrictEqual([row(a).chips, row(a).debt], [0, 0]);
+  assert.strictEqual((await clear({ reason: 'goodwill' })).status, 409, 'nothing left to clear');
+  assert.deepStrictEqual(JSON.parse(sql("SELECT detail FROM admin_log WHERE action = 'cleardebt' AND target = " + who(a))[0].detail), { debt: 8000, ref: 'admin:clr1', reason: 'goodwill' });
+  accounted(a);
+
+  // a reversed refund pays the chips back, the debt first, and does not count
+  const b = await buyer();
+  await buy(b, 8000, 'd-3');
+  lose(b, 12500);
+  await refundOf(b, 8000, 'd-3');
+  assert.deepStrictEqual([row(b).chips, row(b).debt, row(b).refunds], [0, 7500, 1]);
+  assert.strictEqual((await hook(event('REFUND_REVERSED', b, CHIP(8000), 'd-3', { environment: 'PRODUCTION' }))).status, 200);
+  r = row(b);
+  assert.deepStrictEqual([r.chips, r.debt, r.refunds], [500, 0, 0]);
+  assert.deepStrictEqual([flagsOf('d-3')[0].cleared > 0, sql("SELECT refunded FROM purchases WHERE tx = 'd-3'")[0].refunded], [true, 0]);
+  await hook(event('REFUND_REVERSED', b, CHIP(8000), 'd-3', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(b).chips, row(b).debt, row(b).refunds], [500, 0, 0], 'a repeat changes nothing');
+  accounted(b);
+
+  // a refund that comes first blocks the grant
+  const e = await buyer();
+  assert.strictEqual((await refundOf(e, 8000, 'd-4')).status, 200);
+  await buy(e, 8000, 'd-4');
+  assert.deepStrictEqual([row(e).chips, row(e).refunds, sql("SELECT refunded FROM purchases WHERE tx = 'd-4'")[0].refunded], [5000, 0, 1]);
+
+  // a wipe takes sandbox chips back through the same path: what was spent is owed
+  const s = await buyer();
+  await buy(s, 8000, 'd-5', { environment: 'SANDBOX' });
+  lose(s, 12000);
+  assert.strictEqual((await adm('POST', 'wipe', ADMIN, { id: s.id, confirm: true }, addr())).body.chips, 8000);
+  assert.deepStrictEqual([row(s).chips, row(s).debt, row(s).refunds], [0, 7000, 0], 'a wipe is no refund');
+  accounted(s);
+  console.log('debt: a refund leaves what cannot be taken as debt, every credit repays it first, support clears it, a reversal repays and does not count');
+}
+
+async function stakesSec() {
+  const mk = async () => link(await buyer());
+  const make = async (acc, stake, extra) => {
+    const c = client('/ws/new');
+    await c.ready;
+    const r = c.next(m => m.t === 'joined' || m.t === 'error');
+    c.send(Object.assign({ t: 'create', auth: acc.auth, players: 3, games: 3, stake: stake }, extra));
+    const x = await r;
+    c.ws.close();
+    return x;
+  };
+  const future = Date.now() + 3600000;
+  const debtor = await mk();
+  sql('UPDATE players SET chips = 0, debt = 5000 WHERE id = ' + who(debtor));
+  const f = await mk();
+  assert.strictEqual((await buy(f, 8000, 'st-1')).status, 200);
+  lose(f, 11500);
+  assert.deepStrictEqual([row(f).chips, row(f).fresh], [1500, 8000]);
+
+  // create: a debt shuts even a table for nothing, bought chips shut a stake
+  assert.strictEqual((await make(debtor, 0)).k, 'debt');
+  assert.strictEqual((await make(debtor, 100)).k, 'debt');
+  assert.strictEqual((await make(f, 100)).k, 'fresh', 'chips bought in the last 72 hours stay off friend tables with a stake');
+  assert.strictEqual((await make(f, 0)).t, 'joined', 'a table for nothing is open to them');
+
+  // join
+  const host = await mk();
+  const hc = client('/ws/new');
+  await hc.ready;
+  hc.send({ t: 'create', auth: host.auth, players: 3, games: 3, stake: 100 });
+  const hj = await hc.next(m => m.t === 'joined');
+  const enter = async acc => {
+    const c = client('/ws/' + hj.code);
+    await c.ready;
+    const e = c.next(m => m.t === 'error' || m.t === 'joined');
+    c.send({ t: 'join', auth: acc.auth, pass: true });
+    const m = await e;
+    c.ws.close();
+    return m.k || m.t;
+  };
+  assert.deepStrictEqual([await enter(debtor), await enter(f)], ['debt', 'fresh'], 'joining is refused the same way');
+  hc.ws.close();
+
+  // invite: the inviter hears no from a friend who cannot sit
+  const g = await pair(5, 5);
+  const [n] = [link(await member())];
+  await befriend(g.accA, debtor);
+  await befriend(g.accA, f);
+  await befriend(g.accA, n);
+  const hn = await hub(n);
+  const invite = async to => {
+    await sleep(2300);
+    const sent = g.a.next(m => m.t === 'sent' && m.to === to.id);
+    g.a.send({ t: 'invite', to: to.id });
+    return (await sent).ok;
+  };
+  assert.deepStrictEqual([await invite(debtor), await invite(f), await invite(n)], [false, false, true], 'a debtor and a holder of fresh chips are not invited, a free friend is');
+  hn.ws.close();
+  g.a.ws.close();
+  g.b.ws.close();
+
+  // quick play: a public table takes bought chips, a debt shuts it
+  const hd = await hub(debtor);
+  const no = hd.next(m => m.t === 'error');
+  hd.send({ t: 'quick', stake: 100 });
+  assert.strictEqual((await no).k, 'debt');
+  hd.ws.close();
+  const hf = await hub(f);
+  const sat = hf.next(m => m.t === 'seated' || m.t === 'error');
+  hf.send({ t: 'quick', stake: 100 });
+  assert.strictEqual((await sat).t, 'seated', 'public tables are not covered by the 72 hours');
+  hf.ws.close();
+
+  // opening a friend table at a public stake needs every seated player to take it
+  const [ho] = [await mk()];
+  sql('UPDATE players SET fresh = 5000, fresh_until = ' + future + ' WHERE id = ' + who(ho));
+  const oc = client('/ws/new');
+  await oc.ready;
+  oc.send({ t: 'create', auth: ho.auth, players: 3, games: 3, stake: 0 });
+  await oc.next(m => m.t === 'joined');
+  const seatErr = oc.next(m => m.t === 'error');
+  oc.send({ t: 'start', stake: 100 });
+  assert.strictEqual((await seatErr).k, 'stakeSeat', 'a seated player with fresh chips blocks the stake');
+  sql('UPDATE players SET fresh = 0, fresh_until = NULL WHERE id = ' + who(ho));
+  const opened = oc.next(m => m.t === 'room' && m.stake === 100);
+  oc.send({ t: 'start', stake: 100 });
+  await opened;
+  oc.ws.close();
+
+  // the deal: a seat that can no longer pay when the table starts is replaced and pays nothing
+  for (const [name, hurt] of [['debt', 'chips = 0, debt = 3000'], ['fresh', 'fresh = 4800, fresh_until = ' + future]]) {
+    const t = await pair(3, 3);
+    sql('UPDATE players SET ' + hurt + ' WHERE id = ' + who(t.accB));
+    const dealt = t.a.next(m => m.t === 'state');
+    t.a.send({ t: 'start' });
+    await dealt;
+    assert.deepStrictEqual([escrows(t.accA).length, escrows(t.accB).length, fees(t.accB).length], [1, 0, 0], 'the deal takes nothing from a seat with ' + name);
+    t.a.ws.close();
+    t.b.ws.close();
+  }
+
+  // a rematch is refused the same way; the window is too short to stop for a database call, so the account is changed while the match runs
+  for (const [name, hurt, k] of [['debt', 'debt = 2000', 'debt'], ['fresh', 'fresh = 4700, fresh_until = ' + future, 'fresh']]) {
+    const t = await pair(3, 3);
+    const offer = [t.a, t.b].map(c => c.next(m => m.t === 'state' && m.rm));
+    for (const c of [t.a, t.b]) play(c, { finish: () => {} });
+    const dealt = t.a.next(m => m.t === 'state');
+    t.a.send({ t: 'start' });
+    await dealt;
+    sql('UPDATE players SET ' + hurt + ' WHERE id = ' + who(t.accB));
+    await within(Promise.all(offer), 180000, 'match end');
+    const e = t.b.next(m => m.t === 'error' && (m.k === k || m.k === 'poor'));
+    t.b.send({ t: 'rematch' });
+    assert.strictEqual((await e).k, k, 'a rematch is refused for ' + name);
+    t.a.ws.close();
+    t.b.ws.close();
+  }
+
+  // the pure rule
+  const p = o => Object.assign({ chips: 5000, debt: 0, fresh: 0, fresh_until: null }, o);
+  assert.deepStrictEqual(canStake(p({ debt: 1, chips: 0 }), 0, 'friend'), { k: 'debt' });
+  assert.deepStrictEqual(canStake(p({ debt: 1, chips: 0 }), 5000, 'cup'), { k: 'debt' });
+  assert.deepStrictEqual(canStake(p({ chips: 900 }), 100, 'pub'), { k: 'poor' });
+  assert.strictEqual(canStake(p({ chips: 1000, fresh: 9000, fresh_until: future }), 100, 'pub'), null);
+  assert.strictEqual(canStake(p({ chips: 1000, fresh: 9000, fresh_until: future }), 1000, 'cup'), null);
+  assert.strictEqual(canStake(p({ chips: 1000, fresh: 9000, fresh_until: future }), 0, 'friend'), null);
+  assert.strictEqual(canStake(p({ chips: 1000, fresh: 9000, fresh_until: Date.now() - 1 }), 100, 'friend'), null);
+  assert.deepStrictEqual(canStake(p({ chips: 1000, fresh: 1, fresh_until: future }), 100, 'friend'), { k: 'fresh', until: future });
+  console.log('stakes: create, join, invite, quick, opening, the deal and a rematch all refuse a debt and, at friend tables, bought chips');
+}
+
+async function chipsSec(rc) {
+  const reason = async (acc, c) => (await checkOf(acc, CHIP(8000), c)).body;
+  // the check, for each reason it can close on
+  assert.strictEqual((await call('POST', '/api/shop/check', null, { product: CHIP(8000) })).status, 401);
+  assert.strictEqual((await checkOf(await buyer(), CHIP(81))).status, 400);
+  assert.deepStrictEqual(await reason(await guest()), { ok: false, reason: 'guest' });
+  const kid = await buyer();
+  sql("UPDATE players SET born = '" + bornAge(15) + "' WHERE id = " + who(kid));
+  assert.deepStrictEqual(await reason(kid), { ok: false, reason: 'minor' });
+  assert.deepStrictEqual(await reason(await buyer('US', 'WA'), where('US', 'WA')), { ok: false, reason: 'closed' });
+  assert.deepStrictEqual(await reason(await buyer('US', 'KY'), where('US', 'KY')), { ok: false, reason: 'closed' });
+  assert.deepStrictEqual(await reason(await buyer('US'), where('US')), { ok: false, reason: 'closed' }, 'a US address with no state');
+  assert.deepStrictEqual(await reason(await member(), {}), { ok: false, reason: 'closed' }, 'no place yet');
+  const tx = await buyer('US', 'TX');
+  assert.deepStrictEqual(await reason(tx), { ok: true });
+  assert.deepStrictEqual(await reason(tx, where('US', 'WA')), { ok: false, reason: 'closed' }, 'the place of this very call counts');
+  assert.deepStrictEqual(await reason(tx, where('US', 'TX')), { ok: true });
+  const ok = await buyer();
+  const stamps = () => sql('SELECT count(*) AS n FROM shop_ok WHERE player = ' + who(ok))[0].n;
+  await reason(ok);
+  await checkOf(ok, PACK(500));
+  assert.strictEqual(stamps(), 2, 'a confirmation is written for each check that passes');
+  assert.strictEqual(sql('SELECT count(*) AS n FROM shop_ok WHERE player = ' + who(kid))[0].n, 0, 'and none for one that fails');
+  assert.strictEqual((await checkOf(await guest(), PACK(500))).body.reason, 'guest', 'a guest signs in before buying anything');
+  console.log('chips: the check answers each reason');
+
+  // a pack credits once, whether the webhook or the sync brings it
+  const b = await buyer();
+  await checkOf(b, CHIP(50000));
+  assert.strictEqual((await buy(b, 50000, 'ch-1')).status, 200);
+  const near = (v, ms) => assert(Math.abs(v - (Date.now() + ms)) < 120000, 'time ' + v);
+  let r = row(b);
+  assert.deepStrictEqual([r.chips, r.debt, r.fresh], [55000, 0, 50000]);
+  near(r.fresh_until, 72 * 3600000);
+  assert.strictEqual((await shopOf(b)).tokens, 0, 'no tokens come with chips');
+  assert.deepStrictEqual(sql('SELECT delta, reason, ref, env FROM chip_log WHERE player = ' + who(b) + " AND reason = 'purchase'"), [{ delta: 50000, reason: 'purchase', ref: 'buy:ch-1', env: 'PRODUCTION' }]);
+  const pr = sql("SELECT kind, chips, store, orig, tokens, agreed, refunded, product FROM purchases WHERE tx = 'ch-1'")[0];
+  assert.deepStrictEqual([pr.kind, pr.chips, pr.store, pr.orig, pr.tokens, pr.refunded, pr.product], ['chips', 50000, 'APP_STORE', 'o-ch-1', 0, 0, CHIP(50000)]);
+  near(pr.agreed, 0);
+  await buy(b, 50000, 'ch-1');
+  assert.strictEqual(row(b).chips, 55000, 'the same transaction is credited once');
+  rc.subs[b.id] = { [CHIP(50000)]: [{ id: 'x', store_transaction_id: 'ch-1', is_sandbox: false }, { id: 'y', store_transaction_id: 'ch-2', is_sandbox: false }] };
+  assert.strictEqual((await call('POST', '/api/shop/sync', b)).status, 200);
+  assert.deepStrictEqual([row(b).chips, row(b).fresh], [105000, 100000], 'the sync adds the one the webhook never delivered, and not the one it did');
+  assert.strictEqual(sql("SELECT agreed FROM purchases WHERE tx = 'ch-2'")[0].agreed > 0, true);
+  await buy(b, 50000, 'ch-2');
+  assert.strictEqual(row(b).chips, 105000, 'and the webhook after it adds nothing');
+  const seen = (await call('GET', '/api/purchases', b)).body.purchases;
+  assert.deepStrictEqual(seen.map(x => x.product).sort(), [CHIP(50000), CHIP(50000)], 'the parent view lists the chip rows');
+  accounted(b);
+  const bare = await buyer();
+  await buy(bare, 8000, 'ch-3');
+  assert.strictEqual(sql("SELECT agreed FROM purchases WHERE tx = 'ch-3'")[0].agreed, null, 'no check before it, no confirmation');
+  console.log('chips: a pack credits once by webhook, sync or both, with no tokens, and the check time is kept');
+
+  // a pack for someone who may not have one: nothing, a flag, and Google's is refunded
+  const closed = [['minor', kid], ['closed', await buyer('US', 'WA')], ['closed', await member()], ['guest', await guest()]];
+  for (const [why, acc] of closed) {
+    const t = 'no-' + why + '-' + acc.id.slice(0, 6);
+    const before = row(acc).chips;
+    assert.strictEqual((await buy(acc, 8000, t)).status, 200);
+    await buy(acc, 8000, t);
+    assert.strictEqual(row(acc).chips, before, why + ': nothing is credited');
+    assert.strictEqual(sql("SELECT count(*) AS n FROM purchases WHERE tx = '" + t + "'")[0].n, 0);
+    assert.deepStrictEqual(flagsOf(t).map(x => [x.kind, x.a, x.x, x.note]), [['chipbuy', acc.id, 8000, why]], 'one flag, however often it arrives');
+  }
+  const ptx = 'no-play-1';
+  assert.strictEqual((await buy(kid, 8000, ptx, { store: 'PLAY_STORE' })).status, 200);
+  await buy(kid, 8000, ptx, { store: 'PLAY_STORE' });
+  const asked = rc.seen.filter(x => x.url.includes(ptx));
+  assert.deepStrictEqual(asked.map(x => [x.method, x.url]), [['POST', '/v1/subscribers/' + kid.id + '/transactions/' + ptx + '/refund']], 'a Google purchase is refunded once');
+  assert(!rc.seen.some(x => x.url.includes('no-minor-')), 'an Apple one is left to the buyer');
+
+  // two refunds: later packs still credit, flagged
+  const two = await buyer();
+  for (const t of ['rr-1', 'rr-2']) {
+    await buy(two, 8000, t);
+    await refundOf(two, 8000, t);
+  }
+  assert.deepStrictEqual([row(two).refunds, row(two).chips, row(two).debt], [2, 5000, 0]);
+  assert.deepStrictEqual(await reason(two), { ok: false, reason: 'refunds' });
+  assert.deepStrictEqual((await checkOf(two, PACK(500))).body, { ok: true }, 'tokens stay open');
+  assert.deepStrictEqual((await checkOf(two, VIP)).body, { ok: true }, 'and VIP');
+  await buy(two, 8000, 'rr-3');
+  assert.strictEqual(row(two).chips, 13000, 'the money is taken, so the chips are credited');
+  assert.deepStrictEqual(flagsOf('rr-3').map(x => [x.kind, x.note]), [['chipbuy', 'refunds']]);
+  console.log('chips: a pack for a minor, a closed place or a guest gives nothing and is flagged, one after two refunds is credited and flagged');
+
+  // a refund before its purchase
+  const early = await buyer();
+  assert.strictEqual((await refundOf(early, 8000, 'er-1')).status, 200);
+  await buy(early, 8000, 'er-1');
+  assert.deepStrictEqual([row(early).chips, row(early).refunds], [5000, 0]);
+
+  // sandbox: credited and marked, off the friend tables until wiped, and what is wiped is not refunded again
+  const sb = await buyer();
+  await buy(sb, 8000, 'sb-1', { environment: 'SANDBOX' });
+  r = row(sb);
+  assert.deepStrictEqual([r.chips, r.fresh, r.fresh_until > Date.now() + 3650 * DAY], [13000, 8000, true], 'a sandbox pack has no end to its 72 hours');
+  assert.strictEqual(sql("SELECT env FROM chip_log WHERE ref = 'buy:sb-1'")[0].env, 'SANDBOX');
+  assert.strictEqual((await adm('POST', 'wipe', ADMIN, { id: sb.id, confirm: true }, addr())).body.chips, 8000);
+  r = row(sb);
+  assert.deepStrictEqual([r.chips, r.debt, r.fresh, r.fresh_until, r.refunds], [5000, 0, 0, null, 0]);
+  assert.strictEqual((await adm('POST', 'wipe', ADMIN, { id: sb.id, confirm: true }, addr())).body.chips, 0, 'a second wipe finds nothing');
+  await refundOf(sb, 8000, 'sb-1');
+  assert.deepStrictEqual([row(sb).chips, row(sb).refunds], [5000, 0], 'a refund after the wipe takes nothing more');
+  accounted(sb);
+  console.log('chips: a sandbox pack is marked, held off friend tables and wiped through the refund path');
+
+  // a refund of a VIP month takes the daily chips it paid back, and counts
+  const v = await buyer();
+  const until = Date.now() + 30 * DAY;
+  await hook(event('INITIAL_PURCHASE', v, VIP, 'vb-1', { expiration_at_ms: until, environment: 'PRODUCTION', original_transaction_id: 'orig-vb' }));
+  const day = Math.floor(Date.now() / DAY);
+  for (const d of [day, day + 1]) {
+    sql("INSERT INTO vip_drops (day, sub, player) VALUES (" + d + ", 'orig-vb', " + who(v) + ')');
+    sql('UPDATE players SET chips = chips + 1300 WHERE id = ' + who(v));
+    sql('INSERT INTO chip_log (player, delta, reason, at, ref) VALUES (' + who(v) + ", 1300, 'vip', " + Date.now() + ", 'vip:" + d + "')");
+  }
+  await hook(event('CANCELLATION', v, VIP, 'vb-1', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now(), environment: 'PRODUCTION' }));
+  r = row(v);
+  assert.deepStrictEqual([r.chips, r.refunds], [5000, 1], 'the drops are taken back and it counts as a refund');
+  assert.deepStrictEqual(flagsOf('vb-1:vip').map(x => [x.kind, x.x]), [['refund', 2600]]);
+  const plain = await buyer();
+  await hook(event('INITIAL_PURCHASE', plain, VIP, 'vb-2', { expiration_at_ms: until, environment: 'PRODUCTION' }));
+  await hook(event('CANCELLATION', plain, VIP, 'vb-2', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now(), environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(plain).refunds, row(plain).chips], [0, 5000], 'a refund with no drops collected does not count');
+  accounted(v);
+
+  // Play sends a subscription as <product>:<base plan>
+  const pl = await buyer();
+  const t0 = Date.now();
+  assert.strictEqual((await hook(event('INITIAL_PURCHASE', pl, VIP + ':monthly', 'pl-1', { expiration_at_ms: t0 + 30 * DAY, environment: 'PRODUCTION', store: 'PLAY_STORE', new_product_id: VIP + ':monthly' }))).status, 200);
+  const sh = await shopOf(pl);
+  assert.deepStrictEqual([sh.vipUntil, sh.tokens, sql("SELECT store FROM purchases WHERE tx = 'pl-1'")[0].store], [t0 + 30 * DAY, 500, 'PLAY_STORE']);
+  const pl2 = await buyer();
+  rc.vip[pl2.id] = { expires_date: new Date(t0 + 30 * DAY).toISOString(), store_transaction_id: 'pl-2', is_sandbox: false };
+  rc.keys[pl2.id] = VIP + ':monthly';
+  assert.strictEqual((await call('POST', '/api/shop/sync', pl2)).status, 200);
+  assert.deepStrictEqual([(await shopOf(pl2)).vipUntil > t0 + 29 * DAY, (await shopOf(pl2)).tokens], [true, 500], 'the sync finds it under its base plan too');
+  console.log('chips: a VIP refund takes its drops back, a Play subscription id with a base plan counts as VIP');
+}
+
+async function freshSec() {
+  const make = async (acc, stake) => {
+    const c = client('/ws/new');
+    await c.ready;
+    const r = c.next(m => m.t === 'joined' || m.t === 'error');
+    c.send({ t: 'create', auth: acc.auth, players: 3, games: 3, stake: stake });
+    const x = await r;
+    c.ws.close();
+    return x;
+  };
+  const a = link(await buyer());
+  await buy(a, 8000, 'fr-1');
+  let r = row(a);
+  assert.deepStrictEqual([r.fresh, r.fresh_until > Date.now() + 71 * 3600000, r.fresh_until < Date.now() + 73 * 3600000], [8000, true, true]);
+  await buy(a, 50000, 'fr-2');
+  r = row(a);
+  assert.deepStrictEqual([r.fresh, r.chips], [58000, 63000], 'several packs release together');
+  lose(a, 62000);
+  assert.strictEqual((await make(a, 100)).k, 'fresh', 'a pack blocks a friend table that only the pack would cover');
+  assert.strictEqual((await make(a, 0)).t, 'joined');
+  // free chips still seat
+  const b = link(await buyer());
+  await buy(b, 8000, 'fr-3');
+  assert.strictEqual((await make(b, 100)).t, 'joined', 'chips that were not bought stay free: 5000 of 13000');
+  // a refund releases what it took, and a reversal puts it back
+  const c = link(await buyer());
+  await buy(c, 8000, 'fr-4');
+  await buy(c, 50000, 'fr-5');
+  await refundOf(c, 50000, 'fr-5');
+  assert.strictEqual(row(c).fresh, 8000, 'a refunded pack is no longer held');
+  await hook(event('REFUND_REVERSED', c, CHIP(50000), 'fr-5', { environment: 'PRODUCTION' }));
+  assert.strictEqual(row(c).fresh, 58000);
+  // 72 hours later
+  sql('UPDATE players SET fresh_until = ' + (Date.now() - 1) + ' WHERE id = ' + who(a));
+  assert.strictEqual((await make(a, 100)).t, 'joined', 'after 72 hours it seats');
+  console.log('fresh: bought chips stay off friend tables for 72 hours, free chips and stake 0 do not, a refund releases its pack');
+}
+
+async function goneSec() {
+  const jwk = Object.assign(signer('google').key.publicKey.export({ format: 'jwk' }), { kid: signer('google').kid, alg: 'RS256', use: 'sig' });
+  const stub = fake('google', port('GOOGLE', 8795), (q, r) => r.end(JSON.stringify({ keys: q.url === '/oauth2/v3/certs' ? [jwk] : [] })));
+  await stub.listening$;
+  const sha = raw => crypto.createHash('sha256').update(raw).digest('hex');
+  const signIn = async sub => {
+    const n = (await call('POST', '/api/google/nonce')).body.nonce;
+    const o = { iss: 'https://accounts.google.com', aud: 'web.apps.googleusercontent.com', exp: Math.floor(Date.now() / 1000) + 600, sub: sub, nonce: sha(n) };
+    const head = b64u(JSON.stringify({ alg: 'RS256', kid: signer('google').kid })) + '.' + b64u(JSON.stringify(o));
+    const token = head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), signer('google').key.privateKey).toString('base64url');
+    const r = await call('POST', '/api/google', null, { token: token, nonce: n, born: BORN }, undefined, where('CA'));
+    assert.strictEqual(r.status, 200, 'sign-in ' + r.status);
+    return r.body;
+  };
+  const sub = () => 'gone' + crypto.randomBytes(6).toString('hex');
+  const kept = s => sql("SELECT refunds, debt, until FROM money_ids WHERE hash = '" + sha('google:' + s) + "'")[0];
+
+  // a refunded account that deletes itself and comes back has its count and debt again
+  const s1 = sub();
+  let acc = await signIn(s1);
+  await call('GET', '/api/me', acc, undefined, undefined, where('CA'));
+  await buy(acc, 8000, 'g-1');
+  lose(acc, 15000);
+  await refundOf(acc, 8000, 'g-1');
+  assert.deepStrictEqual([row(acc).chips, row(acc).debt, row(acc).refunds], [0, 7500, 1]);
+  assert.strictEqual((await call('DELETE', '/api/me', acc)).status, 200);
+  const k = kept(s1);
+  assert.deepStrictEqual([k.refunds, k.debt], [1, 7500]);
+  assert(k.until > Date.now() + 360 * DAY && k.until < Date.now() + 366 * DAY, 'kept for a year');
+  const back = await signIn(s1);
+  const r1 = row(back);
+  assert.deepStrictEqual([r1.chips, r1.debt, r1.refunds], [0, 2500, 1], 'the count and the debt come back, out of the chips of the new account');
+  assert.strictEqual(kept(s1), undefined, 'and are not put back twice');
+  console.log('gone: a refunded account deleted and made again with the same identity has its count and debt back');
+
+  // an account with nothing to hold against it leaves nothing
+  const s0 = sub();
+  const clean = await signIn(s0);
+  await call('DELETE', '/api/me', clean);
+  assert.strictEqual(kept(s0), undefined);
+
+  // a refund after deletion: the debt waits under the identity, the people it played with are flagged
+  const s2 = sub();
+  const ex = await signIn(s2);
+  await call('GET', '/api/me', ex, undefined, undefined, where('CA'));
+  const mate = await member();
+  await buy(ex, 8000, 'g-2');
+  sql("INSERT INTO match_seat (match, code, kind, stake, player, fake, seat, at) VALUES ('gm1', 'AAAA', 'friend', 100, " + who(ex) + ", 0, 0, " + Date.now() + "), ('gm1', 'AAAA', 'friend', 100, " + who(mate) + ", 0, 1, " + Date.now() + ")");
+  await call('DELETE', '/api/me', ex);
+  assert.strictEqual(sql("SELECT chips FROM gone_tx WHERE tx = 'g-2'")[0].chips, 8000, 'the purchase of the last 90 days is kept');
+  assert.strictEqual(kept(s2), undefined, 'with nothing owed yet');
+  assert.strictEqual((await refundOf({ id: ex.id }, 8000, 'g-2')).status, 200);
+  assert.deepStrictEqual(kept(s2) && [kept(s2).refunds, kept(s2).debt], [1, 8000]);
+  const late = flagsOf('g-2');
+  assert.deepStrictEqual([late[0].kind, late[0].a, late[0].x, JSON.parse(late[0].note)], ['latechip', sha('google:' + s2), 8000, [mate.id]], 'the flag names the friend-table partners');
+  await refundOf({ id: ex.id }, 8000, 'g-2');
+  assert.strictEqual(flagsOf('g-2').length, 1, 'once');
+  const again = await signIn(s2);
+  assert.deepStrictEqual([row(again).refunds, row(again).debt], [1, 3000]);
+
+  // a ban keeps its own record, and lifting it leaves the money one
+  const s3 = sub();
+  const bad = await signIn(s3);
+  await call('GET', '/api/me', bad, undefined, undefined, where('CA'));
+  await buy(bad, 8000, 'g-3');
+  lose(bad, 15000);
+  await refundOf(bad, 8000, 'g-3');
+  sql('UPDATE players SET banned = 1 WHERE id = ' + who(bad));
+  assert.strictEqual((await adm('POST', 'delete', ADMIN, { id: bad.id, confirm: true }, addr())).status, 200);
+  assert.deepStrictEqual(kept(s3) && [kept(s3).refunds, kept(s3).debt], [1, 7500]);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM banned_ids WHERE hash = '" + sha('google:' + s3) + "'")[0].n, 1);
+  assert.strictEqual((await adm('POST', 'unban', ADMIN, { id: bad.id }, addr())).status, 200);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM banned_ids WHERE hash = '" + sha('google:' + s3) + "'")[0].n, 0, 'the ban is lifted');
+  assert.deepStrictEqual(kept(s3) && [kept(s3).refunds, kept(s3).debt], [1, 7500], 'the refund record stays');
+  stub.close();
+  console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -7887,7 +8471,7 @@ process.on('unhandledRejection', e => {
   process.exit(1);
 });
 (async () => {
-  ({ payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor } = await import('../src/account.js'));
+  ({ payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor, canStake } = await import('../src/account.js'));
   await sec('schema', () => schema());
   await sec('math', () => math());
   await sec('accounts', () => accounts());
@@ -7988,6 +8572,12 @@ process.on('unhandledRejection', e => {
   await sec('ownTable', () => ownTable());
   await sec('minors', () => minors());
   await sec('cap', () => cap());
+  await sec('signal', () => signalSec());
+  await sec('debt', () => debtSec());
+  await sec('stakes', () => stakesSec());
+  await sec('chips', () => chipsSec(rc));
+  await sec('fresh', () => freshSec());
+  await sec('gone', () => goneSec());
   rc.server.close();
   rs.server.close();
   const bad = only.filter(x => !names.has(x));
