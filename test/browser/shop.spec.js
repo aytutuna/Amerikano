@@ -78,6 +78,8 @@ test('no Chips tab for a guest, a minor or a Kentucky session', async ({ page })
 
   await signedIn(page, 1);
   const id = await idOf(page);
+  // the admin spec empties the list, so it is put back the way the migration leaves it
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('chipsoff', 'US-WA,US-KY')");
   sql("UPDATE players SET country = 'US', state = 'US-KY' WHERE id = '" + id + "'");
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
