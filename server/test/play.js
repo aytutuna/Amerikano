@@ -8272,7 +8272,7 @@ async function chipsSec(rc) {
     assert.strictEqual((await buy(acc, 8000, t)).status, 200);
     await buy(acc, 8000, t);
     assert.strictEqual(row(acc).chips, before, why + ': nothing is credited');
-    assert.strictEqual(sql("SELECT count(*) AS n FROM purchases WHERE tx = '" + t + "'")[0].n, 0);
+    assert.deepStrictEqual(sql("SELECT refused FROM purchases WHERE tx = '" + t + "'"), [{ refused: 1 }], 'a row marks it refused, so a sync never credits it');
     assert.deepStrictEqual(flagsOf(t).map(x => [x.kind, x.a, x.x, x.note]), [['chipbuy', acc.id, 8000, why]], 'one flag, however often it arrives');
   }
   const ptx = 'no-play-1';
@@ -8665,6 +8665,106 @@ async function passSec(rc) {
   console.log('pass: a purchase sets the end of the month once, a refund clears it, VIP holds it, the shop offers it only when the setting is on');
 }
 
+// the review of the chip money: refunds that cross accounts and months, refused packs, repeated refunds, sandbox drops
+async function reviewSec(rc) {
+  const dropRow = (acc, day, sub, amount = 1300) => {
+    sql("INSERT INTO vip_drops (day, sub, player) VALUES (" + day + ", '" + sub + "', " + who(acc) + ')');
+    sql('UPDATE players SET chips = chips + ' + amount + ' WHERE id = ' + who(acc));
+    sql('INSERT INTO chip_log (player, delta, reason, at, ref) VALUES (' + who(acc) + ', ' + amount + ", 'vip', " + Date.now() + ", 'vip:" + day + "')");
+  };
+  const today = Math.floor(Date.now() / DAY);
+  const cancel = (acc, tx, until) => hook(event('CANCELLATION', acc, VIP, tx, { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: until || Date.now(), environment: 'PRODUCTION' }));
+
+  // a refund after a restore takes the drops from the account that collected them, not only the holder
+  const a = await buyer();
+  const b = await buyer();
+  await vipMonth(a, 'rv-1');
+  dropRow(a, today - 2, 'o-rv-1');
+  dropRow(a, today - 1, 'o-rv-1');
+  await vipMonth(b, 'rv-1');
+  assert.strictEqual(sql("SELECT player FROM purchases WHERE tx = 'rv-1'")[0].player, b.id, 'the month moved to the second account');
+  const bBefore = row(b).chips;
+  await cancel(b, 'rv-1');
+  assert.deepStrictEqual([row(a).chips, row(a).refunds], [5000 + 2600 - 2600, 1], 'the drops come back from the account that collected them');
+  assert.strictEqual(row(b).chips, bBefore, 'and nothing from the one that holds the month');
+  accounted(a);
+
+  // two months refunded one after the other: the second takes only its own drops
+  const c = await buyer();
+  const u1 = Date.now() + 5 * DAY;
+  const u2 = u1 + 30 * DAY;
+  await vipMonth(c, 'rm-1', { expiration_at_ms: u1, original_transaction_id: 'o-rm' });
+  await vipMonth(c, 'rm-2', { expiration_at_ms: u2, original_transaction_id: 'o-rm' });
+  dropRow(c, today, 'o-rm');
+  dropRow(c, Math.floor(u1 / DAY) + 1, 'o-rm', 1000);
+  await cancel(c, 'rm-1', u1);
+  assert.deepStrictEqual([row(c).chips, row(c).refunds], [5000 + 2300 - 1300, 1], 'the first month takes its drop');
+  await cancel(c, 'rm-2', u2);
+  assert.deepStrictEqual([row(c).chips, row(c).refunds], [5000, 2], 'the second takes only its own, the first one stays taken once');
+  accounted(c);
+  // and a reversal gives the drops back and lowers the count
+  await hook(event('REFUND_REVERSED', c, VIP, 'rm-2', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(c).chips, row(c).refunds], [6000, 1], 'a reversed VIP refund returns the drops and the count');
+  await cancel(c, 'rm-2', u2);
+  assert.deepStrictEqual([row(c).chips, row(c).refunds], [5000, 2], 'and it can be refunded again');
+  accounted(c);
+
+  // VIP that ended on the account stops the drops even with a stored month
+  const e = await buyer();
+  await vipMonth(e, 'dv-1');
+  sql('UPDATE players SET vip_until = 0 WHERE id = ' + who(e));
+  const gone = await claimVip(e);
+  assert.deepStrictEqual([gone.status, gone.body.error, row(e).chips], [403, 'vip', 5000], 'a month row alone pays nothing once VIP has ended');
+
+  // sandbox drops stay off friend tables until wiped
+  const sb = await buyer();
+  await vipMonth(sb, 'sd-1', { environment: 'SANDBOX' });
+  assert.strictEqual((await claimVip(sb)).status, 200);
+  let r = row(sb);
+  assert.deepStrictEqual([r.fresh, r.fresh_until > Date.now() + 3650 * DAY], [drop(), true], 'a sandbox drop is held like a sandbox pack');
+  await adm('POST', 'wipe', ADMIN, { id: sb.id, confirm: true }, addr());
+  r = row(sb);
+  assert.deepStrictEqual([r.fresh, r.fresh_until], [0, null], 'and the wipe releases it');
+  console.log('review: VIP refunds reach every collector and each month once, a reversal returns the drops, sandbox drops are held, no drop without VIP');
+
+  // a refused pack is written down and never credited later, even from a place that is open
+  const wa = await buyer('US', 'WA');
+  await buy(wa, 8000, 'rf-1');
+  assert.deepStrictEqual(sql("SELECT refused, refunded FROM purchases WHERE tx = 'rf-1'"), [{ refused: 1, refunded: 0 }]);
+  await call('GET', '/api/me', wa, undefined, undefined, where('US', 'TX'));
+  rc.subs[wa.id] = { [CHIP(8000)]: [{ id: 'x', store_transaction_id: 'rf-1', is_sandbox: false }] };
+  assert.strictEqual((await call('POST', '/api/shop/sync', wa, undefined, undefined, where('US', 'TX'))).status, 200);
+  assert.strictEqual(row(wa).chips, 5000, 'the sync from an open place credits nothing');
+  assert.deepStrictEqual((await call('GET', '/api/purchases', wa)).body.purchases.map(x => [x.refused, x.refunded]), [[true, false]], 'the parent view says refused');
+  await refundOf(wa, 8000, 'rf-1');
+  assert.deepStrictEqual([row(wa).chips, row(wa).refunds, row(wa).debt], [5000, 0, 0], 'a refund of a refused pack takes nothing');
+  accounted(wa);
+
+  // refund, reversal, refund again
+  const d = await buyer();
+  await buy(d, 8000, 'cy-1');
+  await refundOf(d, 8000, 'cy-1');
+  assert.deepStrictEqual([row(d).chips, row(d).refunds], [5000, 1]);
+  await hook(event('REFUND_REVERSED', d, CHIP(8000), 'cy-1', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(d).chips, row(d).refunds], [13000, 0]);
+  await refundOf(d, 8000, 'cy-1');
+  assert.deepStrictEqual([row(d).chips, row(d).refunds], [5000, 1], 'a second refund takes the pack again');
+  await hook(event('REFUND_REVERSED', d, CHIP(8000), 'cy-1', { environment: 'PRODUCTION' }));
+  await hook(event('REFUND_REVERSED', d, CHIP(8000), 'cy-1', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(d).chips, row(d).refunds], [13000, 0], 'a repeated reversal changes nothing');
+  accounted(d);
+
+  // a refund and its reversal that come before the purchase: the reversal credits the pack
+  const f = await buyer();
+  await refundOf(f, 8000, 'cy-2');
+  await buy(f, 8000, 'cy-2');
+  assert.strictEqual(row(f).chips, 5000, 'refunded first, so never credited');
+  await hook(event('REFUND_REVERSED', f, CHIP(8000), 'cy-2', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(f).chips, row(f).refunds], [13000, 0], 'the reversal credits it');
+  accounted(f);
+  console.log('review: a refused pack never credits later, refund and reversal cycles repeat, a reversal before the purchase credits the pack');
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -8789,6 +8889,7 @@ process.on('unhandledRejection', e => {
   await sec('fresh', () => freshSec());
   await sec('gone', () => goneSec());
   await sec('vipchips', () => vipchipsSec());
+  await sec('review', () => reviewSec(rc));
   await sec('pass', () => passSec(rc));
   rc.server.close();
   rs.server.close();
