@@ -8002,6 +8002,12 @@ async function signalSec() {
   const d = await buyer();
   assert.strictEqual((await mv(d, '1985-05-05')).status, 200);
   assert.deepStrictEqual([row(d).born_moved, await ask(d)], [null, { ok: true }]);
+  // a refused pack is no purchase for this, and the admin list tells it apart
+  const e = await buyer('US', 'WA');
+  assert.strictEqual((await buy(e, 8000, 'sig-3')).status, 200);
+  assert.strictEqual((await mv(e, '1985-05-05')).status, 200);
+  assert.strictEqual(row(e).born_moved, null, 'a refused pack does not count as a purchase');
+  assert.deepStrictEqual((await adm('GET', 'player?id=' + e.id, ADMIN, undefined, addr())).body.purchases.map(x => [x.tx, x.refused]), [['sig-3', 1]], 'the admin list shows it as refused');
   console.log('signal: an under-18 answer closes packs until support clears it, an adult answer opens nothing, a moved date of birth closes them');
 }
 

@@ -188,7 +188,7 @@ async function born(env, b) {
   if (typeof b.reason !== 'string' || !b.reason.trim()) return fail('reason');
   const young = youngOf(b.born, await agesOf(env.DB), p.country, now);
   // a date changed after the account has bought anything shuts chip packs for good
-  await env.DB.prepare('UPDATE players SET born = ?1, locked = ?2, born_moved = CASE WHEN ?4 IS NOT NULL AND ?4 <> ?1 AND EXISTS (SELECT 1 FROM purchases WHERE player = ?3) THEN 1 ELSE born_moved END WHERE id = ?3').bind(b.born, young ? p.locked || now : null, p.id, p.born).run();
+  await env.DB.prepare('UPDATE players SET born = ?1, locked = ?2, born_moved = CASE WHEN ?4 IS NOT NULL AND ?4 <> ?1 AND EXISTS (SELECT 1 FROM purchases WHERE player = ?3 AND refused = 0) THEN 1 ELSE born_moved END WHERE id = ?3').bind(b.born, young ? p.locked || now : null, p.id, p.born).run();
   if (young && !p.locked) {
     await env.DB.prepare('DELETE FROM devices WHERE player = ?').bind(p.id).run();
     await env.HUB.get(env.HUB.idFromName('h')).drop(p.id, null).catch(() => {});
@@ -266,7 +266,7 @@ async function playerInfo(env, url) {
   const id = url.searchParams.get('id') || '';
   const p = ID.test(id) ? await env.DB.prepare('SELECT id, chips, debt, refunds, signal, signal_at, signal_src, born_moved, country, state, fresh, fresh_until, vip_until, pass_until FROM players WHERE id = ?').bind(id).first() : null;
   if (!p) return fail('nobody', 404);
-  const rows = await env.DB.prepare('SELECT tx, product, kind, store, chips, tokens, env, at, refunded, agreed FROM purchases WHERE player = ? ORDER BY at DESC LIMIT 100').bind(id).all();
+  const rows = await env.DB.prepare('SELECT tx, product, kind, store, chips, tokens, env, at, refunded, refused, agreed FROM purchases WHERE player = ? ORDER BY at DESC LIMIT 100').bind(id).all();
   return json({ player: p, purchases: rows.results });
 }
 
