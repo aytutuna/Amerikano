@@ -17,8 +17,8 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		9A10C0DE2FEA00010072D4E8 /* GoogleSignInPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A10C0DE2FEA00020072D4E8 /* GoogleSignInPlugin.swift */; };
-		9A10C0DE2FEA00030072D4E8 /* AgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A10C0DE2FEA00040072D4E8 /* AgePlugin.swift */; };
-		9A10C0DE2FEA00030072D4E8 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A10C0DE2FEA00040072D4E8 /* ViewController.swift */; };
+		9A10C0DE2FEA00050072D4E8 /* AgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A10C0DE2FEA00060072D4E8 /* AgePlugin.swift */; };
+		9A10C0DE2FEA00030072D4E8 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A10C0DE2FEA00060072D4E8 /* ViewController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,8 +26,8 @@
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A10C0DE2FEA00020072D4E8 /* GoogleSignInPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleSignInPlugin.swift; sourceTree = "<group>"; };
-		9A10C0DE2FEA00040072D4E8 /* AgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgePlugin.swift; sourceTree = "<group>"; };
-		9A10C0DE2FEA00040072D4E8 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		9A10C0DE2FEA00060072D4E8 /* AgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgePlugin.swift; sourceTree = "<group>"; };
+		9A10C0DE2FEA00060072D4E8 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		504EC30E1FED79650016851F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -74,9 +74,9 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
-				9A10C0DE2FEA00040072D4E8 /* ViewController.swift */,
+				9A10C0DE2FEA00060072D4E8 /* ViewController.swift */,
 				9A10C0DE2FEA00020072D4E8 /* GoogleSignInPlugin.swift */,
-				9A10C0DE2FEA00040072D4E8 /* AgePlugin.swift */,
+				9A10C0DE2FEA00060072D4E8 /* AgePlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -172,7 +172,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9A10C0DE2FEA00030072D4E8 /* ViewController.swift in Sources */,
 				9A10C0DE2FEA00010072D4E8 /* GoogleSignInPlugin.swift in Sources */,
-				9A10C0DE2FEA00030072D4E8 /* AgePlugin.swift in Sources */,
+				9A10C0DE2FEA00050072D4E8 /* AgePlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
