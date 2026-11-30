@@ -97,6 +97,27 @@ const WORDS = {
     tr: ['bilgisayar oyuncuları', 'Nakit değerleri yoktur', 'Tüketici Hakem Heyeti', '6502', 'Tüketici Mahkemesi', 'Güney Kore', 'Çip paketleri', 'Washington Eyaleti', '72 saat', '/legal/sales-tr.html']
   }
 };
+// a restored identity record stays up to a year, linked to the account it came back to
+const LINKED = {
+  en: 'linked to the account it came back to',
+  tr: 'geri döndüğü hesaba bağlı',
+  es: 'vinculado a la cuenta a la que volvió',
+  pt: 'vinculado à conta para a qual voltou',
+  fr: 'lié au compte auquel il est revenu',
+  it: 'collegato all’account a cui è tornato',
+  nl: 'gekoppeld aan het account waarop het is teruggekomen',
+  de: 'verknüpft mit dem Konto, auf das er zurückgekehrt ist',
+  pl: 'powiązany z kontem, do którego wrócił',
+  ru: 'связана с учётной записью, к которой вернулась',
+  uk: 'пов’язаний з обліковим записом, до якого повернувся',
+  ar: 'مرتبطًا بالحساب الذي عاد إليه',
+  hi: 'उस अकाउंट से जुड़ा रहता है जिस पर वह लौटा था',
+  id: 'terhubung ke akun tempat ia kembali',
+  ja: '戻ったアカウントに紐づけて残る',
+  ko: '돌아간 계정에 연결된 채 남아 있어',
+  'zh-Hans': '关联到它恢复到的账号',
+  'zh-Hant': '關聯到它恢復到的帳號'
+};
 for (const page of ['privacy', 'terms']) {
   const h = read('www/' + page + '.html');
   const en = part(h, 'en');
@@ -107,8 +128,10 @@ for (const page of ['privacy', 'terms']) {
     for (const w of WORDS[page][code]) if (!text.includes(w)) fail(page + ' page (' + code + ') lacks: ' + w);
   }
   if (/Ontario|Kanada hukuk|Kanada mahkeme|Kanada'nın mahkeme/.test(tr)) fail(page + ' page: the Turkish part names Ontario or a Canadian court');
+  if (page === 'privacy') for (const [code, text] of [['en', en], ['tr', tr]]) if (!text.includes(LINKED[code])) fail('privacy page (' + code + ') does not say the restored identity record stays linked to its account');
   for (const code of OTHERS) {
     const f = 'www/legal/' + page + '-' + code + '.html';
+    if (page === 'privacy' && !read(f).includes(LINKED[code])) fail(f + ' does not say the restored identity record stays linked to its account');
     if (!fs.existsSync(path.join(root, f))) { fail('missing ' + f); continue; }
     const t = read(f);
     if (shape(part(t, code)) !== shape(en)) fail(f + ' has ' + shape(part(t, code)) + ' headings, lists and paragraphs, English has ' + shape(en));
