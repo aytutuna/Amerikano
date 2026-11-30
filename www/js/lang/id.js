@@ -367,6 +367,7 @@
         poor: 'Chip-mu tidak cukup untuk itu.',
         debt: 'Kamu berutang chip karena pengembalian dana, jadi belum bisa duduk di meja. Chip yang kamu kumpulkan dipakai untuk melunasinya dulu.',
         fresh: v => 'Chip yang dibeli dalam 72 jam terakhir tidak bisa dipakai di meja teman sampai ' + v.until + '.',
+        freshTest: 'Chip dari pembelian uji coba tidak bisa dipakai di meja teman.',
         busy: 'Kamu sudah punya kursi di meja lain.',
         held: v => v.name + ' punya kursi di meja lain, jadi pertandingan belum bisa dimulai.',
         elsewhere: 'Kamu punya kursi di meja lain, jadi pertandingan ini belum bisa dimulai. Keluar dulu dari meja itu.',

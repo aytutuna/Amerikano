@@ -179,8 +179,8 @@ function rowStmt(db, id, product, tx, tokens, until, o) {
 // it. Recomputed from the purchase rows, so a refund, a wipe or a repeat leaves it right. guard chains it on the statement before.
 function freshStmt(db, id, guard) {
   const live = "player = ?1 AND kind = 'chips' AND refunded = 0 AND refused = 0 AND (env = 'SANDBOX' OR at > ?2) AND NOT EXISTS (SELECT 1 FROM chip_log w WHERE w.player = purchases.player AND w.ref = 'wipe:buy:' || purchases.tx)";
-  // a sandbox subscription's drops are free chips to pay out, but like a sandbox pack they stay off friend tables until wiped
-  const drops = "FROM chip_log l WHERE l.player = ?1 AND l.env = 'SANDBOX' AND l.reason = 'vip' AND l.delta > 0 AND NOT EXISTS (SELECT 1 FROM chip_log w WHERE w.player = l.player AND w.ref = 'wipe:' || l.ref)";
+  // a sandbox subscription's drops are free chips to pay out, but like a sandbox pack they stay off friend tables until wiped or refunded
+  const drops = "FROM chip_log l WHERE l.player = ?1 AND l.env = 'SANDBOX' AND l.reason = 'vip' AND l.delta > 0 AND NOT EXISTS (SELECT 1 FROM chip_log w WHERE w.player = l.player AND w.ref = 'wipe:' || l.ref) AND NOT EXISTS (SELECT 1 FROM vip_drops d WHERE d.player = l.player AND 'vip:' || d.day = l.ref AND d.back IS NOT NULL)";
   return db.prepare("UPDATE players SET fresh = (SELECT coalesce(sum(chips), 0) FROM purchases WHERE " + live + ") + (SELECT coalesce(sum(l.delta), 0) " + drops + "), fresh_until = (SELECT CASE WHEN count(env = 'SANDBOX' OR NULL) > 0 OR (SELECT count(*) " + drops + ") > 0 THEN ?3 ELSE max(at) + ?4 END FROM purchases WHERE " + live + ") WHERE id = ?1" + (guard ? ' AND changes() > 0' : ''))
     .bind(id, Date.now() - FRESH, FAR, FRESH);
 }
@@ -311,7 +311,7 @@ async function passBack(db, r) {
 // is taken back (what the balance holds, the rest owed), the player's refund count goes up and a flag says how much debt is left.
 // A refund before its purchase is written down as already refunded, so the purchase is never credited. One for a deleted account's
 // purchase adds to the debt kept under its identity and raises a flag naming the people it sat with.
-async function refundChips(db, tx, id, product) {
+async function refundChips(db, tx, id, product, env) {
   const now = Date.now();
   const r = await db.prepare('SELECT * FROM purchases WHERE tx = ?').bind(tx).first();
   if (!r) {
@@ -338,7 +338,8 @@ async function refundChips(db, tx, id, product) {
       ]);
       return;
     }
-    await db.prepare("INSERT OR IGNORE INTO purchases (tx, player, product, tokens, at, refunded, until, kind, chips) VALUES (?, ?, ?, 0, ?, 1, 0, 'chips', ?)").bind(tx, id, product, now, Catalog.chipsOf(product)).run();
+    // the refund's environment is kept, so a reversal that credits the pack later credits it as the store's test or real one
+    await db.prepare("INSERT OR IGNORE INTO purchases (tx, player, product, tokens, at, refunded, until, kind, chips, env) VALUES (?, ?, ?, 0, ?, 1, 0, 'chips', ?, ?)").bind(tx, id, product, now, Catalog.chipsOf(product), env).run();
     return;
   }
   if (r.refunded) return;
@@ -375,7 +376,10 @@ async function vipBack(db, r) {
       env: r.env,
       also: [
         db.prepare('UPDATE players SET refunds = refunds + 1 WHERE id = ? AND changes() > 0').bind(t.player),
-        db.prepare("INSERT INTO flags (kind, a, b, x, y, at) SELECT 'refund', ?1, ?2, ?3, debt, ?4 FROM players WHERE id = ?1 AND changes() > 0").bind(t.player, r.tx + ':vip', t.total, Date.now())
+        db.prepare("INSERT INTO flags (kind, a, b, x, y, at) SELECT 'refund', ?1, ?2, ?3, debt, ?4 FROM players WHERE id = ?1 AND changes() > 0").bind(t.player, r.tx + ':vip', t.total, Date.now()),
+        // the drops it took are marked, so a wipe or the 72-hour count leaves them out
+        db.prepare('UPDATE vip_drops SET back = ?1 WHERE sub = ?2 AND player = ?3 AND day * ?4 >= ?5 AND day * ?4 < ?6 AND changes() > 0').bind(vipRef(r), sub, t.player, DAY, prev && prev.u || 0, r.until),
+        freshStmt(db, t.player, true)
       ]
     });
   }
@@ -386,7 +390,11 @@ async function vipUndo(db, r) {
   const ref = vipRef(r);
   const { results } = await db.prepare("SELECT player, delta FROM chip_log WHERE ref = ? AND reason = 'refund'").bind(ref).all();
   for (const t of results) {
-    await credit(db, t.player, -t.delta, 'reversed', 'reversed:' + ref, { set: {}, where: '1 = 1', args: [], also: [db.prepare('UPDATE players SET refunds = MAX(refunds - 1, 0) WHERE id = ? AND changes() > 0').bind(t.player)] });
+    await credit(db, t.player, -t.delta, 'reversed', 'reversed:' + ref, { set: {}, where: '1 = 1', args: [], also: [
+      db.prepare('UPDATE players SET refunds = MAX(refunds - 1, 0) WHERE id = ? AND changes() > 0').bind(t.player),
+      db.prepare('UPDATE vip_drops SET back = NULL WHERE back = ?1 AND player = ?2 AND changes() > 0').bind(ref, t.player),
+      freshStmt(db, t.player, true)
+    ] });
   }
   await db.prepare("UPDATE flags SET cleared = ? WHERE kind = 'refund' AND b = ? AND cleared IS NULL").bind(Date.now(), r.tx + ':vip').run();
 }
@@ -442,7 +450,7 @@ async function lapse(db, id, until) {
 // What sandbox purchases left on an account: the tokens they gave, as far as the account still holds them, and VIP when every month it
 // ever had was sandbox. Items it bought stay. The wipe row's ref comes from the grant, so a second run finds nothing to do.
 export async function wipe(db, id) {
-  const chipRows = (await db.prepare("SELECT l.ref, l.delta FROM chip_log l WHERE l.player = ?1 AND l.env = 'SANDBOX' AND l.reason IN ('purchase', 'vip') AND NOT EXISTS (SELECT 1 FROM chip_log r WHERE r.player = ?1 AND r.ref IN ('refund:' || substr(l.ref, 5), 'wipe:' || l.ref)) ORDER BY l.id").bind(id).all()).results;
+  const chipRows = (await db.prepare("SELECT l.ref, l.delta FROM chip_log l WHERE l.player = ?1 AND l.env = 'SANDBOX' AND l.reason IN ('purchase', 'vip') AND NOT EXISTS (SELECT 1 FROM chip_log r WHERE r.player = ?1 AND r.ref IN ('refund:' || substr(l.ref, 5), 'wipe:' || l.ref)) AND (l.reason <> 'vip' OR NOT EXISTS (SELECT 1 FROM vip_drops d WHERE d.player = l.player AND 'vip:' || d.day = l.ref AND d.back IS NOT NULL)) ORDER BY l.id").bind(id).all()).results;
   let chips = 0;
   for (const g of chipRows) if (await takeBack(db, id, g.delta, 'wipe:' + g.ref, { env: 'SANDBOX', reason: 'wipe' })) chips += g.delta;
   if (chipRows.length) await freshStmt(db, id, false).run();
@@ -506,7 +514,7 @@ async function pack(env, e) {
   // a refund of a chip pack can come after the account is gone
   if (!await player(db, id) && !(chips && e.type === 'CANCELLATION')) return;
   if (e.type === 'INITIAL_PURCHASE' || e.type === 'NON_RENEWING_PURCHASE') await take(env, id, product, tx, { env: e.environment, country: e.country_code, store: e.store, orig: e.original_transaction_id, at: Number(e.purchased_at_ms) || 0 });
-  else if (e.type === 'CANCELLATION' && e.cancel_reason === 'CUSTOMER_SUPPORT') await (chips ? refundChips : refund)(db, tx, id, product);
+  else if (e.type === 'CANCELLATION' && e.cancel_reason === 'CUSTOMER_SUPPORT') await (chips ? refundChips(db, tx, id, product, envOf(e.environment)) : refund(db, tx, id, product));
   else if (e.type === 'REFUND_REVERSED') await reverse(env, tx);
   else console.log('rc: ' + e.type + ' needs nothing');
 }

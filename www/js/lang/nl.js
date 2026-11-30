@@ -371,6 +371,7 @@
         poor: 'Je hebt hier niet genoeg fiches voor.',
         debt: 'Je bent fiches schuldig na een terugbetaling, dus je kunt nog niet aan een tafel plaatsnemen. Fiches die je ontvangt gaan eerst daarheen.',
         fresh: v => 'Fiches die je in de afgelopen 72 uur hebt gekocht, kun je tot ' + v.until + ' niet als inzet gebruiken aan vriendentafels.',
+        freshTest: 'Fiches uit een testaankoop kun je niet als inzet gebruiken aan vriendentafels.',
         busy: 'Je hebt al een plek aan een andere tafel.',
         held: v => v.name + ' heeft een plek aan een andere tafel, dus de partij kan nog niet beginnen.',
         elsewhere: 'Je hebt een plek aan een andere tafel, dus deze partij kan niet beginnen. Verlaat eerst die tafel.',

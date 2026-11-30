@@ -370,6 +370,7 @@
         poor: 'Tu n’as pas assez de jetons pour ça.',
         debt: 'Tu dois des jetons à la suite d’un remboursement, tu ne peux donc pas encore t’asseoir à une table. Les jetons que tu récupères servent d’abord à le rembourser.',
         fresh: v => 'Les jetons achetés au cours des 72 dernières heures ne peuvent pas servir de mise aux tables d’amis avant le ' + v.until + '.',
+        freshTest: 'Les jetons d’un achat de test ne peuvent pas servir de mise aux tables d’amis.',
         busy: 'Tu as déjà une place à une autre table.',
         held: v => v.name + ' a une place à une autre table, la partie ne peut donc pas encore commencer.',
         elsewhere: 'Tu as une place à une autre table, la partie ne peut donc pas commencer. Quitte d’abord cette table.',

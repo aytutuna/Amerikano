@@ -369,6 +369,7 @@
         poor: 'Dafür hast du nicht genug Chips.',
         debt: 'Du schuldest Chips aus einer Rückerstattung und kannst deshalb noch an keinen Tisch. Eingesammelte Chips gehen zuerst dorthin.',
         fresh: v => 'Chips, die du in den letzten 72 Stunden gekauft hast, kannst du bis ' + v.until + ' nicht als Einsatz an Freundestischen nutzen.',
+        freshTest: 'Chips aus einem Testkauf kannst du nicht als Einsatz an Freundestischen nutzen.',
         busy: 'Du hast schon einen Platz an einem anderen Tisch.',
         held: v => v.name + ' hat einen Platz an einem anderen Tisch, deshalb kann die Partie noch nicht starten.',
         elsewhere: 'Du hast einen Platz an einem anderen Tisch, deshalb kann diese Partie nicht starten. Verlasse zuerst jenen Tisch.',

@@ -8791,6 +8791,25 @@ async function reviewSec(rc) {
   assert.deepStrictEqual([r.fresh, r.fresh_until], [0, null], 'and the wipe releases it');
   console.log('review: VIP refunds reach every collector and each month once, a reversal returns the drops, sandbox drops are held, no drop without VIP');
 
+  // a sandbox month that is refunded releases its drops, and a later wipe does not take them a second time
+  const sr = await buyer();
+  await vipMonth(sr, 'sr-vip', { environment: 'SANDBOX' });
+  assert.strictEqual((await claimVip(sr)).status, 200);
+  assert.strictEqual(row(sr).fresh, drop());
+  await cancel(sr, 'sr-vip', Date.now());
+  assert.deepStrictEqual([row(sr).chips, row(sr).fresh, row(sr).fresh_until], [5000, 0, null], 'the refunded drops are not held any more');
+  assert.strictEqual((await adm('POST', 'wipe', ADMIN, { id: sr.id, confirm: true }, addr())).body.chips, 0, 'and the wipe finds nothing to take');
+  assert.deepStrictEqual([row(sr).chips, row(sr).debt], [5000, 0]);
+  accounted(sr);
+
+  // a refund and its reversal before a sandbox purchase credit it as sandbox, held without an end
+  const se = await buyer();
+  await hook(event('CANCELLATION', se, CHIP(8000), 'se-1', { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'SANDBOX' }));
+  await buy(se, 8000, 'se-1', { environment: 'SANDBOX' });
+  await hook(event('REFUND_REVERSED', se, CHIP(8000), 'se-1', { environment: 'SANDBOX' }));
+  assert.strictEqual(sql("SELECT env FROM chip_log WHERE ref = 'buy:se-1'")[0].env, 'SANDBOX', 'the credit is marked sandbox');
+  assert.deepStrictEqual([row(se).chips, row(se).fresh, row(se).fresh_until > Date.now() + 3650 * DAY], [13000, 8000, true], 'and held off friend tables');
+
   // a refused pack is written down and never credited later, even from a place that is open
   const wa = await buyer('US', 'WA');
   await buy(wa, 8000, 'rf-1');

@@ -371,6 +371,7 @@
         poor: 'Masz na to za mało żetonów.',
         debt: 'Jesteś winien żetony po zwrocie płatności, więc nie możesz jeszcze usiąść przy stole. Żetony, które zdobędziesz, trafią najpierw na spłatę.',
         fresh: v => 'Żetonów kupionych w ciągu ostatnich 72 godzin nie można używać jako stawki przy stołach ze znajomymi do ' + v.until + '.',
+        freshTest: 'Żetonów z zakupu testowego nie można używać jako stawki przy stołach ze znajomymi.',
         busy: 'Masz już miejsce przy innym stole.',
         held: v => v.name + ' ma miejsce przy innym stole, więc partia nie może jeszcze się zacząć.',
         elsewhere: 'Masz miejsce przy innym stole, więc ta partia nie może się zacząć. Najpierw opuść tamten stół.',

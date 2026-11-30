@@ -370,6 +370,7 @@
         poor: 'Você não tem fichas suficientes para isso.',
         debt: 'Você deve fichas por causa de um reembolso, então ainda não pode se sentar a uma mesa. As fichas que você receber vão primeiro para essa dívida.',
         fresh: v => 'As fichas compradas nas últimas 72 horas não podem ser usadas como aposta em mesas de amigos até ' + v.until + '.',
+        freshTest: 'As fichas de uma compra de teste não podem ser usadas como aposta em mesas de amigos.',
         busy: 'Você já tem um lugar em outra mesa.',
         held: v => v.name + ' tem um lugar em outra mesa, então a partida ainda não pode começar.',
         elsewhere: 'Você tem um lugar em outra mesa, então esta partida não pode começar. Saia dessa mesa primeiro.',

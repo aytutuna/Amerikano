@@ -23,6 +23,8 @@ var Net = (function () {
   }
 
   function msg(k, m) {
+    // test chips are held with no end date, so there is no date to name
+    if (k === 'fresh' && m && m.until > Date.now() + 10 * 365 * 86400000) k = 'freshTest';
     if (k === 'locked') return t('born.locked');
     const until = m && m.until ? new Date(m.until).toLocaleString(I18n.loc(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const s = t('net.err.' + k, { n: m && (m.need !== undefined ? m.need : Math.ceil(m.left / 60000)), until: until });

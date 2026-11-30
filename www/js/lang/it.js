@@ -370,6 +370,7 @@
         poor: 'Non hai abbastanza fiches per questo.',
         debt: 'Devi delle fiches per un rimborso, quindi non puoi ancora sederti a un tavolo. Le fiches che ottieni servono prima a coprirlo.',
         fresh: v => 'Le fiches acquistate nelle ultime 72 ore non si possono usare come puntata ai tavoli tra amici fino al ' + v.until + '.',
+        freshTest: 'Le fiches di un acquisto di prova non si possono usare come puntata ai tavoli tra amici.',
         busy: 'Hai già un posto a un altro tavolo.',
         held: v => v.name + ' ha un posto a un altro tavolo, quindi la partita non può ancora iniziare.',
         elsewhere: 'Hai un posto a un altro tavolo, quindi questa partita non può iniziare. Prima lascia quel tavolo.',
