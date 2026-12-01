@@ -8867,6 +8867,18 @@ async function reviewSec(rc) {
   assert.strictEqual(sql("SELECT env FROM chip_log WHERE ref = 'buy:se-1'")[0].env, 'SANDBOX', 'the credit is marked sandbox');
   assert.deepStrictEqual([row(se).chips, row(se).fresh, row(se).fresh_until > Date.now() + 3650 * DAY], [13000, 8000, true], 'and held off friend tables');
 
+  // a sandbox pack refunded and then reversed is still wiped once, and the hold lifts with it
+  const sv = await buyer();
+  await buy(sv, 8000, 'sv-1', { environment: 'SANDBOX' });
+  await hook(event('CANCELLATION', sv, CHIP(8000), 'sv-1', { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'SANDBOX' }));
+  await hook(event('REFUND_REVERSED', sv, CHIP(8000), 'sv-1', { environment: 'SANDBOX' }));
+  assert.strictEqual(sql("SELECT env FROM chip_log WHERE ref = 'reversed:sv-1'")[0].env, 'SANDBOX', 'the chips given back are marked sandbox');
+  assert.strictEqual(row(sv).chips, 13000);
+  assert.strictEqual((await adm('POST', 'wipe', ADMIN, { id: sv.id, confirm: true }, addr())).body.chips, 8000, 'the wipe takes the pack back');
+  assert.strictEqual((await adm('POST', 'wipe', ADMIN, { id: sv.id, confirm: true }, addr())).body.chips, 0, 'once');
+  assert.deepStrictEqual([row(sv).chips, row(sv).debt, row(sv).fresh, row(sv).fresh_until], [5000, 0, 0, null], 'and the friend tables take its chips again');
+  accounted(sv);
+
   // a refused pack is written down and never credited later, even from a place that is open
   const wa = await buyer('US', 'WA');
   await buy(wa, 8000, 'rf-1');

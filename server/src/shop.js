@@ -426,7 +426,7 @@ async function reverseChips(env, r) {
   const db = env.DB;
   const took = await db.prepare('SELECT delta FROM chip_log WHERE player = ? AND ref = ?').bind(r.player, cyc('refund', r.tx, r.cycles)).first();
   // the credit comes first, or in the batch that turns the purchase back, so a failed one is retried by the store
-  if (took) await credit(db, r.player, -took.delta, 'reversed', cyc('reversed', r.tx, r.cycles));
+  if (took) await credit(db, r.player, -took.delta, 'reversed', cyc('reversed', r.tx, r.cycles), { set: {}, where: '1 = 1', args: [], env: r.env });
   else if (!r.refused && !await db.prepare('SELECT 1 FROM chip_log WHERE player = ? AND ref = ?').bind(r.player, 'buy:' + r.tx).first()) await takeChips(env, r.player, r.product, r.tx, { env: r.env, country: r.country, store: r.store, revive: true });
   await db.batch([
     db.prepare('UPDATE purchases SET refunded = 0, cycles = cycles + 1 WHERE tx = ? AND refunded = 1').bind(r.tx),
@@ -453,7 +453,10 @@ async function lapse(db, id, until) {
 // What sandbox purchases left on an account: the tokens they gave, as far as the account still holds them, and VIP when every month it
 // ever had was sandbox. Items it bought stay. The wipe row's ref comes from the grant, so a second run finds nothing to do.
 export async function wipe(db, id) {
-  const chipRows = (await db.prepare("SELECT l.ref, l.delta FROM chip_log l WHERE l.player = ?1 AND l.env = 'SANDBOX' AND l.reason IN ('purchase', 'vip') AND NOT EXISTS (SELECT 1 FROM chip_log r WHERE r.player = ?1 AND r.ref IN ('refund:' || substr(l.ref, 5), 'wipe:' || l.ref)) AND (l.reason <> 'vip' OR NOT EXISTS (SELECT 1 FROM vip_drops d WHERE d.player = l.player AND 'vip:' || d.day = l.ref AND d.back IS NOT NULL)) ORDER BY l.id").bind(id).all()).results;
+  // a pack is read from its purchase row, so one that was refunded and then reversed is still taken back once
+  const packs = "SELECT 'buy:' || p.tx AS ref, p.chips AS delta FROM purchases p WHERE p.player = ?1 AND p.kind = 'chips' AND p.env = 'SANDBOX' AND p.refunded = 0 AND p.refused = 0 AND p.chips > 0 AND NOT EXISTS (SELECT 1 FROM chip_log w WHERE w.player = ?1 AND w.ref = 'wipe:buy:' || p.tx)";
+  const drops = "SELECT l.ref, l.delta FROM chip_log l WHERE l.player = ?1 AND l.env = 'SANDBOX' AND l.reason = 'vip' AND NOT EXISTS (SELECT 1 FROM chip_log w WHERE w.player = ?1 AND w.ref = 'wipe:' || l.ref) AND NOT EXISTS (SELECT 1 FROM vip_drops d WHERE d.player = l.player AND 'vip:' || d.day = l.ref AND d.back IS NOT NULL)";
+  const chipRows = (await db.prepare(packs + ' UNION ALL ' + drops).bind(id).all()).results;
   let chips = 0;
   for (const g of chipRows) if (await takeBack(db, id, g.delta, 'wipe:' + g.ref, { env: 'SANDBOX', reason: 'wipe' })) chips += g.delta;
   if (chipRows.length) await freshStmt(db, id, false).run();
