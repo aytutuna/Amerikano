@@ -4,12 +4,17 @@ var Account = (function () {
   // the apps keep the key in the system's own store; the web keeps it in localStorage
   const pref = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
   let acc = pref() ? null : load(KEY);
-  let me = pref() ? null : load(ME);
+  let me = pref() ? null : profile(load(ME));
   let loaded = !pref();
   let making = null;
 
   function load(k) {
     try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; }
+  }
+
+  // a profile kept from a reply that was cut off is not one, and drawing it would stop the start
+  function profile(p) {
+    return p && Array.isArray(p.avatar) ? p : null;
   }
 
   function local(k, v) {
@@ -29,10 +34,10 @@ var Account = (function () {
     };
     try {
       acc = await got(KEY);
-      me = await got(ME);
+      me = profile(await got(ME));
       const old = load(KEY);
       if (!acc && old) {
-        const oldMe = load(ME);
+        const oldMe = profile(load(ME));
         await p.set({ key: KEY, value: JSON.stringify(old) });
         if (oldMe) await p.set({ key: ME, value: JSON.stringify(oldMe) });
         acc = old;
@@ -42,7 +47,7 @@ var Account = (function () {
       }
     } catch (e) {
       acc = acc || load(KEY);
-      me = me || load(ME);
+      me = me || profile(load(ME));
     }
     loaded = true;
   })();
@@ -71,9 +76,11 @@ var Account = (function () {
     else if (acc && path !== '/api/guest' && path !== '/api/apple' && path !== '/api/google') h.Authorization = 'Bearer ' + acc.id + '.' + acc.secret;
     const sent = as ? null : acc;
     const r = await fetch(base() + path, { method: method, headers: h, body: body && JSON.stringify(body) });
-    const d = await r.json().catch(() => ({}));
-    if (r.status === 401 && sent && acc === sent && d.error === 'auth') forget(true);
-    if (!r.ok) throw Object.assign(new Error(d.error || d.k || 'api'), { status: r.status });
+    const d = await r.json().catch(() => null);
+    if (r.status === 401 && sent && acc === sent && d && d.error === 'auth') forget(true);
+    if (!r.ok) throw Object.assign(new Error((d && (d.error || d.k)) || 'api'), { status: r.status });
+    // every answer of the server is JSON, so one that cannot be read was cut off on its way in, like a lost connection
+    if (!d) throw new TypeError('cut off');
     return d;
   }
 

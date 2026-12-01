@@ -308,3 +308,16 @@ test('a start that works shows no failure screen', async ({ page }) => {
   await page.waitForTimeout(9000);
   await expect(page.locator('.oops')).toHaveCount(0);
 });
+
+test('a profile reply cut off on its way in is not kept, and a broken stored profile does not stop the start', async ({ page }) => {
+  await guest(page);
+  await page.route('**/api/me', route => route.fulfill({ status: 200, contentType: 'application/json', body: '' }));
+  expect(await page.evaluate(() => Account.refresh().then(() => 'kept', () => 'refused'))).toBe('refused');
+  expect(await page.evaluate(() => Array.isArray(JSON.parse(localStorage.getItem('amerikano.me')).avatar))).toBe(true);
+  await page.unroute('**/api/me');
+  // what an older build kept from such a reply, put in before any script of the page can write a good one
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('amerikano.me', '{}'); } });
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  await expect(page.locator('.oops')).toHaveCount(0);
+});

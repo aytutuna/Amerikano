@@ -10,7 +10,8 @@ var Oops = (function () {
   });
 
   function show(err) {
-    if (err) seen.push(String((err && err.stack) || err).split('\n').slice(0, 3).join(' '));
+    // Safari's stack leaves the message out, so it goes first
+    if (err) seen.push(String((err && err.message) || err) + (err && err.stack ? ' ' + String(err.stack).split('\n').slice(0, 3).join(' ') : ''));
     if (ok || shown) return;
     shown = true;
     const c = window.Capacitor;
