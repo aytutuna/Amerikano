@@ -320,6 +320,10 @@ var Table = (function () {
     for (const [id, r] of meldEls) {
       if (!live.has(id)) { r.el.remove(); meldEls.delete(id); }
     }
+    // the status line is as tall as its text; the melds stop above it and scroll
+    const status = $('status');
+    status.textContent = v.status;
+    game.style.setProperty('--sth', status.textContent ? status.offsetHeight + 8 * Stage.u + 'px' : '0px');
     const avail = mlist.clientWidth - 16;
     const mw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mw')) || 36;
     const cap = Math.max(30, Math.round(mw * .75));

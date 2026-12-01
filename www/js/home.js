@@ -1292,7 +1292,8 @@ var UI = (function () {
       b.dataset.k = 'room' + s;
       b.appendChild(node('b', 'plaque', short(s)));
       const here = at.n[s] || 0;
-      b.appendChild(miniTable(here));
+      const oval = miniTable(here);
+      b.appendChild(oval);
       const meta = node('span', 'rmeta');
       // the minimum and the fee read as two lines, whatever the language puts between them
       for (const part of t('hall.minFee', { n: fmt(at.entry * s), f: fmt(at.fee[s]) }).split(/s*[·・]s*/)) meta.appendChild(node('b', '', part));
@@ -1303,7 +1304,9 @@ var UI = (function () {
         lock.setAttribute('role', 'img');
         lock.setAttribute('aria-label', why);
         lock.appendChild(Cards.icon('i-lock', 'ic'));
-        b.appendChild(lock);
+        // the padlock sits on the table picture, which screen readers now reach
+        oval.removeAttribute('aria-hidden');
+        oval.appendChild(lock);
       }
       list.appendChild(b);
     }
