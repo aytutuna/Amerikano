@@ -127,7 +127,7 @@ test('a debt after a refund shows as a negative balance in the lobby, the profil
   await page.click('[data-k=tokens]');
   await expect(page.locator('.sheet .shop-top')).toContainText('-300');
   await page.evaluate(() => Sheet.closeAll());
-  await page.click('[data-k=chips]');
+  await page.click('[data-k=me]');
   await expect(page.locator('.sheet dl.stats')).toContainText('-300');
 });
 
