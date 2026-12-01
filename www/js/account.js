@@ -170,6 +170,8 @@ var Account = (function () {
   };
 
   A.forget = forget;
+  // the kept profile goes, the account stays; the next refresh brings the server's
+  A.drop = () => set(null);
 
   return A;
 })();

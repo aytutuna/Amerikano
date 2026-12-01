@@ -321,3 +321,38 @@ test('a profile reply cut off on its way in is not kept, and a broken stored pro
   await page.waitForSelector('[data-k=quick]');
   await expect(page.locator('.oops')).toHaveCount(0);
 });
+
+test('a profile kept by an older version of the app, without a field the lobby draws, is replaced by the one from the server', async ({ page }) => {
+  await guest(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    const me = JSON.parse(localStorage.getItem('amerikano.me'));
+    delete me.tokens;
+    localStorage.setItem('amerikano.me', JSON.stringify(me));
+  });
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  await expect(page.locator('[data-k=tokens] b')).toHaveText('0');
+  await expect(page.locator('.oops')).toHaveCount(0);
+  expect(await page.evaluate(() => typeof JSON.parse(localStorage.getItem('amerikano.me')).tokens)).toBe('number');
+});
+
+// the phone keeps the profile in the plugin, and its read can come after the splash
+for (const m of ['ok', 'slow']) {
+  test('in the app, a kept profile without a field the lobby draws is replaced by the one from the server (' + m + ' read)', async ({ page }) => {
+    await shell(page, 'ok');
+    await guest(page);
+    await page.evaluate(() => {
+      const me = JSON.parse(sessionStorage.getItem('stub:amerikano.me'));
+      delete me.tokens;
+      sessionStorage.setItem('stub:amerikano.me', JSON.stringify(me));
+    });
+    await mode(page, m);
+    await page.reload();
+    await page.waitForSelector('[data-k=quick]');
+    await expect(page.locator('[data-k=tokens] b')).toHaveText('0');
+    await expect(page.locator('.oops')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => typeof JSON.parse(sessionStorage.getItem('stub:amerikano.me')).tokens)).toBe('number');
+  });
+}

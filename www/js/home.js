@@ -1137,7 +1137,15 @@ var UI = (function () {
     if (!Account.has()) return draw();
     if (!quiet) {
       at.net = 'wait';
-      draw();
+      // a profile kept by an older version of the app can lack something this one draws; the server's copy is asked for next
+      try {
+        draw();
+      } catch (e) {
+        if (!Account.me()) throw e;
+        console.warn('the kept profile could not be drawn and waits for the server', e);
+        Account.drop();
+        draw();
+      }
     }
     Account.ensure().then(() => Account.refresh()).then(me => (me.born ? start() : askBorn(start)), e => (e.message === 'locked' ? lock() : down()));
   }
