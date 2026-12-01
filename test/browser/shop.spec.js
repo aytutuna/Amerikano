@@ -153,8 +153,11 @@ test('a refused chip pack bought through Apple tells the buyer how to ask for a 
     body: JSON.stringify({ event: { type: 'NON_RENEWING_PURCHASE', app_user_id: id, product_id: 'com.aytutuna.amerikano.chips.8000', transaction_id: 'ask-' + id, environment: 'PRODUCTION', store: 'APP_STORE' } }),
   });
   expect(r.ok).toBeTruthy();
+  // a notice whose answer is cut off by the reload comes back on purpose, so the reload waits for it
+  const told = page.waitForResponse(res => res.url().endsWith('/api/shop/told'));
   await page.reload();
   await expect(page.locator('.sheet')).toContainText('reportaproblem.apple.com');
+  await told;
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
   await page.waitForTimeout(1000);
