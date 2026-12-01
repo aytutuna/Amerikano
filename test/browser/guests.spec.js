@@ -67,6 +67,24 @@ test('linking from the Friends tab opens it, and an identity that has an account
   expect(link).toHaveLength(2);
 });
 
+test('the Google button in the switch sheet switches even when the lobby under it was drawn again', async ({ page }) => {
+  await fakeGoogle(page);
+  await guest(page);
+  await page.click('[data-k=tabfriends]');
+  const asked = [];
+  await page.route('**/api/google/link', route => { asked.push('link'); route.fulfill({ status: 409, json: { k: 'taken' } }); });
+  // the account the identity belongs to; here it is the same guest, which is all the switch needs to answer
+  await page.route('**/api/google', async route => { asked.push('switch'); route.fulfill({ json: await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account'))) }); });
+  await page.click('#home .signask [data-f=google] [data-g]');
+  const ask = page.locator('.sheet').filter({ hasText: 'Switch to that account?' });
+  await expect(ask.locator('[data-g]')).toHaveCount(1);
+  // a room count or the shop draws the lobby again while the sheet is open, Google button and all
+  await page.evaluate(() => UI.redraw());
+  await expect(page.locator('#home .signask [data-g]')).toHaveCount(1);
+  await ask.locator('[data-g]').click();
+  await expect.poll(() => asked).toEqual(['link', 'switch']);
+});
+
 test('the sign-in reminder comes once, after the third match, and never to an account with an identity', async ({ page }) => {
   await guest(page);
   const nudge = async () => {

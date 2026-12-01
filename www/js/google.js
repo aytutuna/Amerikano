@@ -5,7 +5,6 @@ var Google = (function () {
   const REDIRECT = 'com.googleusercontent.apps.' + IOS.replace('.apps.googleusercontent.com', '') + ':/oauth2redirect';
   let sdk = null;
   let state = null;
-  let handler = null;
   let drawn = [];
   let timer = null;
 
@@ -35,8 +34,7 @@ var Google = (function () {
   // Web: the button is Google's own (a custom one cannot get an ID token), so it is drawn into el and
   // done gets {token, nonce}, or an error with cancelled set.
   G.render = (el, done) => {
-    handler = done;
-    drawn.push(el);
+    drawn.push({ el: el, done: done });
     const ready = state && Date.now() - state.at < 300000 ? state.ready : prepare();
     ready.then(redraw, () => {});
   };
@@ -44,8 +42,8 @@ var Google = (function () {
   // Google copies the nonce into a button when it is drawn, so every button on screen is drawn again
   // each time prepare() sets a new one
   function redraw() {
-    drawn = drawn.filter(el => el.isConnected);
-    drawn.forEach(el => {
+    drawn = drawn.filter(d => d.el.isConnected);
+    drawn.forEach(({ el }) => {
       el.textContent = '';
       window.google.accounts.id.renderButton(el, { type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: Math.min(400, Math.max(200, el.clientWidth)), locale: I18n.lang() });
     });
@@ -62,13 +60,16 @@ var Google = (function () {
           // the nonce is spent with the token, so the next button press gets a new one
           state = null;
           prepare().then(redraw, () => {});
-          if (handler) handler({ token: c.credential, nonce: w.raw });
+          // Google calls back without saying which button was pressed, so it goes to the newest one that can be
+          // pressed: a sheet makes what lies under it inert, and a closed sheet's button is gone from the page
+          const on = drawn.filter(d => d.el.isConnected && !d.el.closest('[inert]')).pop();
+          if (on) on.done({ token: c.credential, nonce: w.raw });
         }
       });
       // the server drops a nonce after 10 minutes, so a button left on screen gets a fresh one before that
       clearTimeout(timer);
       timer = setTimeout(() => {
-        drawn = drawn.filter(el => el.isConnected);
+        drawn = drawn.filter(d => d.el.isConnected);
         if (state === w && drawn.length) prepare().then(redraw, () => {});
       }, 480000);
     }, e => { if (state === w) state = null; throw e; });
