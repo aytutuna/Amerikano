@@ -339,6 +339,8 @@ async function refundChips(db, tx, id, product, env) {
       ]);
       return;
     }
+    // nothing is written for an account that is gone: no purchase can follow it
+    if (!await player(db, id)) return;
     // the refund's environment is kept, so a reversal that credits the pack later credits it as the store's test or real one
     await db.prepare("INSERT OR IGNORE INTO purchases (tx, player, product, tokens, at, refunded, until, kind, chips, env) VALUES (?, ?, ?, 0, ?, 1, 0, 'chips', ?, ?)").bind(tx, id, product, now, Catalog.chipsOf(product), env).run();
     return;

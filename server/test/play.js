@@ -8608,6 +8608,12 @@ async function goneSec() {
   await call('DELETE', '/api/me', b12);
   assert.strictEqual(owner12(), null, 'and lets go of it when it is deleted');
 
+  // a refund for a deleted account that left nothing behind writes no purchase row for the id that is gone
+  const s13 = sub();
+  const a13 = await signIn(s13);
+  await call('DELETE', '/api/me', a13);
+  assert.strictEqual((await refundOf({ id: a13.id }, 8000, 'g-13')).status, 200);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM purchases WHERE tx = 'g-13'")[0].n, 0, 'no row for a player that is gone');
   astub.close();
   stub.close();
   console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
