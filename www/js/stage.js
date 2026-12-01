@@ -48,8 +48,8 @@ var Stage = (function () {
     box.style.width = Math.round(w) + 'px';
     box.style.height = Math.round(h) + 'px';
     root.style.setProperty('--u', u + 'px');
-    // text grows with the system setting up to 1.3 times, boxes never do
-    root.style.setProperty('--fz', u * Math.min(z, 1.3) / z);
+    // text grows with the system setting, at half the rate and up to 1.3 times, boxes never do
+    root.style.setProperty('--fz', u * (1 + (Math.min(z, 1.3) - 1) * .5) / z);
     root.style.setProperty('--tz', z);
     // only text scaling that also scales pixels (Android) is divided out of sizes drawn in pixels
     root.style.setProperty('--tzr', zr);

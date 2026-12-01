@@ -1294,7 +1294,8 @@ var UI = (function () {
       const here = at.n[s] || 0;
       b.appendChild(miniTable(here));
       const meta = node('span', 'rmeta');
-      meta.appendChild(node('b', '', t('hall.minFee', { n: fmt(at.entry * s), f: fmt(at.fee[s]) })));
+      // the minimum and the fee read as two lines, whatever the language puts between them
+      for (const part of t('hall.minFee', { n: fmt(at.entry * s), f: fmt(at.fee[s]) }).split(/s*[·・]s*/)) meta.appendChild(node('b', '', part));
       meta.appendChild(node('i', '', ok ? t('hall.playing', { n: fmt(here), c: here }) : why));
       b.appendChild(meta);
       if (!ok) {
