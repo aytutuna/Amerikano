@@ -212,8 +212,11 @@ for (const scale of [1, 1.2, 1.3]) {
   });
 }
 
-test('the iPhone 17 table keeps its status, piles and seats apart', async ({ page }) => {
-  await iphone17(page, 1);
+for (const scale of [1, 1.2, 1.3]) test('the iPhone 17 lobby and table keep their parts apart, text at ' + scale, async ({ page }) => {
+  await iphone17(page, scale);
+  // the top bar ends inside the stage
+  const edge = await page.evaluate(() => document.querySelector('[data-k=set]').getBoundingClientRect().right - document.getElementById('stage').getBoundingClientRect().right);
+  expect(edge, 'the top bar runs past the stage').toBeLessThanOrEqual(0);
   await page.click('[data-k=go]');
   await page.click('.sheet .btn.primary');
   await expect(page.locator('#hand .rc').first()).toBeVisible();

@@ -200,7 +200,7 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 #nomelds { padding: calc(28 * var(--u)) calc(6 * var(--u)); text-align: center; font-weight: 700; font-size: calc(16.5 * var(--r)); color: rgba(217, 232, 221, .75); }
 #nomelds:empty { display: none; }
 
-#piles { position: absolute; z-index: 3; right: calc(138 * var(--u)); bottom: calc(210 * var(--u)); display: flex; gap: calc(18 * var(--u)); }
+#piles { position: absolute; z-index: 3; right: calc(138 * var(--u)); bottom: calc(222 * var(--u)); display: flex; gap: calc(18 * var(--u)); }
 .pile { position: relative; flex: none; width: var(--pw); height: calc(var(--pw) * 1.3833); padding: 0; background: none; border: 0; border-radius: calc(5 * var(--u)); }
 .pile .card { --w: var(--pw); position: absolute; left: 0; top: 0; }
 .pile .dunder { transform: rotate(-4deg) translate(-2px, 1px); }
@@ -447,7 +447,9 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .days li { position: relative; }
 .days li small { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: calc(3 * var(--u)); font-size: calc(13.6 * var(--r)); font-weight: 700; white-space: nowrap; color: var(--edge); }
 /* the amounts of the other days would run into each other */
-.zoomed .days li:not(.now) small { display: none; }
+.zoomed .days li:not(.now) small, .zoomed .daily .note { display: none; }
+.zoomed .hl-top .me .tx { display: none; }
+.zoomed .hl-top .me { padding-right: calc(5 * var(--u)); }
 .days li.got { background: #2f7d5c; color: #fff; }
 .days li.got .ic { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
 .days li.now { background: var(--gold); color: #3a2205; box-shadow: 0 0 0 calc(3 * var(--u)) rgba(240, 180, 41, .35); }
