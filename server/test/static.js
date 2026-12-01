@@ -131,9 +131,9 @@ for (const page of ['privacy', 'terms']) {
   if (page === 'privacy') for (const [code, text] of [['en', en], ['tr', tr]]) if (!text.includes(LINKED[code])) fail('privacy page (' + code + ') does not say the restored identity record stays linked to its account');
   for (const code of OTHERS) {
     const f = 'www/legal/' + page + '-' + code + '.html';
-    if (page === 'privacy' && !read(f).includes(LINKED[code])) fail(f + ' does not say the restored identity record stays linked to its account');
     if (!fs.existsSync(path.join(root, f))) { fail('missing ' + f); continue; }
     const t = read(f);
+    if (page === 'privacy' && !t.includes(LINKED[code])) fail(f + ' does not say the restored identity record stays linked to its account');
     if (shape(part(t, code)) !== shape(en)) fail(f + ' has ' + shape(part(t, code)) + ' headings, lists and paragraphs, English has ' + shape(en));
     if (!t.includes('<html lang="' + code + '"')) fail(f + ' does not name its language');
     if (code === 'ar' && !t.includes('dir="rtl"')) fail(f + ' is not right to left');
