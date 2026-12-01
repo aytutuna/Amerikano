@@ -171,6 +171,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano शुरू नहीं हो सका। इस स्क्रीन का स्क्रीनशॉट support@alazy.app पर भेजें।',
       go: 'प्रैक्टिस',
       goNote: 'बॉट्स के साथ, बिना चिप्स',
       botTag: 'बॉट',

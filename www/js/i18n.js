@@ -164,6 +164,7 @@ var I18n = (function () {
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano could not start. Please send a screenshot of this screen to support@alazy.app.',
       go: 'Training',
       goNote: 'Against bots, no chips',
       botTag: 'Bot',
@@ -916,6 +917,7 @@ var I18n = (function () {
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano açılamadı. Lütfen bu ekranın görüntüsünü support@alazy.app adresine gönder.',
       cont: 'Devam et',
       go: 'Antrenman',
       goNote: 'Botlara karşı, çipsiz',

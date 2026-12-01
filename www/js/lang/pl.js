@@ -174,6 +174,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Nie udało się uruchomić Amerikano. Wyślij zrzut tego ekranu na support@alazy.app.',
       go: 'Trening',
       goNote: 'Z botami, bez żetonów',
       botTag: 'Bot',

@@ -170,6 +170,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano を起動できませんでした。この画面のスクリーンショットを support@alazy.app に送ってください。',
       go: '練習',
       goNote: 'ボット相手・チップなし',
       botTag: 'ボット',

@@ -171,6 +171,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: '无法启动 Amerikano。请将此屏幕的截图发送至 support@alazy.app。',
       go: '训练',
       goNote: '对战机器人，不用金币',
       botTag: '机器人',

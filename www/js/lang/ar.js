@@ -171,6 +171,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'تعذّر تشغيل Amerikano. أرسل لقطة لهذه الشاشة إلى support@alazy.app من فضلك.',
       go: 'تدريب',
       goNote: 'ضد الروبوتات، بدون رقائق',
       botTag: 'روبوت',

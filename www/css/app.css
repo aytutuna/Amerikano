@@ -76,6 +76,9 @@ h1, h2, h3, p, ul { margin: 0; }
 
 #rot { display: none; position: fixed; inset: 0; z-index: 100; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: linear-gradient(180deg, var(--wood-hi), var(--wood-lo)); color: var(--cream); text-align: center; }
 #rot svg { width: 96px; height: 96px; }
+.oops { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); background: linear-gradient(180deg, var(--wood-hi), var(--wood-lo)); color: var(--cream); overflow: auto; }
+.oops p { margin: 0; font-size: 18px; }
+.oops pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 13px; opacity: .85; }
 #rot p { font: 400 22px/1.2 var(--disp); }
 html[lang=tr] #rot [lang=en], html:not([lang=tr]) #rot [lang=tr] { display: none; }
 #rotx:empty, html:not([lang=en]):not([lang=tr]) #rot [lang], html[lang=en] #rotx, html[lang=tr] #rotx { display: none; }

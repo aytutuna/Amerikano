@@ -288,3 +288,23 @@ test('the support text reads in Turkish', async ({ page }) => {
   await expect(page.locator('.sheet .help a[href="mailto:support@alazy.app"]')).toHaveText('Destekle iletişime geç');
   await expect(page.locator('.sheet .help')).toContainText('Türkçe veya İngilizce yazabilirsin.');
 });
+
+// the page throws on purpose here, so this one runs outside the fixture that fails a test on any page error
+require('@playwright/test').test('a first screen that cannot be drawn closes the splash and says what failed', async ({ page }) => {
+  await shell(page, 'ok');
+  await page.addInitScript(() => { window.Capacitor.Plugins.SplashScreen.hide = async () => { window.hidden = true; }; });
+  await page.route('**/js/home.js', route => route.fulfill({ contentType: 'application/javascript', body: 'throw new Error("home broke")' }));
+  await page.goto(process.env.AMK_WEB + '/');
+  const box = page.locator('.oops');
+  await expect(box).toBeVisible({ timeout: 15000 });
+  await expect(box).toContainText('support@alazy.app');
+  await expect(box.locator('pre')).toContainText('home broke');
+  expect(await page.evaluate(() => window.hidden)).toBe(true);
+});
+
+test('a start that works shows no failure screen', async ({ page }) => {
+  await shell(page, 'ok');
+  await guest(page);
+  await page.waitForTimeout(9000);
+  await expect(page.locator('.oops')).toHaveCount(0);
+});

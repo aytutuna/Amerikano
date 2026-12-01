@@ -174,6 +174,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano kon niet starten. Stuur een screenshot van dit scherm naar support@alazy.app.',
       go: 'Oefenen',
       goNote: 'Tegen bots, zonder fiches',
       botTag: 'Bot',

@@ -173,6 +173,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano non è riuscito ad avviarsi. Invia uno screenshot di questa schermata a support@alazy.app.',
       go: 'Allenamento',
       goNote: 'Contro bot, senza fiches',
       botTag: 'Bot',

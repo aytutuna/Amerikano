@@ -172,6 +172,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano를 시작할 수 없습니다. 이 화면의 스크린샷을 support@alazy.app으로 보내 주세요.',
       go: '연습 모드',
       goNote: '봇 상대, 칩 없음',
       botTag: '봇',

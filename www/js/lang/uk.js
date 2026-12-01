@@ -175,6 +175,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Не вдалося запустити Amerikano. Надішли знімок цього екрана на support@alazy.app.',
       go: 'Тренування',
       goNote: 'Проти ботів, без фішок',
       botTag: 'Бот',

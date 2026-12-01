@@ -854,14 +854,19 @@ var App = (function () {
   });
 
   function start() {
-    Cards.preload();
-    if (native()) {
-      const app = window.Capacitor.Plugins.App;
-      app.addListener('backButton', A.back);
-      Push.init();
-      launch();
-    } else {
-      UI.show();
+    try {
+      Cards.preload();
+      if (native()) {
+        const app = window.Capacitor.Plugins.App;
+        app.addListener('backButton', A.back);
+        Push.init();
+        launch();
+      } else {
+        UI.show();
+        Oops.done();
+      }
+    } catch (e) {
+      Oops.show(e);
     }
   }
 
@@ -890,7 +895,12 @@ var App = (function () {
       shown = true;
       late = !Account.loaded();
       probe.remove();
-      UI.show();
+      try {
+        UI.show();
+      } catch (e) {
+        return Oops.show(e);
+      }
+      Oops.done();
       Push.ready();
       Age.start();
       // the timer covers a view that is not drawing yet, where rAF would never run

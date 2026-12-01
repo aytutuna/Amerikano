@@ -170,6 +170,7 @@
 
     start: {
       title: 'Amerikano',
+      broken: 'Amerikano tidak bisa dibuka. Kirim tangkapan layar ini ke support@alazy.app.',
       go: 'Latihan',
       goNote: 'Lawan bot, tanpa chip',
       botTag: 'Bot',
