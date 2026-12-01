@@ -451,9 +451,9 @@ var UI = (function () {
     return b;
   }
 
-  // the chips, with the profile behind it where a top-up lives
+  // the chips, with the shop's chip packs behind it where they are sold, and otherwise the profile where the top-up lives
   function purse(me) {
-    const b = raw('pq', () => profile());
+    const b = raw('pq', () => (Shop.chips() ? Shop.open(redraw) : profile()));
     b.dataset.k = 'chips';
     // a debt after a refund shows as a negative balance
     const net = me.chips - (me.debt || 0);

@@ -47,6 +47,23 @@ test('an adult sees the Chips tab first, with the line, and a pack is bought onl
   expect(id).toBeTruthy();
 });
 
+test('the chip balance opens the chip packs where they are sold, and the profile where they are not', async ({ page }) => {
+  await fakeStore(page);
+  await guest(page);
+  await page.click('[data-k=chips]');
+  await expect(page.locator('.sheet .prof')).toBeVisible();
+  await page.evaluate(() => Sheet.closeAll());
+  await signedIn(page, 1);
+  place(page, 'CA');
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  // the shop's state comes in after the lobby is drawn
+  await expect.poll(() => page.evaluate(() => Shop.chips())).toBe(true);
+  await page.click('[data-k=chips]');
+  await expect(tabs(page).first()).toHaveText('Chips');
+  await expect(tabs(page).first()).toHaveAttribute('aria-selected', 'true');
+});
+
 test('the sheet comes before a token pack and before VIP, and says what a refund does to them', async ({ page }) => {
   await fakeStore(page);
   await adult(page);
