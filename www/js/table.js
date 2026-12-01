@@ -49,7 +49,7 @@ var Table = (function () {
   // one overlapped row: cards keep their size and close up as the hand grows
   function rackLayout(n, W) {
     const u = Stage.u;
-    const w = Math.round(54 * u);
+    const w = Math.round(68 * u);
     const h = Math.round(w * HR);
     const step = n > 1 ? Math.min(Math.round(w * .76), (W - 24 * u - w) / (n - 1)) : 0;
     const x0 = (W - w - (n - 1) * step) / 2;
