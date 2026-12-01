@@ -54,10 +54,15 @@ var Net = (function () {
     return null;
   }
 
+  // Safari reports a socket closed while it is still opening as an error, so such a one closes itself once open
+  function shut(w) {
+    if (w && w.readyState !== WebSocket.CONNECTING) w.close();
+  }
+
   function detach() {
     const w = sock;
     sock = null;
-    if (w) w.close();
+    shut(w);
   }
 
   function open(path, hello) {
@@ -65,7 +70,7 @@ var Net = (function () {
     const ws = new WebSocket(host() + path);
     sock = ws;
     ws.onopen = () => {
-      if (ws !== sock) return;
+      if (ws !== sock) return ws.close();
       pong = Date.now();
       pinged = 0;
       ws.send(JSON.stringify(hello));
@@ -183,7 +188,7 @@ var Net = (function () {
     const ws = new WebSocket(host() + '/ws/hub');
     hubSock = ws;
     ws.onopen = () => {
-      if (ws !== hubSock) return;
+      if (ws !== hubSock) return ws.close();
       ws.pong = Date.now();
       ws.pinged = 0;
       ws.send(JSON.stringify({ t: 'hello', auth: Account.auth(), at: where }));
@@ -202,7 +207,7 @@ var Net = (function () {
     clearTimeout(hubRetry);
     const w = hubSock;
     hubSock = null;
-    if (w) w.close();
+    shut(w);
   }
 
   function hubGot(d) {
