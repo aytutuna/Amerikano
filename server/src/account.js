@@ -704,6 +704,7 @@ export async function erase(env, p, ctx) {
   await db.batch([
     ...owed ? idh.map(h => db.prepare('INSERT OR REPLACE INTO money_ids (hash, refunds, debt, until, grp, owner) VALUES (?, ?, ?, ?, ?, NULL)').bind(h, p.refunds, p.debt, now + 365 * DAY, grp)) : [],
     ...owed ? recent.map(r => db.prepare('INSERT OR REPLACE INTO gone_tx (tx, hash, chips, until, partners, grp) VALUES (?, ?, ?, ?, ?, ?)').bind(r.tx, idh[0], r.chips, now + 90 * DAY, partners, grp)) : [],
+    db.prepare('UPDATE money_ids SET owner = NULL WHERE owner = ?').bind(p.id),
     ...ids.map(h => db.prepare('INSERT OR IGNORE INTO banned_ids (hash, at) VALUES (?, ?)').bind(h, Date.now())),
     ...ids.map(h => db.prepare('INSERT OR IGNORE INTO kept_ids (player, hash) VALUES (?, ?)').bind(p.id, h)),
     ...(keep ? [db.prepare('INSERT OR REPLACE INTO kept (player, until) VALUES (?, ?)').bind(p.id, Date.now() + 365 * 86400000)] : []),

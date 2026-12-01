@@ -8596,6 +8596,18 @@ async function goneSec() {
   await refundOf({ id: a11.id }, 8000, 'g-11');
   assert.strictEqual(row(y11).refunds, before11 + 1, 'the account that holds the Google identity pays');
   assert.strictEqual(flagsOf('g-11').length, 1);
+  // deleting an account clears the identities it held in the kept money rows
+  const s12 = sub();
+  const a12 = await signIn(s12);
+  await call('GET', '/api/me', a12, undefined, undefined, where('CA'));
+  await buy(a12, 8000, 'g-12');
+  await call('DELETE', '/api/me', a12);
+  const b12 = await signIn(s12);
+  const owner12 = () => sql("SELECT owner FROM money_ids WHERE hash = '" + sha('google:' + s12) + "'")[0].owner;
+  assert.strictEqual(owner12(), b12.id, 'the account that signed in holds the identity');
+  await call('DELETE', '/api/me', b12);
+  assert.strictEqual(owner12(), null, 'and lets go of it when it is deleted');
+
   astub.close();
   stub.close();
   console.log('gone: a refund after deletion adds to the debt kept for the identity and flags the partners, a ban lift leaves it alone');
