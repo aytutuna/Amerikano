@@ -119,3 +119,56 @@ for (const v of variants) {
     expect(lines.filter(l => !baseline.some(b => key(b) === key(l))), 'text that does not fit').toEqual([]);
   });
 }
+
+// an iPhone 17 in landscape: 874 x 402 with the home bar and the camera housing taken off the stage
+test('nothing a player reads is under 12px on an iPhone 17', async ({ page }) => {
+  await page.setViewportSize({ width: 874, height: 402 });
+  await fakeStore(page);
+  await guest(page, 'en');
+  await page.evaluate(() => {
+    const s = document.documentElement.style;
+    s.setProperty('--safe-area-inset-left', '62px');
+    s.setProperty('--safe-area-inset-right', '62px');
+    s.setProperty('--safe-area-inset-bottom', '21px');
+  });
+  await expect(async () => {
+    expect(await page.evaluate(() => Math.round(Stage.u * 100))).toBeLessThan(90);
+  }).toPass();
+  const small = () => page.evaluate(() => {
+    const found = [];
+    for (const e of document.querySelectorAll('body *')) {
+      const r = e.getBoundingClientRect();
+      if (r.width < 3 || r.height < 3 || getComputedStyle(e).visibility === 'hidden') continue;
+      if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+      const px = parseFloat(getComputedStyle(e).fontSize);
+      if (px < 12) found.push(e.tagName.toLowerCase() + '.' + e.className + ' ' + px.toFixed(1) + 'px ' + JSON.stringify(e.textContent.trim().slice(0, 40)));
+    }
+    return found;
+  });
+  const seen = {};
+  const check = async screen => { await page.waitForTimeout(400); seen[screen] = await small(); };
+  const sheet = async (k, ready, screen) => {
+    await page.locator(`[data-k=${k}]`).dispatchEvent('click');
+    await expect(page.locator(ready)).toBeVisible();
+    await check(screen || k);
+    await page.evaluate(() => Sheet.closeAll());
+    await expect(page.locator('.sw')).toHaveCount(0);
+  };
+  await check('lobby');
+  await sheet('me', '.sw', 'profile');
+  await sheet('set', '.sw', 'settings');
+  const id = await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
+  sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + id + "'");
+  place(page, 'CA');
+  await page.evaluate(() => Account.refresh().then(() => UI.redraw()));
+  await check('lobby, signed in');
+  await sheet('tokens', '.sw .shop-top', 'shop chips');
+  await page.click('[data-k=go]');
+  await page.click('.sheet .btn.primary');
+  await expect(page.locator('#hand .rc').first()).toBeVisible();
+  await check('task picker');
+  await page.locator('.sheet .tk').first().click();
+  await expect(page.locator('.sw')).toHaveCount(0);
+  await check('table');
+  expect(seen, 'text under 12px').toEqual({ lobby: [], profile: [], settings: [], 'lobby, signed in': [], 'shop chips': [], 'task picker': [], table: [] });
+});
