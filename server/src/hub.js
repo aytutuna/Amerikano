@@ -4,6 +4,7 @@ import { verify, refusal, player, seat, credit, barred, canStake, cupBarred, gat
 import { rel, won, personaWeek } from './social.js';
 import { look, claim, release, keep, giveBack, spend, grant } from './persona.js';
 import { ring } from './push.js';
+import { progress } from './rewards.js';
 import { flowRow } from './flow.js';
 import { DEFAULT } from './region.js';
 import { on, act, slow, may, shut } from './voice.js';
@@ -850,6 +851,7 @@ export class Hub extends DurableObject {
       }
       await credit(db, m.pid, prize[i], 'cup', c.id + ':out');
       await this.cupRow(c, e, prize[i] - c.buy, i === 0 ? 1 : 0, fakeNet);
+      if (e.played) await progress(db, { cup: c.id, pid: m.pid, won: i === 0 });
       m.paid = true;
       this.save();
       if (e.played && prize[i] > c.buy) await won(db, m.pid, prize[i] - c.buy);

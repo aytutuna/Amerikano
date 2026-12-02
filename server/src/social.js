@@ -2,6 +2,7 @@ import { look } from './persona.js';
 import { verify, denied, who, worn, isVip, json, fail, levelAt, signedIn } from './account.js';
 import { setting } from './admin.js';
 import { notHeld, onHold } from './friend.js';
+import Catalog from '../../www/js/catalog.js';
 
 const DAY = 86400000;
 const CAP = 200;
@@ -160,7 +161,6 @@ async function top(db, p) {
 
 // per hour when no person has played enough to go by
 const START = { won: 60, xp: 30 };
-const MATCH_XP = 57;
 
 // The middle of what people with 5 or more public or tournament matches this week have won and earned per hour so far.
 async function pace(env, now) {
@@ -169,7 +169,7 @@ async function pace(env, now) {
   const { results } = await env.DB.prepare("SELECT m.player AS id, count(*) AS n, coalesce(p.week_won * (p.week = ?1), 0) AS won FROM match_seat m JOIN players p ON p.id = m.player WHERE m.at >= ?2 AND m.kind <> 'friend' AND m.fake = 0 GROUP BY m.player HAVING n >= 5").bind(week(now), start).all();
   if (results.length < 3) return START;
   const mid = a => a.sort((x, y) => x - y)[a.length >> 1];
-  return { won: mid(results.map(r => r.won / hours)), xp: mid(results.map(r => r.n * MATCH_XP / hours)) };
+  return { won: mid(results.map(r => r.won / hours)), xp: mid(results.map(r => r.n * Catalog.matchXp() / hours)) };
 }
 
 // Hourly, each computer player in use lately that is not at a table adds wins and xp as a player who plays every week would: its own
@@ -185,7 +185,7 @@ export async function simulate(env, now) {
   // the games, wins, profile xp and the week's xp move together, so a card never shows more matches than its xp pays for; a match
   // pays as a real one does (40, 30 more for a win, 5 for each first finish), so every total stays a multiple of 5 and no board shows a fixed step. A persona that was taken for a table meanwhile is skipped.
   const stmts = results.map(q => {
-    const games = Math.floor(rate.xp * q.factor / MATCH_XP + Math.random());
+    const games = Math.floor(rate.xp * q.factor / Catalog.matchXp() + Math.random());
     // 40 is 10 xp for each of the 4 games a table plays (room.js); a match has one winner and the 4 first finishes are shared by the seats
     let wins = 0;
     let gain = 0;

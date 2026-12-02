@@ -15,6 +15,10 @@ var Catalog = (function () {
   const VIP_TOKENS = 500;
   const DAILY = 20;
   const MATCH = 2;
+  // the games in a public or tournament match; the engine's own count follows this
+  const MATCH_GAMES = 4;
+  // what a match is worth in xp for the pace of the computer players: about 14.25 a game
+  const matchXp = (games = MATCH_GAMES) => Math.round(games * 14.25);
 
   // vip: true keeps an item for subscribers: free while the subscription runs, never sold
   const ITEMS = [
@@ -68,7 +72,7 @@ var Catalog = (function () {
     return CHIPS.includes(n) ? n : 0;
   };
 
-  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, prizes: prizes, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
+  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, prizes: prizes, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, MATCH_GAMES: MATCH_GAMES, matchXp: matchXp, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
 })();
 
 if (typeof module !== 'undefined') module.exports = Catalog;

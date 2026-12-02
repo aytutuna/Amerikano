@@ -9,6 +9,7 @@ import { won, personaWeek, rel, apart } from './social.js';
 import { clean, mask, contact, scrub } from './filter.js';
 import { agesOf, adultOf } from './age.js';
 import { noteTrade } from './chat.js';
+import { progress } from './rewards.js';
 import { look, claim, release, giveBack, keep, spend, payoff, grant, stays } from './persona.js';
 import { setting } from './admin.js';
 import { flowRow, rematches } from './flow.js';
@@ -165,7 +166,7 @@ export class Room extends DurableObject {
   openTable(code, stake, region, scale) {
     if (this.r) return false;
     this.r = {
-      code: code, n: 4, games: 4, pub: true, stake: stake, region: region, scale: scale, host: -1, seats: Array(4).fill(null),
+      code: code, n: 4, games: Catalog.MATCH_GAMES, pub: true, stake: stake, region: region, scale: scale, host: -1, seats: Array(4).fill(null),
       started: false, over: false, since: 0, go: 0, ready: [], dead: Date.now() + KEEP * this.k
     };
     this.save();
@@ -180,7 +181,7 @@ export class Room extends DurableObject {
     if (this.r) return this.r.cup && this.r.cup.id === cup.id ? this.r.seats.map(s => s.bot ? null : s.token) : null;
     const bot = (s, more) => Object.assign({ pid: s.pid, name: Names.text(s.seed, 'en'), seed: s.seed, av: s.av, level: s.level, wear: s.wear, vip: !!s.vip, bot: true }, more);
     this.r = {
-      code: code, n: 4, games: 4, pub: false, stake: 0, host: -1, cup: cup,
+      code: code, n: 4, games: Catalog.MATCH_GAMES, pub: false, stake: 0, host: -1, cup: cup,
       seats: seats.map(s => s.fake ? bot(s, { fake: true, gone: 0 }) : s.left ? bot(s) : human(s, Date.now())),
       started: false, over: false, since: 0, go: 0, ready: [], dead: Date.now() + KEEP * this.k
     };
@@ -597,7 +598,7 @@ export class Room extends DurableObject {
     }
     for (const s of r.seats) if (s && s.fake) await giveBack(this.env.DB, s.pid);
     r.seats = r.seats.map((s, i) => gone[i] ? null : s);
-    for (const s of r.seats) if (s) for (const k of ['esc', 'held', 'fee', 'from', 'bank', 'back', 'acts', 'autos', 'auto', 'misses', 'cover', 'awayAt', 'away']) delete s[k];
+    for (const s of r.seats) if (s) for (const k of ['esc', 'held', 'fee', 'from', 'bank', 'back', 'acts', 'autos', 'picks', 'auto', 'misses', 'cover', 'awayAt', 'away']) delete s[k];
     for (const k of ['id', 'res', 'paid', 'wait', 'tries', 'dealt', 'retry', 'giveup', 'aborted', 'sharp', 'rolled']) delete r[k];
     Object.assign(r, { started: false, over: false, since: 0, go: 0, ready: [], dead: 0 });
     if (r.open) this.window();
@@ -872,6 +873,7 @@ export class Room extends DurableObject {
     }
     this.resume(r.seats[i]);
     r.seats[i].acts = (r.seats[i].acts || 0) + 1;
+    if (m.a === 'take' || m.a === 'claim') r.seats[i].picks = (r.seats[i].picks || 0) + 1;
     this.moved();
   }
 
@@ -1194,7 +1196,7 @@ export class Room extends DurableObject {
       }
       const played = !free && !s.left && !s.lv && (s.fake || (s.acts || 0) > (s.autos || 0));
       const xp = played ? 10 * st.stats.length + (win ? 30 : 0) + 5 * fin.filter(f => f === i).length : 0;
-      return { pid: s.pid, pay: pay, net: pay - held - fee, xp: xp, from: s.from, win: win, won: board && played && pay > held ? pay - held : 0, fake: s.fake, done: false };
+      return { pid: s.pid, pay: pay, net: pay - held - fee, xp: xp, hands: fin.filter(f => f === i).length, picks: s.picks || 0, from: s.from, win: win, won: board && played && pay > held ? pay - held : 0, fake: s.fake, done: false };
     });
     // taken now: a seat that leaves after the end must not change what the Hub is told
     if (r.cup) r.cup.order = st.final.order.map(i => ({ pid: r.seats[i].pid, left: !r.seats[i].fake && !!r.seats[i].bot, played: !!(r.res[i] && r.res[i].xp), sharp: (r.sharp || []).length, fakes: r.seats.filter(q => q.fake).length }));
@@ -1242,6 +1244,8 @@ export class Room extends DurableObject {
       }
       if (!paid && want < 0) throw new Error('the loss of ' + x.pid + ' was not collected');
       await this.net(x.pid, x.net);
+      // repeatable, so it runs before the seat is marked done: the xp below is not
+      if (x.xp && (r.pub || r.cup) && !r.seats[i].bot) await progress(this.env.DB, { match: r.id, pid: x.pid, kind: r.cup ? 'cup' : 'pub', xp: x.xp, win: x.win, hands: x.hands, picks: x.picks });
       x.done = true;
       this.save();
       if (x.xp) await award(this.env.DB, x.pid, { xp: x.xp, win: x.win, pub: r.pub && !r.cup });
@@ -1380,7 +1384,7 @@ export class Room extends DurableObject {
     }
     r.seats = r.seats.map((s, i) => {
       if (!want.includes(i)) return null;
-      for (const k of ['esc', 'held', 'fee', 'from', 'acts', 'autos', 'auto', 'misses', 'cover', 'lv', 'awayAt', 'away']) delete s[k];
+      for (const k of ['esc', 'held', 'fee', 'from', 'acts', 'autos', 'picks', 'auto', 'misses', 'cover', 'lv', 'awayAt', 'away']) delete s[k];
       return s;
     });
     for (const k of ['id', 'res', 'paid', 'wait', 'sharp', 'rolled', 'tries', 'dealt', 'retry', 'giveup']) delete r[k];
