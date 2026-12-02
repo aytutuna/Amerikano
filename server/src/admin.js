@@ -5,7 +5,7 @@ import { releaseHeld, returnHeld } from './friend.js';
 import { wipe, sandboxers } from './shop.js';
 import { validAges, validBorn, youngOf, agesOf } from './age.js';
 
-const KEYS = ['strong', 'chipsoff', 'ages', 'pass'];
+const KEYS = ['strong', 'chipsoff', 'ages', 'pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'leaguefake', 'rewardtest', 'wheelpick'];
 const STRONG = ['100', '500', '2500', '10000', '50000', 'cup1000', 'cup5000', 'cup25000'];
 const ID = /^[0-9a-f]{32}$/;
 const DAY = 86400000;
@@ -25,7 +25,9 @@ export function logAdmin(db, who, action, target, detail) {
 function valid(key, value) {
   if (typeof value !== 'string') return false;
   if (key === 'chipsoff') return /^([A-Z]{2}(-[A-Z0-9]{1,3})?(,[A-Z]{2}(-[A-Z0-9]{1,3})?)*)?$/.test(value);
-  if (key === 'pass') return /^[01]$/.test(value);
+  if (['pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'rewardtest'].includes(key)) return /^[01]$/.test(value);
+  if (key === 'leaguefake') return /^(\d|1\d|2[0-4])?$/.test(value);
+  if (key === 'wheelpick') return /^[0-7]?$/.test(value);
   try {
     const o = JSON.parse(value);
     if (key === 'ages') return validAges(o);
