@@ -8910,6 +8910,7 @@ async function pass4Sec() {
   for (const item of ['back-s1', 'gift-s1', 'stk-1', 'emo-s1']) assert.deepStrictEqual([(await call('POST', '/api/shop/buy', shopper, { item: item })).status, row(shopper).tokens], [403, 5000]);
   assert.strictEqual((await call('POST', '/api/shop/buy', shopper, { item: 'back-s1' })).body.error, 'pass');
   assert.strictEqual((await call('POST', '/api/shop/buy', shopper, { item: 'frame-brass' })).status, 200);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM personas WHERE wear LIKE '%-s1%'")[0].n, 0, 'no computer player wears a season item');
   console.log('pass4: a pass item cannot be bought');
 
   // a refund of the pass: the seat goes, the unclaimed premium closes, the premium tokens still held come back and the items stay
