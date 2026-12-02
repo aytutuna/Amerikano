@@ -9252,6 +9252,173 @@ async function missionsSec() {
   console.log('sum: the chip log adds up to every balance and debt used here');
 }
 
+async function wheelSec() {
+  const setting = (k, v) => sql("UPDATE settings SET value = '" + v + "' WHERE key = '" + k + "'");
+  const spin = (acc, src) => call('POST', '/api/wheel/spin', acc, { src: src || 'free' });
+  const today = Math.floor(Date.now() / DAY);
+  const mine = [];
+
+  const odds = (await call('GET', '/api/wheel', await member())).body.odds;
+  assert.strictEqual(odds.reduce((n, s) => n + s.parts, 0), 1000, 'the odds are 1,000 parts');
+  assert.deepStrictEqual(odds.map(s => s.parts / 10), [31.4, 25.5, 17.6, 11.8, 7.8, 2.9, 1, 2], 'the shown percentages');
+  assert.deepStrictEqual(odds.map(s => s.kind + s.prize), ['chips150', 'chips250', 'chips350', 'chips500', 'chips800', 'chips2000', 'chips5000', 'tokens5']);
+  console.log('wheel: the odds are 1,000 parts and read as shown');
+
+  // one free spin a day; the second is refused and the first result stays
+  const a = await member();
+  mine.push(a);
+  setting('wheelpick', 1);
+  const before = row(a).chips;
+  const r = await spin(a);
+  assert.deepStrictEqual([r.status, r.body.slot, r.body.kind, r.body.prize, r.body.chips], [200, 1, 'chips', 250, before + 250]);
+  assert.strictEqual(sql("SELECT value FROM settings WHERE key = 'wheelpick'")[0].value, '', 'the pick is used once');
+  assert.deepStrictEqual(sql('SELECT delta, reason, ref FROM chip_log WHERE player = ' + who(a) + " AND reason = 'wheel'"), [{ delta: 250, reason: 'wheel', ref: 'wheel:' + today + ':free' }]);
+  const again = await spin(a);
+  assert.deepStrictEqual([again.status, again.body.error], [409, 'used']);
+  assert.strictEqual(row(a).chips, before + 250);
+  const v = (await call('GET', '/api/wheel', a)).body;
+  assert.deepStrictEqual([v.free, v.last.slot], [false, 1]);
+  assert.strictEqual((await call('GET', '/api/me', a)).body.today.spin, false);
+  accounted(a);
+  console.log('wheel: one free spin a day');
+
+  // two taps at once draw once and pay once
+  const b = await member();
+  mine.push(b);
+  const both = await Promise.all([spin(b), spin(b), spin(b)]);
+  assert(both.every(x => x.status === 200 || x.body.error === 'used'));
+  const won = both.filter(x => x.status === 200);
+  assert(won.length >= 1 && won.every(x => x.body.slot === won[0].body.slot), 'the same slice for every tap that was answered');
+  assert.strictEqual(sql('SELECT count(*) AS n FROM wheel WHERE player = ' + who(b))[0].n, 1);
+  const paid = sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'wheel' AND player = " + who(b))[0].n + sql("SELECT count(*) AS n FROM token_log WHERE reason = 'wheel' AND player = " + who(b))[0].n;
+  assert.strictEqual(paid, 1, 'paid once');
+  accounted(b);
+  console.log('wheel: parallel spins pay once');
+
+  // the token slice sits outside the daily earn cap, and two players landing it on one day are both paid
+  const t1 = await member();
+  const t2 = await member();
+  mine.push(t1, t2);
+  for (const t of [t1, t2]) {
+    setting('wheelpick', 7);
+    const x = await spin(t);
+    assert.deepStrictEqual([x.status, x.body.kind, x.body.prize, x.body.tokens], [200, 'tokens', 5, 5]);
+    assert.deepStrictEqual([row(t).tokens, row(t).earned], [5, 0], 'the cap does not count it');
+    assert.deepStrictEqual(sql('SELECT delta, ref FROM token_log WHERE player = ' + who(t)), [{ delta: 5, ref: 'wheel:' + t.id + ':' + today + ':free' }]);
+  }
+  console.log('wheel: the token slice is paid to every player, outside the cap');
+
+  // a chip slice repays a debt first
+  const d = await member();
+  sql('UPDATE players SET chips = 0, debt = 100 WHERE id = ' + who(d));
+  setting('wheelpick', 2);
+  assert.strictEqual((await spin(d)).status, 200);
+  assert.deepStrictEqual([row(d).chips, row(d).debt], [250, 0]);
+  console.log('wheel: a prize repays a debt first');
+
+  // a shifted account gets a second day, in negated keys
+  setting('rewardtest', 1);
+  sql('UPDATE players SET dshift = 1 WHERE id = ' + who(a));
+  setting('wheelpick', 0);
+  const s = await spin(a);
+  setting('rewardtest', 0);
+  assert.strictEqual(s.status, 200);
+  assert.deepStrictEqual(sql('SELECT day FROM wheel WHERE player = ' + who(a) + ' ORDER BY day').map(x => x.day), [-(today + 1), today]);
+  assert.strictEqual(sql('SELECT ref FROM chip_log WHERE player = ' + who(a) + " AND ref LIKE 'wheel:-%'").length, 1);
+  assert.strictEqual((await spin(a)).body.error, 'used', 'with the switch off the shift is ignored');
+  accounted(a);
+  console.log('wheel: a shifted account spins on its own day');
+
+  // the ad spin: no slot, no spin; with a slot one spin, once
+  const g = await guest();
+  mine.push(g);
+  assert.deepStrictEqual([(await spin(g, 'ad')).status, (await spin(g, 'ad')).body.error], [409, 'noad']);
+  sql('INSERT INTO wheel_ad (player, day, at) VALUES (' + who(g) + ', ' + today + ', ' + Date.now() + ')');
+  assert.strictEqual((await spin(g, 'ad')).status, 200, 'a guest spins too');
+  assert.strictEqual((await spin(g, 'ad')).body.error, 'used');
+  assert.strictEqual(sql('SELECT used FROM wheel_ad WHERE player = ' + who(g))[0].used, 1);
+  assert.strictEqual((await spin(g)).status, 200, 'the free spin is its own');
+  assert.strictEqual((await spin(g, 'other')).status, 400);
+  accounted(g);
+  console.log('wheel: the ad spin needs its slot');
+
+  // the switch
+  setting('wheel', 0);
+  const c = await member();
+  mine.push(c);
+  assert.deepStrictEqual([(await spin(c)).body.error, (await call('GET', '/api/wheel', c)).body.on, (await call('GET', '/api/me', c)).body.today.spin], ['off', false, false]);
+  setting('wheel', 1);
+  assert.strictEqual((await spin(c)).status, 200);
+  assert.strictEqual((await call('GET', '/api/wheel')).status, 401);
+  console.log('wheel: the switch');
+  for (const x of mine) if (!raw.has(x.id)) accounted(x);
+}
+
+async function missionPaySec() {
+  const today = Math.floor(Date.now() / DAY);
+  const d = new Date();
+  const season = d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
+  const setting = (k, v) => sql("UPDATE settings SET value = '" + v + "' WHERE key = '" + k + "'");
+  const seed = (acc, have) => sql('INSERT INTO mission (player, day, slot, key, need, have) VALUES ' + [['easy', 'match', 2], ['medium', 'match', 4], ['hard', 'win', 1]].map((m, i) => '(' + who(acc) + ', ' + today + ", '" + m[0] + "', '" + m[1] + "', " + m[2] + ', ' + (have[i] ? m[2] : 0) + ')').join(', '));
+  const view = acc => call('GET', '/api/today', acc);
+  const xp = acc => sql('SELECT xp FROM pass_xp WHERE player = ' + who(acc) + ' AND season = ' + season).map(x => x.xp);
+
+  // the first read makes the three rows; they stay as they were made
+  const a = await member();
+  const first = (await view(a)).body;
+  assert.deepStrictEqual(first.missions.rows.map(x => [x.slot, x.chips, x.xp, x.paid]), [['easy', 150, 100, 0], ['medium', 250, 100, 0], ['hard', 400, 100, 0]]);
+  assert.deepStrictEqual((await view(a)).body.missions.rows.map(x => x.key), first.missions.rows.map(x => x.key));
+  assert.strictEqual((await call('GET', '/api/me', a)).body.today.done, 0);
+  sql('DELETE FROM mission WHERE player = ' + who(a));
+  console.log('missions: today lists the three with their rewards');
+
+  // finished missions pay when they are read, with 100 pass xp each for an account; a second device and a second read add nothing
+  seed(a, [1, 1, 1]);
+  const chips = row(a).chips;
+  const reads = await Promise.all([view(a), view(a), view(a)]);
+  assert(reads.every(x => x.status === 200));
+  assert.strictEqual(row(a).chips, chips + 800);
+  assert.deepStrictEqual(xp(a), [300]);
+  assert.deepStrictEqual(sql('SELECT paid FROM mission WHERE player = ' + who(a)).map(x => x.paid), [1, 1, 1]);
+  assert.deepStrictEqual(sql("SELECT ref FROM chip_log WHERE reason = 'mission' AND player = " + who(a) + ' ORDER BY ref').map(x => x.ref), ['mis:' + today + ':easy', 'mis:' + today + ':hard', 'mis:' + today + ':medium']);
+  const last = (await view(a)).body;
+  assert.deepStrictEqual([row(a).chips, xp(a), last.chips, last.pass.xp, last.missions.rows.map(x => x.paid)], [chips + 800, [300], chips + 800, 300, [1, 1, 1]]);
+  assert.strictEqual((await call('GET', '/api/me', a)).body.today.done, 3);
+  accounted(a);
+  console.log('missions: payout once, with the pass xp, from any number of reads');
+
+  // a guest is paid the chips and has no pass xp
+  const g = await guest();
+  seed(g, [1, 0, 0]);
+  await view(g);
+  assert.deepStrictEqual([row(g).chips, sql('SELECT count(*) AS n FROM pass_xp WHERE player = ' + who(g))[0].n], [5150, 0]);
+  console.log('missions: a guest gets the chips and no pass xp');
+
+  // a mission finished later is paid then, and a prize repays a debt first
+  const p = await member();
+  seed(p, [1, 0, 0]);
+  sql('UPDATE players SET chips = 0, debt = 100 WHERE id = ' + who(p));
+  await view(p);
+  assert.deepStrictEqual([row(p).chips, row(p).debt], [50, 0]);
+  sql("UPDATE mission SET have = need WHERE slot = 'medium' AND player = " + who(p));
+  await view(p);
+  assert.deepStrictEqual([row(p).chips, xp(p)], [300, [200]]);
+  console.log('missions: a later finish pays later');
+
+  // the missions switch: nothing is made and nothing is paid
+  const s = await member();
+  seed(s, [1, 1, 1]);
+  setting('missions', 0);
+  const off = (await view(s)).body;
+  setting('missions', 1);
+  assert.deepStrictEqual([off.missions.on, off.missions.rows.length, row(s).chips, xp(s)], [false, 0, 5000, []]);
+  await view(s);
+  assert.strictEqual(row(s).chips, 5800);
+  assert.strictEqual((await call('GET', '/api/today')).status, 401);
+  console.log('missions: the switch');
+  for (const x of [a, g, p, s]) if (!raw.has(x.id)) accounted(x);
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -9379,6 +9546,8 @@ process.on('unhandledRejection', e => {
   await sec('review', () => reviewSec(rc));
   await sec('pass', () => passSec(rc));
   await sec('missions', () => missionsSec());
+  await sec('wheel', () => wheelSec());
+  await sec('missionPay', () => missionPaySec());
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
     const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')
