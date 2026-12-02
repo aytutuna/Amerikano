@@ -6,8 +6,40 @@ var Today = (function () {
   const TURN = 360 / 8;
   const pct = parts => (parts / 10).toLocaleString(I18n.loc(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
 
+  const SEEN = 'amerikano.missions';
+
+  // the paid missions this device has told the player about, for today
+  function seen(day, slots) {
+    try { localStorage.setItem(SEEN, JSON.stringify({ id: Account.id(), day: day, slots: slots })); } catch (e) { /* no storage, no memory of it */ }
+  }
+
+  // a mission the server paid since this device last looked: said once, in the live region and as a toast
+  function news(me) {
+    const d = me.today;
+    if (!d || !d.paid) return;
+    let old = [];
+    try {
+      const v = JSON.parse(localStorage.getItem(SEEN));
+      if (v && v.id === Account.id() && v.day === d.day) old = v.slots;
+    } catch (e) { /* nothing kept */ }
+    const fresh = d.paid.filter(x => old.indexOf(x[0]) < 0);
+    seen(d.day, d.paid.map(x => x[0]));
+    const total = fresh.reduce((n, x) => n + x[1], 0);
+    if (!total) return;
+    const text = t('pf.got', { n: fmt(total) });
+    document.getElementById('live').textContent = text;
+    const box = document.getElementById('toast');
+    if (box.firstChild) return;
+    const el = node('div', 'toast');
+    el.setAttribute('role', 'status');
+    el.appendChild(node('p', '', text));
+    box.appendChild(el);
+    setTimeout(() => { if (el.parentNode === box) box.removeChild(el); }, 5000);
+  }
+
   // the Today button of the lobby: a wheel, the word, and dots for what is waiting
   function button(me, fn) {
+    news(me);
     const d = me.today || { spin: false, done: 0 };
     const b = node('button', 'btn plain tdb');
     b.type = 'button';
@@ -160,7 +192,7 @@ var Today = (function () {
       await new Promise(res => setTimeout(res, d && !still.matches ? 3300 : 0));
       spinning = false;
       data.wheel.free = false;
-      msg = r.kind === 'tokens' ? t('wheel.gotTokens', { n: r.prize }) : t('pf.got', { n: r.prize });
+      msg = r.kind === 'tokens' ? t('wheel.gotTokens', { n: r.prize }) : t('pf.got', { n: fmt(r.prize) });
       say(msg);
       Account.refresh().then(() => { UI.redraw(); }, () => {});
       draw();
@@ -201,14 +233,9 @@ var Today = (function () {
 
     draw();
     load().then(() => {
-      // a mission paid by this read changes the chips in the top bar
-      // chips the server paid for missions since the profile was read
-      if (data && data.chips !== Account.me().chips) {
-        if (data.chips > Account.me().chips) {
-          msg = t('pf.got', { n: data.chips - Account.me().chips });
-          say(msg);
-        }
-        Account.refresh().then(() => UI.redraw(), () => {});
+      if (data) {
+        seen(data.day, data.missions.rows.filter(r => r.paid).map(r => r.slot));
+        if (data.chips !== Account.me().chips) Account.refresh().then(() => UI.redraw(), () => {});
       }
       draw();
     });

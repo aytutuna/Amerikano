@@ -1,4 +1,4 @@
-const { test, expect, guest, signedIn, sql, place, iphone17, cutLabels } = require('./fixtures');
+const { test, expect, guest, signedIn, sql, place, iphone17, insets, cutLabels } = require('./fixtures');
 
 const idOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
 const day = () => Math.floor(Date.now() / 86400000);
@@ -64,6 +64,28 @@ test('a finished mission is paid when Today opens, with its season xp', async ({
   await expect(page.locator('[data-k=chips]')).toContainText('5,150');
 });
 
+test('a big wheel prize is written with its separator', async ({ page }) => {
+  await guest(page);
+  sql("UPDATE settings SET value = '6' WHERE key = 'wheelpick'");
+  await page.click('[data-k=today]');
+  await page.click('[data-k=today_wheel]');
+  await page.locator('[data-k=spin]').click();
+  await expect(page.locator('.sheet [data-k=msg]')).toContainText('You got 5,000 chips.');
+});
+
+test('a mission paid by a match is announced once, when the lobby is next drawn', async ({ page }) => {
+  await guest(page);
+  await signedIn(page, 1);
+  const id = await idOf(page);
+  await expect(page.locator('#toast .toast')).toHaveCount(0);
+  sql("INSERT INTO mission (player, day, slot, key, need, have, paid) VALUES ('" + id + "', " + day() + ", 'easy', 'match', 2, 2, 1), ('" + id + "', " + day() + ", 'medium', 'match', 4, 1, 0), ('" + id + "', " + day() + ", 'hard', 'win', 1, 0, 0)");
+  await page.reload();
+  await expect(page.locator('#toast .toast')).toContainText('You got 150 chips.');
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  await expect(page.locator('#toast .toast')).toHaveCount(0);
+});
+
 // the side column of the lobby ends inside the body, whatever the text size
 function sideEnds() {
   const side = document.querySelector('.hl-side');
@@ -86,7 +108,10 @@ async function withFriends(page, n) {
   const rows = [];
   for (let i = 0; i < n; i++) {
     const r = await fetch(process.env.AMK_API + '/api/guest', { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.8.' + Math.floor(Math.random() * 250) + '.' + (1 + i) }, body: JSON.stringify({ born: '1990-01-01' }) });
-    rows.push("('" + id + "', '" + (await r.json()).id + "', 'friend')");
+    const fid = (await r.json()).id;
+    // a friend list keeps only accounts that are signed in
+    sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + fid + "'");
+    rows.push("('" + id + "', '" + fid + "', 'friend')");
   }
   sql('INSERT INTO friends (a, b, state) VALUES ' + rows.join(', '));
 }
@@ -103,12 +128,19 @@ async function vip(page) {
 
 const cases = {
   'a guest': async () => {},
-  'a signed-in player with friends': async page => { await signedIn(page, 1); await withFriends(page, 6); await page.reload(); await page.waitForSelector('[data-k=quick]'); },
-  'a VIP adult with the drop ready': async page => {
+  'a signed-in player with friends': async (page, short) => {
+    await signedIn(page, 1);
+    await withFriends(page, 6);
+    await page.reload();
+    await page.waitForSelector('[data-k=quick]');
+    await insets(page, short);
+  },
+  'a VIP adult with the drop ready': async (page, short) => {
     await signedIn(page, 1);
     await vip(page);
     place(page, 'CA');
     await page.reload();
+    await insets(page, short);
     await expect(page.locator('[data-k=vipchips]')).toBeVisible();
   },
 };
@@ -117,11 +149,18 @@ for (const short of [true, false]) {
   for (const [name, setup] of Object.entries(cases)) {
     test('the lobby column fits for ' + name + ' on ' + (short ? '844 x 390' : 'an iPhone 17') + ' at every text size', async ({ page }) => {
       await iphone17(page, 1, 'en', short);
-      await setup(page);
+      await setup(page, short);
       for (const k of [1, 1.2, 1.3]) {
         await rescale(page, k);
         const e = await page.evaluate(sideEnds);
         expect(e.bottom, 'text ' + k + ', last child ' + e.last).toBeLessThanOrEqual(e.limit);
+        // the friends and Today stay on screen at normal text
+        if (name.includes('friends') && k === 1) {
+          await expect(page.locator('.hl-side .frc')).toBeVisible();
+          expect(await page.locator('.hl-side .frc .frw').count()).toBeGreaterThan(0);
+          await expect(page.locator('.hl-side [data-k=today]')).toBeVisible();
+          expect(await page.evaluate(() => [...document.querySelectorAll('.hl-side .frc .frw')].filter(r => r.getBoundingClientRect().bottom <= document.querySelector('.frc').getBoundingClientRect().bottom + .5).length)).toBeGreaterThan(0);
+        }
       }
     });
   }
