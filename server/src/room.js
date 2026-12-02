@@ -995,8 +995,8 @@ export class Room extends DurableObject {
     s.bank = p ? p.chips : 0;
     this.save();
     this.send();
-    await achCheck(this.env.DB, s.pid, ['gift']);
     this.cast(rot => ({ t: 'gifted', from: rot(i), to: rot(to), k: g.k }));
+    await achCheck(this.env.DB, s.pid, ['gift']).catch(() => {});
   }
 
   // Voice at the table goes through the Worker's SFU proxy: only people seated here with voice on can publish or listen, and nobody
