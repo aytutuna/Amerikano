@@ -187,10 +187,10 @@ function mine(m) {
   return m.phase === 'claim' ? m.claim.queue[m.claim.i] === 0 : m.phase !== 'gameend' && m.turn === 0;
 }
 
-function choose(m) {
+function choose(m, pick) {
   const hand = m.players[0].hand.map(i => Game.CARDS[i]);
   if (m.phase === 'choose') return { a: 'choose', id: m.tasksLeft[0] };
-  if (m.phase === 'draw') return m.discard.length && Math.random() < 0.3 ? { a: 'take' } : { a: 'draw' };
+  if (m.phase === 'draw') return m.discard.length && (pick || Math.random() < 0.3) ? { a: 'take' } : { a: 'draw' };
   if (m.phase === 'claim') return Math.random() < 0.3 ? { a: 'claim' } : { a: 'pass' };
   const p = m.players[0];
   const fake = { phase: 'play', turn: 0, task: Game.TASKS.find(t => t.id === m.task), players: [{ hand: hand, opened: p.opened }] };
@@ -254,7 +254,7 @@ function play(c, o) {
       return o.dropped(c);
     }
     last = key;
-    c.send(Object.assign({ t: 'act' }, choose(m)));
+    c.send(Object.assign({ t: 'act' }, choose(m, o.pick)));
   }
   return c;
 }
@@ -9088,6 +9088,44 @@ async function missionsSec() {
   assert(ms.every(x => x.key !== 'final'), 'a guest is never asked to reach a final');
   assert.deepStrictEqual(passXp(g), [], 'a guest has no pass xp');
   console.log('missions: a guest counts, without pass xp');
+
+  // the discard variant counts the pick-ups: today's rows are laid down first, so the pick variant is the one that runs
+  const today = Math.floor(Date.now() / DAY);
+  const seed = acc => sql("INSERT INTO mission (player, day, slot, key, need) VALUES (" + who(acc) + ', ' + today + ", 'easy', 'match', 2), (" + who(acc) + ', ' + today + ", 'medium', 'pick', 3), (" + who(acc) + ', ' + today + ", 'hard', 'hand', 2)");
+  const pk = await member();
+  mine.push(pk);
+  seed(pk);
+  const hp = await hub(pk);
+  const sp = hp.next(m => m.t === 'seated');
+  hp.send({ t: 'quick', stake: 100 });
+  const rp = seated(await sp);
+  await within(played(rp, { pick: true }), 120000, 'match end');
+  await sleep(800);
+  const took = rp.log.filter(e => (e.k === 'take' || e.k === 'claim') && e.p === 0).length;
+  assert(took >= 3, 'the player took ' + took + ' discards');
+  ms = missions(pk);
+  assert.deepStrictEqual(ms.map(x => [x.key, x.need]), [['match', 2], ['hand', 2], ['pick', 3]], 'the seeded variants were kept');
+  assert.strictEqual(ms[2].have, Math.min(3, took), 'every pick-up counted, up to the need');
+  rp.ws.close();
+  hp.ws.close();
+  console.log('missions: the discard variant counts pick-ups');
+
+  // a pay() that fails right after the count and runs again counts once, even when the count itself is run past its early check
+  const rr = await member();
+  mine.push(rr);
+  seed(rr);
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('failpay', '1')");
+  const mr = await pub(rr);
+  assert.strictEqual(sql("SELECT value FROM settings WHERE key = 'failpay'")[0].value, '0', 'the hook fired');
+  sql("DELETE FROM settings WHERE key = 'failpay'");
+  const rrow = sql('SELECT pub_matches, hands, xp FROM players WHERE id = ' + who(rr))[0];
+  assert.strictEqual(rrow.pub_matches, 1, 'the match counted once');
+  assert.deepStrictEqual(evs(rr), ['m:' + mr + ':' + rr.id]);
+  assert.deepStrictEqual(passXp(rr), [{ season: season(), xp: rrow.xp }], 'pass xp moved once');
+  const mrr = missions(rr);
+  assert.deepStrictEqual([mrr[0].have, mrr[1].have], [1, Math.min(rrow.hands, 2)], 'the missions moved once');
+  accounted(rr);
+  console.log('missions: a rerun of pay() counts once');
 
   // friend tables, even with a stake, count nothing
   const [f1, f2, f3] = [await member(), await member(), await member()];

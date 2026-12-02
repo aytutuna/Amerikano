@@ -551,6 +551,16 @@ export class Room extends DurableObject {
     throw new Error('forced failure');
   }
 
+  // the test hook: a settings row says how many more times pay() fails right after the count, which first runs again past the early check
+  async brokenCount(ev) {
+    if (!this.env.PACE) return;
+    const left = Number(await setting(this.env.DB, 'failpay'));
+    if (!(left > 0)) return;
+    await this.env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'failpay'").bind(String(left - 1)).run();
+    await progress(this.env.DB, ev, true);
+    throw new Error('forced failure');
+  }
+
   // Stakes go back with the ref <match>:back, a computer player's with its bank. Each seat is marked as it is done,
   // so a failure in the middle is finished by the next call.
   async giveUp() {
@@ -1245,7 +1255,11 @@ export class Room extends DurableObject {
       if (!paid && want < 0) throw new Error('the loss of ' + x.pid + ' was not collected');
       await this.net(x.pid, x.net);
       // repeatable, so it runs before the seat is marked done: the xp below is not
-      if (x.xp && (r.pub || r.cup) && !r.seats[i].bot) await progress(this.env.DB, { match: r.id, pid: x.pid, kind: r.cup ? 'cup' : 'pub', xp: x.xp, win: x.win, hands: x.hands, picks: x.picks });
+      if (x.xp && (r.pub || r.cup) && !r.seats[i].bot) {
+        const ev = { match: r.id, pid: x.pid, kind: r.cup ? 'cup' : 'pub', xp: x.xp, win: x.win, hands: x.hands, picks: x.picks };
+        await progress(this.env.DB, ev);
+        await this.brokenCount(ev);
+      }
       x.done = true;
       this.save();
       if (x.xp) await award(this.env.DB, x.pid, { xp: x.xp, win: x.win, pub: r.pub && !r.cup });

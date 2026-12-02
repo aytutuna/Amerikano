@@ -67,10 +67,10 @@ export async function ensureMissions(db, p, day) {
 // Counts one settled seat toward missions, achievements, the pass and the league. ev is {match, pid, kind, xp, win, hands, picks} for
 // a seat of a public or tournament match that counts (the caller has checked it played and no bot finished it), or {cup, pid, won}
 // for a seat that reached the final of a tournament. The count is one batch whose last statement marks the event done, so a repeat
-// after a crash changes nothing.
-export async function progress(db, ev) {
+// after a crash changes nothing. again skips the early check, so a test can reach the guards inside the batch.
+export async function progress(db, ev, again) {
   const ref = ev.cup ? 'cf:' + ev.cup + ':' + ev.pid : 'm:' + ev.match + ':' + ev.pid;
-  if (await db.prepare('SELECT 1 FROM ev_done WHERE ref = ?').bind(ref).first()) return;
+  if (!again && await db.prepare('SELECT 1 FROM ev_done WHERE ref = ?').bind(ref).first()) return;
   const p = await db.prepare('SELECT * FROM players WHERE id = ?').bind(ev.pid).first();
   if (!p) return;
   const now = Date.now();
