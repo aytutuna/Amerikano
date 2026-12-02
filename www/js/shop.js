@@ -498,5 +498,5 @@ var Shop = (function () {
   // the extra emotes the player may use at a table
   const emotes = () => Catalog.ITEMS.filter(i => i.emotes && has(i.id)).flatMap(i => i.emotes);
 
-  return { open: open, start: start, collect: collect, chips: chipsOn, vipChips: () => (state ? state.vipChips : null), emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
+  return { open: open, start: start, collect: collect, chips: () => (state ? Promise.resolve(chipsOn()) : load().then(chipsOn)), vipChips: () => (state ? state.vipChips : null), emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
 })();

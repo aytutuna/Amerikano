@@ -55,11 +55,19 @@ test('the chip balance opens the chip packs where they are sold, and the profile
   await page.evaluate(() => Sheet.closeAll());
   await signedIn(page, 1);
   place(page, 'CA');
+  // the shop's state is held back, as on a slow start: a tap before it arrives waits for it instead of opening the profile
+  let release;
+  const held = new Promise(r => { release = r; });
+  await page.route(/\/api\/shop$/, async route => {
+    if (route.request().method() === 'GET') await held;
+    await route.fallback();
+  });
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
-  // the shop's state comes in after the lobby is drawn
-  await expect.poll(() => page.evaluate(() => Shop.chips())).toBe(true);
   await page.click('[data-k=chips]');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.sheet .prof')).toHaveCount(0);
+  release();
   await expect(tabs(page).first()).toHaveText('Chips');
   await expect(tabs(page).first()).toHaveAttribute('aria-selected', 'true');
 });

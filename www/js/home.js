@@ -451,9 +451,14 @@ var UI = (function () {
     return b;
   }
 
-  // the chips, with the shop's chip packs behind it where they are sold, and otherwise the profile where the top-up lives
+  // the chips, with the shop's chip packs behind it where they are sold, and otherwise the profile where the top-up lives;
+  // a tap right after the start waits for the shop's answer rather than guessing
   function purse(me) {
-    const b = raw('pq', () => (Shop.chips() ? Shop.open(redraw) : profile()));
+    const b = raw('pq', () => {
+      if (b.disabled) return;
+      b.disabled = true;
+      Shop.chips().then(on => (on ? Shop.open(redraw) : profile()), () => profile()).finally(() => { b.disabled = false; });
+    });
     b.dataset.k = 'chips';
     // a debt after a refund shows as a negative balance
     const net = me.chips - (me.debt || 0);
