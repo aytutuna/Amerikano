@@ -19,6 +19,8 @@ var Table = (function () {
   const rackEls = new Map();
   const meldEls = new Map();
   const seatEls = new Map();
+  // a top plate that grows later (font, wrapped name, away row) moves the line the melds start under
+  const plateWatch = new ResizeObserver(() => relayout());
   const actEls = new Map();
   const flying = new Map();
   let prev = new Map();
@@ -145,6 +147,7 @@ var Table = (function () {
       if (!e) {
         e = seatEl(i);
         seatEls.set(i, e);
+        plateWatch.observe(e.querySelector('.si'));
       }
       const mine = i === 0 && !p.bot;
       if (!i) {
@@ -191,7 +194,7 @@ var Table = (function () {
       e.setAttribute('aria-label', t('seat', { name: p.name, n: p.hand.length, turn: turn, opened: p.opened, score: p.score, away: p.away }));
     }
     for (const [i, e] of seatEls) {
-      if (!keep.has(i)) { e.remove(); seatEls.delete(i); }
+      if (!keep.has(i)) { plateWatch.unobserve(e.querySelector('.si')); e.remove(); seatEls.delete(i); }
     }
     timer(st, live);
   }
