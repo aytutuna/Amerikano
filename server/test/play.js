@@ -8803,6 +8803,217 @@ async function passSec(rc) {
   console.log('pass: a purchase sets the end of the month once, a refund clears it, VIP holds it, the shop offers it only when the setting is on');
 }
 
+// the season pass: tiers, claims, the premium right, refunds and the days a month's rewards stay open
+async function pass4Sec() {
+  personaPool();
+  const stamp = t => { const d = new Date(t); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
+  const season = () => stamp(Date.now());
+  const xpTo = (acc, xp, s) => sql('INSERT INTO pass_xp (player, season, xp) VALUES (' + who(acc) + ', ' + (s || season()) + ', ' + xp + ') ON CONFLICT (player, season) DO UPDATE SET xp = ' + xp);
+  const claim = (acc, track, tier, more) => call('POST', '/api/pass/claim', acc, Object.assign({ track: track, tier: tier }, more));
+  const all = (acc, more) => call('POST', '/api/pass/claim', acc, Object.assign({ all: 1 }, more));
+  const view = (acc, s) => call('GET', '/api/pass' + (s ? '?season=' + s : ''), acc);
+  const claimed = (acc, s) => sql('SELECT track, tier FROM pass_claim WHERE player = ' + who(acc) + ' AND season = ' + (s || season()) + ' ORDER BY track, tier').map(r => r.track + r.tier);
+  const owned = acc => sql('SELECT item FROM owned WHERE player = ' + who(acc) + ' ORDER BY item').map(r => r.item);
+  const seats = acc => sql('SELECT season, src FROM pass_seat WHERE player = ' + who(acc));
+  const passBuy = (acc, tx) => hook(event('NON_RENEWING_PURCHASE', acc, PASS, tx, { environment: 'PRODUCTION', store: 'APP_STORE', original_transaction_id: 'o-' + tx }));
+  const passBack = (acc, tx) => hook(event('CANCELLATION', acc, PASS, tx, { cancel_reason: 'CUSTOMER_SUPPORT', environment: 'PRODUCTION' }));
+  const vipBack = (acc, tx) => hook(event('CANCELLATION', acc, VIP, tx, { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: Date.now() + 10 * DAY, environment: 'PRODUCTION' }));
+  const chipsPaid = acc => sql("SELECT coalesce(sum(delta), 0) AS n FROM chip_log WHERE reason = 'pass' AND player = " + who(acc))[0].n;
+  const tokensPaid = acc => sql("SELECT coalesce(sum(delta), 0) AS n FROM token_log WHERE reason = 'pass' AND player = " + who(acc))[0].n;
+  const FREE_CELLS = Object.keys(Catalog.PASS_TIERS.free).length;
+  const PREM_CELLS = Object.keys(Catalog.PASS_TIERS.prem).length;
+  const sum = (track, key) => Object.values(Catalog.PASS_TIERS[track]).reduce((n, r) => n + (r[key] || 0), 0);
+  const mine = [];
+  const made = async () => { const a = await member(); mine.push(a); return a; };
+
+  // the tracks as the catalog writes them
+  assert.deepStrictEqual([FREE_CELLS, sum('free', 'chips'), sum('free', 'tokens'), sum('prem', 'chips'), sum('prem', 'tokens'), PREM_CELLS], [15, 8000, 30, 0, 100, 17]);
+  assert.strictEqual(Object.values(Catalog.PASS_TIERS.free).filter(r => r.chips).length, 12);
+  assert.strictEqual(Object.values(Catalog.PASS_TIERS.prem).filter(r => r.item && !/^stk/.test(r.item)).length, 6);
+  console.log('pass4: 12 chip tiers adding up to 8,000, 30 free tokens, 100 premium tokens, six season items, no premium chips');
+
+  // tiers come from the xp, and only reached ones claim
+  const a = await made();
+  const v = (await view(a)).body;
+  assert.deepStrictEqual([v.signed, v.season, v.xp, v.tier, v.premium, v.waiting], [true, season(), 0, 0, false, 0]);
+  xpTo(a, 549);
+  assert.strictEqual((await view(a)).body.tier, 0);
+  xpTo(a, 550);
+  assert.strictEqual((await view(a)).body.tier, 1);
+  const early = await claim(a, 'free', 3);
+  assert.deepStrictEqual([early.status, early.body.error], [403, 'tier']);
+  xpTo(a, 1650);
+  assert.strictEqual((await view(a)).body.waiting, 1);
+  const chips0 = row(a).chips;
+  assert.strictEqual((await claim(a, 'free', 1)).body.error, 'tier', 'a tier with no reward is not a cell');
+  assert.strictEqual((await claim(a, 'free', 31)).body.error, 'tier');
+  assert.strictEqual((await claim(a, 'side', 3)).body.error, 'tier');
+  const c3 = await claim(a, 'free', 3);
+  assert.deepStrictEqual([c3.status, c3.body.chips, c3.body.claimed.free, c3.body.waiting], [200, chips0 + 300, [3], 0]);
+  assert.deepStrictEqual(sql("SELECT ref, delta FROM chip_log WHERE reason = 'pass' AND player = " + who(a)), [{ ref: 'pass:' + season() + ':free:3', delta: 300 }]);
+  const again = await claim(a, 'free', 3);
+  assert.deepStrictEqual([again.status, again.body.error, row(a).chips], [409, 'claimed', chips0 + 300]);
+  const noseat = await claim(a, 'prem', 3);
+  assert.deepStrictEqual([noseat.status, noseat.body.error], [403, 'premium']);
+  assert.strictEqual((await call('POST', '/api/pass/claim', null, { all: 1 })).status, 401);
+  const g = await guest();
+  assert.deepStrictEqual([(await claim(g, 'free', 3)).status, (await all(g)).body.error, (await view(g)).body.signed, (await view(g)).body.waiting], [403, 'guest', false, 0]);
+  console.log('pass4: the tier comes from the xp, a claim pays once, premium and guests are refused');
+
+  // a second tap and a second device at the same moment pay once
+  xpTo(a, 16500);
+  const race = await Promise.all([claim(a, 'free', 5), claim(a, 'free', 5), claim(a, 'free', 5)]);
+  assert(race.every(r => r.status === 200 || r.status === 409), 'statuses ' + race.map(r => r.status));
+  assert.deepStrictEqual([claimed(a), chipsPaid(a)], [['free3', 'free5'], 700]);
+  console.log('pass4: parallel claims of one tier pay once');
+
+  // Claim all after a partial claim pays only what is missing, and the answer comes from the claim rows
+  const before = row(a).chips;
+  const ca = await all(a);
+  assert.strictEqual(ca.status, 200);
+  assert.strictEqual(claimed(a).length, FREE_CELLS);
+  assert.deepStrictEqual([ca.body.claimed.free.length, ca.body.claimed.prem, ca.body.waiting, chipsPaid(a), tokensPaid(a), row(a).chips - before, ca.body.chips], [FREE_CELLS, [], 0, 8000, 30, 8000 - 700, row(a).chips]);
+  assert.deepStrictEqual(owned(a), ['stk-1']);
+  assert.strictEqual(row(a).tokens, 30);
+  assert.strictEqual((await all(a)).status, 200);
+  assert.strictEqual(chipsPaid(a), 8000, 'a second Claim all pays nothing');
+  accounted(a);
+  console.log('pass4: Claim all pays the missing tiers of the free track: 8,000 chips, 30 tokens and a sticker');
+
+  // two players claiming the same token tier at the same moment are both credited
+  const b1 = await made();
+  const b2 = await made();
+  xpTo(b1, 16500);
+  xpTo(b2, 16500);
+  await Promise.all([claim(b1, 'free', 10), claim(b2, 'free', 10)]);
+  assert.deepStrictEqual([row(b1).tokens, row(b2).tokens], [10, 10]);
+  assert.deepStrictEqual(sql("SELECT ref FROM token_log WHERE reason = 'pass' AND player = " + who(b1)).map(r => r.ref), ['pass:' + b1.id + ':' + season() + ':free:10']);
+  console.log('pass4: token refs carry the player, so the same tier pays everyone');
+
+  // VIP holds the premium right: every cell, no chips, the items and the first title
+  const vip = await made();
+  await vipMonth(vip, 'p4-vip');
+  const tok0 = row(vip).tokens;
+  xpTo(vip, 16500);
+  assert.deepStrictEqual([(await view(vip)).body.premium, seats(vip)], [true, []]);
+  const cv = await all(vip);
+  assert.deepStrictEqual([claimed(vip).length, chipsPaid(vip), tokensPaid(vip), row(vip).tokens - tok0, row(vip).title], [FREE_CELLS + PREM_CELLS, 8000, 130, 130, 'title-1']);
+  assert.deepStrictEqual(owned(vip), ['back-s1', 'emo-s1', 'felt-s1', 'frame-s1', 'gift-s1', 'plate-s1', 'stk-1', 'stk-2', 'stk-3', 'stk-4', 'stk-5', 'stk-6', 'title-1', 'title-2', 'title-3']);
+  assert.deepStrictEqual(seats(vip), [{ season: season(), src: 'vip' }]);
+  assert.strictEqual(cv.body.waiting, 0);
+  accounted(vip);
+  console.log('pass4: VIP gives the premium track: 100 tokens, six season items, stickers and titles, written as a vip seat');
+
+  // the items are only claimed
+  const shopper = await made();
+  sql('UPDATE players SET tokens = 5000 WHERE id = ' + who(shopper));
+  for (const item of ['back-s1', 'gift-s1', 'stk-1', 'emo-s1']) assert.deepStrictEqual([(await call('POST', '/api/shop/buy', shopper, { item: item })).status, row(shopper).tokens], [403, 5000]);
+  assert.strictEqual((await call('POST', '/api/shop/buy', shopper, { item: 'back-s1' })).body.error, 'pass');
+  assert.strictEqual((await call('POST', '/api/shop/buy', shopper, { item: 'frame-brass' })).status, 200);
+  console.log('pass4: a pass item cannot be bought');
+
+  // a refund of the pass: the seat goes, the unclaimed premium closes, the premium tokens still held come back and the items stay
+  const p = await made();
+  assert.strictEqual((await passBuy(p, 'p4-p1')).status, 200);
+  assert.deepStrictEqual(seats(p), [{ season: season(), src: 'buy' }]);
+  xpTo(p, 16500);
+  for (const t of [4, 6, 8, 12]) assert.strictEqual((await claim(p, 'prem', t)).status, 200);
+  assert.deepStrictEqual([row(p).tokens, owned(p)], [40, ['back-s1', 'frame-s1']]);
+  sql('UPDATE players SET tokens = 25 WHERE id = ' + who(p));
+  assert.strictEqual((await passBack(p, 'p4-p1')).status, 200);
+  assert.deepStrictEqual([row(p).tokens, seats(p), owned(p), row(p).pass_until], [0, [], ['back-s1', 'frame-s1'], null], 'what is still held goes, the items stay');
+  const closed = await claim(p, 'prem', 13);
+  assert.deepStrictEqual([closed.status, closed.body.error], [403, 'premium']);
+  assert.strictEqual((await view(p)).body.premium, false);
+  assert.deepStrictEqual(sql("SELECT x FROM flags WHERE kind = 'refund' AND b = 'p4-p1:pass:" + season() + "'").map(f => f.x), [25]);
+  assert.strictEqual((await all(p)).status, 200);
+  assert.strictEqual(claimed(p).filter(x => x.startsWith('prem')).length, 4, 'Claim all leaves the premium cells closed');
+  // a reversal gives the seat and the tokens back
+  await hook(event('REFUND_REVERSED', p, PASS, 'p4-p1', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([seats(p), row(p).tokens], [[{ season: season(), src: 'buy' }], 25 + sum('free', 'tokens')]);
+  assert.strictEqual((await claim(p, 'prem', 13)).status, 200);
+  console.log('pass4: a pass refund closes the premium tiers and takes the tokens still held, a reversal opens them again');
+
+  // a refund of VIP: one match played, refunded the same day
+  const w = await made();
+  await vipMonth(w, 'p4-w');
+  await pubMatch(w);
+  assert.deepStrictEqual(seats(w), [{ season: season(), src: 'vip' }], 'a counted match writes the seat');
+  const xw = sql('SELECT xp FROM pass_xp WHERE player = ' + who(w) + ' AND season = ' + season())[0].xp;
+  xpTo(w, Math.max(xw, 16500));
+  assert.strictEqual((await claim(w, 'prem', 6)).status, 200);
+  assert.strictEqual((await claim(w, 'prem', 4)).status, 200);
+  // the month's 500 and the two tokens the match earned, with the premium 20
+  const held = row(w).tokens;
+  assert.strictEqual(held, 522);
+  assert.strictEqual((await vipBack(w, 'p4-w')).status, 200);
+  assert.deepStrictEqual([row(w).tokens, seats(w), owned(w)], [2, [], ['back-s1']], 'the month and the premium tokens go, what the match earned stays');
+  const shut = await claim(w, 'prem', 12);
+  assert.deepStrictEqual([shut.status, shut.body.error], [403, 'premium']);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM flags WHERE kind = 'refund' AND b = 'p4-w:pass:" + season() + "'")[0].n, 1);
+  console.log('pass4: a VIP refund deletes the vip seat, closes the premium tiers and takes the tokens back');
+
+  // a pass and VIP together: refunding the VIP month keeps the pass's seat
+  const both = await made();
+  await passBuy(both, 'p4-b1');
+  await vipMonth(both, 'p4-b2');
+  xpTo(both, 16500);
+  await claim(both, 'prem', 6);
+  assert.deepStrictEqual(seats(both), [{ season: season(), src: 'buy' }]);
+  await vipBack(both, 'p4-b2');
+  assert.deepStrictEqual([seats(both), (await claim(both, 'prem', 12)).status], [[{ season: season(), src: 'buy' }], 200]);
+  console.log('pass4: a season another purchase holds keeps its seat');
+
+  // the days a month's rewards stay open, with the test account's clock on the 3rd, 7th and 8th of next month
+  sql("UPDATE settings SET value = '1' WHERE key = 'rewardtest'");
+  const now = new Date();
+  const onDay = (months, day) => Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, day, 12) - Date.now()) / DAY);
+  const cur = season();
+  const next = stamp(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 15));
+  const t = await made();
+  await vipMonth(t, 'p4-t');
+  sql('UPDATE players SET dshift = ' + onDay(1, 3) + ' WHERE id = ' + who(t));
+  xpTo(t, 16500, -cur);
+  xpTo(t, 16500, -next);
+  const vt = (await view(t)).body;
+  assert.deepStrictEqual([vt.season, vt.cur, vt.premium, vt.prev && vt.prev.season, vt.waiting], [next, true, true, cur, FREE_CELLS + PREM_CELLS]);
+  const w0 = row(t).chips;
+  // last month's free tiers can still be claimed, its premium ones cannot: VIP holds only the month it is in
+  assert.deepStrictEqual([(await claim(t, 'free', 3, { season: cur })).status, row(t).chips - w0], [200, 300]);
+  const old = await claim(t, 'prem', 6, { season: cur });
+  assert.deepStrictEqual([old.status, old.body.error], [403, 'premium']);
+  assert.deepStrictEqual(claimed(t, -cur), ['free3']);
+  assert.strictEqual((await claim(t, 'prem', 6)).status, 200);
+  assert.strictEqual((await claim(t, 'free', 3, { season: 202501 })).body.error, 'season');
+  // the 7th is the last day, the 8th is too late
+  sql('UPDATE players SET dshift = ' + onDay(1, 7) + ' WHERE id = ' + who(t));
+  assert.strictEqual((await claim(t, 'free', 5, { season: cur })).status, 200);
+  sql('UPDATE players SET dshift = ' + onDay(1, 8) + ' WHERE id = ' + who(t));
+  const late = await claim(t, 'free', 7, { season: cur });
+  assert.deepStrictEqual([late.status, late.body.error], [403, 'closed']);
+  assert.strictEqual((await view(t)).body.prev, null);
+  // the month after: the same tiers pay again, with the same items
+  sql('UPDATE players SET dshift = ' + onDay(2, 3) + ' WHERE id = ' + who(t));
+  const later = stamp(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 15));
+  xpTo(t, 16500, -later);
+  const w1 = row(t).chips;
+  assert.strictEqual((await all(t)).status, 200);
+  assert.deepStrictEqual([row(t).chips - w1, claimed(t, -later).length], [8000, FREE_CELLS + PREM_CELLS], 'VIP holds the new month, so both tracks');
+  assert(sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'pass' AND ref LIKE 'pass:-%' AND player = " + who(t))[0].n >= 13, 'refs of a test account are negative');
+  sql("UPDATE settings SET value = '0' WHERE key = 'rewardtest'");
+  // without the setting the shift does nothing
+  assert.strictEqual((await view(t)).body.season, season());
+  console.log('pass4: last month stays open to the 7th, premium only where there is a seat, and the next month repeats the tiers');
+
+  // the lobby's dot and the Today sheet carry the count
+  const d = await made();
+  xpTo(d, 1650);
+  assert.deepStrictEqual([(await call('GET', '/api/me', d)).body.today.pass, (await call('GET', '/api/today', d)).body.pass.waiting], [1, 1]);
+  assert.strictEqual((await call('GET', '/api/me', g)).body.today.pass, 0);
+  for (const x of mine) accounted(x);
+  console.log('pass4: the waiting count reaches the lobby and the Today sheet');
+}
+
 // the review of the chip money: refunds that cross accounts and months, refused packs, repeated refunds, sandbox drops
 async function reviewSec(rc) {
   const dropRow = (acc, day, sub, amount = 1300) => {
@@ -9083,7 +9294,7 @@ async function missionsSec() {
   assert.strictEqual(ms[2].have, ms[2].key === 'match' ? 1 : ms[2].have);
   assert.strictEqual(hard.have, hard.key === 'win' ? row.pub_wins : hard.key === 'hand' ? Math.min(row.hands, 2) : 0);
   // the spec's route names answer from the rewards part, the others fall through to the account routes
-  assert.strictEqual((await call('POST', '/api/pass/claim', a)).body.error, 'none');
+  assert.strictEqual((await call('POST', '/api/league/join', a)).body.error, 'none');
   assert.strictEqual((await call('POST', '/api/season', a)).body.error, 'nope');
   assert.strictEqual(sql('SELECT count(*) AS n FROM league_member WHERE who = ' + who(a))[0].n, 0, 'nobody joins a league here');
   console.log('missions: a public match counts once toward the counters, the missions and pass xp');
@@ -9796,6 +10007,7 @@ process.on('unhandledRejection', e => {
   await sec('vipchips', () => vipchipsSec());
   await sec('review', () => reviewSec(rc));
   await sec('pass', () => passSec(rc));
+  await sec('pass4', () => pass4Sec());
   sql("UPDATE settings SET value = '1' WHERE key = 'missions'");
   await sec('missions', () => missionsSec());
   sql("UPDATE settings SET value = '0' WHERE key = 'missions'");

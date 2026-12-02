@@ -62,7 +62,7 @@ export async function passView(db, p, c, abs) {
   const old = await standing(db, p, c, prevOf(cur));
   return json({
     signed: signed, season: st.season, cur: st.cur, open: st.open, xp: st.xp, tier: st.tier, premium: st.premium, held: hasPass(p),
-    claimed: st.claimed, waiting: signed ? waiting(st) : 0, end: st.end,
+    claimed: st.claimed, waiting: signed ? waiting(st) : 0, end: st.end, vip: isVip(p),
     prev: signed && old.open && waiting(old) ? { season: old.season, waiting: waiting(old), end: old.end } : null,
     offer: (await setting(db, 'pass')) === '1', chips: now.chips, tokens: now.tokens
   });
