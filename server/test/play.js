@@ -9059,6 +9059,9 @@ async function missionsSec() {
   const hard = ms[1];
   assert.strictEqual(ms[2].have, ms[2].key === 'match' ? 1 : ms[2].have);
   assert.strictEqual(hard.have, hard.key === 'win' ? row.pub_wins : hard.key === 'hand' ? Math.min(row.hands, 2) : 0);
+  // the spec's route names answer from the rewards part, the others fall through to the account routes
+  assert.strictEqual((await call('POST', '/api/pass/claim', a)).body.error, 'none');
+  assert.strictEqual((await call('POST', '/api/season', a)).body.error, 'nope');
   assert.strictEqual(sql('SELECT count(*) AS n FROM league_member WHERE who = ' + who(a))[0].n, 0, 'nobody joins a league here');
   console.log('missions: a public match counts once toward the counters, the missions and pass xp');
 

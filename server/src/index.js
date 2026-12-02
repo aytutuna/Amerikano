@@ -17,7 +17,7 @@ const SOCIAL = /^\/api\/(friends?|block|player|top)(\/|$)/;
 const VOICE = /^\/api\/voice\//;
 const CHAT = /^\/api\/(dm|report)(\/|$)/;
 const SHOP = /^\/api\/(shop|rc|purchases)(\/|$)/;
-const REWARDS = /^\/api\/(today|wheel|missions|achievements|league|season)(\/|$)/;
+const REWARDS = /^\/api\/(wheel|today|achievements|league|pass)(\/|$)/;
 
 async function account(request, env, ctx, origin) {
   const cors = {
