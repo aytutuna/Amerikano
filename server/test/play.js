@@ -9685,6 +9685,8 @@ process.on('unhandledRejection', e => {
   ({ payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor, canStake } = await import('../src/account.js'));
   // the achievements pay chips at the first match of any signed-in account, which the older sections' balances do not expect; the ach and cupRun sections switch them on
   sql("UPDATE settings SET value = '0' WHERE key = 'ach'");
+  // the same for missions: one is paid after a counted public match, and which one depends on the player and the day; the missions and missionPay sections switch them on
+  sql("UPDATE settings SET value = '0' WHERE key = 'missions'");
   await sec('schema', () => schema());
   await sec('math', () => math());
   await sec('accounts', () => accounts());
@@ -9794,10 +9796,14 @@ process.on('unhandledRejection', e => {
   await sec('vipchips', () => vipchipsSec());
   await sec('review', () => reviewSec(rc));
   await sec('pass', () => passSec(rc));
+  sql("UPDATE settings SET value = '1' WHERE key = 'missions'");
   await sec('missions', () => missionsSec());
+  sql("UPDATE settings SET value = '0' WHERE key = 'missions'");
   await sec('wheel', () => wheelSec());
   await sec('ach', () => achSec());
+  sql("UPDATE settings SET value = '1' WHERE key = 'missions'");
   await sec('missionPay', () => missionPaySec());
+  sql("UPDATE settings SET value = '0' WHERE key = 'missions'");
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
     const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')
