@@ -1,5 +1,6 @@
 import { setting } from './admin.js';
 import { signedIn, fail, json, credit, creditStmts, grantTokens, verify, denied, player } from './account.js';
+import { achCheck, achFriends, achievements, ACH_FRIEND_MATCHES } from './ach.js';
 
 const DAY = 86400000;
 
@@ -78,6 +79,7 @@ export async function progress(db, ev, again) {
   // a repeat after a crash still pays what the first run counted but did not pay
   if (counted) {
     if ((await setting(db, 'missions')) !== '0') await payMissions(db, p, c);
+    await achieved(db, ev);
     return;
   }
   const signed = signedIn(p);
@@ -102,8 +104,15 @@ export async function progress(db, ev, again) {
   }
   stmts.push(db.prepare('INSERT OR IGNORE INTO ev_done (ref, at) VALUES (?, ?)').bind(ref, now));
   await db.batch(stmts.filter(Boolean));
-  if (missions && again !== 'nopay') await payMissions(db, p, c);
+  if (again === 'nopay') return;
+  if (missions) await payMissions(db, p, c);
+  await achieved(db, ev);
+  // the friends of a player whose count of matches has just reached the line are checked too
+  if (!ev.cup && p.pub_matches < ACH_FRIEND_MATCHES && p.pub_matches + 1 >= ACH_FRIEND_MATCHES) await achFriends(db, p.id);
 }
+
+// the achievements a settled seat can have moved: the counts, and for a cup seat the final it reached and the cup it won
+const achieved = (db, ev) => ev.cup ? achCheck(db, ev.pid, [], ev.won ? ['cup_final', 'cup_win'] : ['cup_final']) : achCheck(db, ev.pid, ['play']);
 
 const PAY = { easy: 150, medium: 250, hard: 400 };
 const PASS_XP = 100;
@@ -236,6 +245,7 @@ export async function rewards(request, env) {
   const p = await verify(env.DB, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''));
   if (!p) return denied(env.DB, request);
   if (path === '/api/today' && request.method === 'GET') return today(env.DB, p);
+  if (path === '/api/achievements' && request.method === 'GET') return achievements(request, env);
   if (path === '/api/wheel' && request.method === 'GET') return wheelView(env.DB, p);
   if (path === '/api/wheel/spin' && request.method === 'POST') return spin(env, p, request);
   return fail('none', 404);
