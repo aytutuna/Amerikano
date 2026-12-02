@@ -382,6 +382,8 @@ for (const st of stages) {
         }
       }, { away: sp.away, openers: sp.openers, n: sp.n, idle: sp.idle, claim: sp.claim });
       await expect(page.locator('.bub')).toBeVisible();
+      // cards still flying to their places have no settled position
+      await expect(page.locator('#flights > *')).toHaveCount(0);
       await page.waitForTimeout(300);
       // the 30u meld row is asked for at text 1; at 1.3 on the short stage the status leaves no room for it
       expect(await page.evaluate(tableProblems, { row: !!sp.row && st.scale === 1, noBubbles: !!sp.claim })).toEqual([]);

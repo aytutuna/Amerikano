@@ -273,7 +273,8 @@ test('tables above the player level are locked and say what they need', async ({
   await expect(page.locator('[data-k=room500]')).toBeDisabled();
   await expect(page.locator('[data-k=room500]')).toContainText('Lv 4');
   // a guest is shut out of the larger tables whatever the level, and a signed-in account sees the level instead
-  await expect(page.locator('[data-k=room2500]')).toContainText('Sign in to play here');
+  await expect(page.locator('.hl-hd .note')).toHaveText('Sign in to play here');
+  await expect(page.locator('[data-k=room2500]')).not.toContainText('Sign in to play here');
   await page.click('[data-k=room2500]');
   await expect(page.locator('.sheet')).toContainText('Keep your progress');
   await page.locator('.sheet .sh-acts .btn.quiet').click();
