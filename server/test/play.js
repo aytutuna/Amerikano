@@ -9163,7 +9163,9 @@ async function missionsSec() {
   accounted(np);
   console.log('missions: a payout lost after the count is paid on the rerun');
 
-  // friend tables count nothing, with a stake or free
+  // friend tables count nothing, with a stake or free, achievements on
+  const achWas = sql("SELECT value FROM settings WHERE key = 'ach'").map(r => r.value)[0];
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('ach', '1')");
   for (const stake of [100, 0]) {
     const [f1, f2, f3] = [await member(), await member(), await member()];
     mine.push(f1, f2, f3);
@@ -9185,11 +9187,13 @@ async function missionsSec() {
     await within(Promise.all(fin), 120000, 'match end');
     await sleep(800);
     for (const acc of [f1, f2, f3]) {
-      assert.deepStrictEqual([sql('SELECT pub_matches, hands, play_day FROM players WHERE id = ' + who(acc))[0], missions(acc), evs(acc), passXp(acc)], [{ pub_matches: 0, hands: 0, play_day: 0 }, [], [], []]);
+      assert.deepStrictEqual([sql('SELECT pub_matches, pub_wins, win_run, hands, play_day FROM players WHERE id = ' + who(acc))[0], missions(acc), evs(acc), passXp(acc)], [{ pub_matches: 0, pub_wins: 0, win_run: 0, hands: 0, play_day: 0 }, [], [], []]);
+      assert.deepStrictEqual([achKeys(acc), sql("SELECT ref FROM chip_log WHERE reason = 'achievement' AND player = " + who(acc))], [[], []], 'a friend table earns no achievement');
     }
     for (const c of [x1, ...others]) c.ws.close();
     console.log('missions: a friend table counts nothing with a stake of ' + stake);
   }
+  sql(achWas === undefined ? "DELETE FROM settings WHERE key = 'ach'" : "UPDATE settings SET value = '" + achWas + "' WHERE key = 'ach'");
 
   // a seat that left the match counts nothing, and no rows are made for it, once the match has settled; a seat that stayed does count
   let l, stay, ws;
@@ -9520,6 +9524,15 @@ async function achSec() {
   await get(sw);
   assert.deepStrictEqual(achKeys(sw), ['first_friend', 'friends_10']);
   console.log('ach: the switch');
+
+  // keys on the account's state that were already past the line are paid by the first read
+  const st = await made(member);
+  set(st, { level: 12, streak: 8 });
+  assert.deepStrictEqual(achKeys(st), []);
+  const sv = (await get(st)).body.list;
+  assert.deepStrictEqual(achKeys(st), ['level_10', 'streak_7']);
+  assert(sv.find(x => x.key === 'level_10').done && sv.find(x => x.key === 'streak_7').done, 'the grid shows them earned');
+  console.log('ach: state keys already past the line pay at the first read');
 
   // six matches at once, each seeded to cross a line: the keys paid are exactly the ones the counters reach
   const m100 = await made(member);
