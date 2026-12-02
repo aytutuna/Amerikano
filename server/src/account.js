@@ -8,6 +8,8 @@ import { LANGS } from './text.js';
 import * as google from './google.js';
 
 const DAY = 86400000;
+// what the daily rewards, the pass and the league keep for a player; all of it goes with the account
+const REWARD_TABLES = ['mission', 'wheel', 'wheel_ad', 'ach', 'pass_xp', 'pass_seat', 'pass_claim', 'league_player'];
 const START = 5000;
 const LINK = 2500;
 const MIN_ROOM = 1000;
@@ -727,6 +729,10 @@ export async function erase(env, p, ctx) {
     ...(keep ? [] : [db.prepare('DELETE FROM trade_hits WHERE player = ?').bind(p.id)]),
     db.prepare('DELETE FROM persona_flow WHERE player = ?').bind(p.id),
     db.prepare('DELETE FROM friend_day WHERE player = ?').bind(p.id),
+    ...REWARD_TABLES.map(t => db.prepare('DELETE FROM ' + t + ' WHERE player = ?').bind(p.id)),
+    db.prepare("DELETE FROM ev_done WHERE ref LIKE '%:' || ?").bind(p.id),
+    db.prepare('DELETE FROM league_member WHERE who = ?').bind(p.id),
+    db.prepare('DELETE FROM league_badge WHERE who = ?').bind(p.id),
     ...(keep ? [] : [db.prepare('DELETE FROM held WHERE player = ?').bind(p.id)]),
     db.prepare('DELETE FROM players WHERE id = ?').bind(p.id)
   ]);

@@ -5,6 +5,7 @@ import { week, simulate, decline } from './social.js';
 import { rollup } from './stats.js';
 import { setting } from './admin.js';
 import { digest } from './mail.js';
+import { weekOf, oldSeason } from './rewards.js';
 import { dayTotals } from './flow.js';
 import { notHeld, pairs } from './friend.js';
 import more from './text.js';
@@ -292,6 +293,13 @@ async function cleanup(env, now) {
     env.DB.prepare('DELETE FROM gone_tx WHERE until < ?').bind(now),
     env.DB.prepare('DELETE FROM money_ids WHERE until < ?').bind(now),
     env.DB.prepare('DELETE FROM friend_day WHERE day < ?').bind(Math.floor(now / DAY) - 2),
+    // a shifted test account's rows have negated keys, so they are compared by size
+    env.DB.prepare('DELETE FROM mission WHERE abs(day) < ?').bind(Math.floor(now / DAY) - 35),
+    env.DB.prepare('DELETE FROM wheel WHERE abs(day) < ?').bind(Math.floor(now / DAY) - 35),
+    env.DB.prepare('DELETE FROM wheel_ad WHERE abs(day) < ?').bind(Math.floor(now / DAY) - 35),
+    env.DB.prepare('DELETE FROM ev_done WHERE at < ?').bind(now - 35 * DAY),
+    env.DB.prepare('DELETE FROM league_member WHERE abs(week) < ?').bind(weekOf(0, now) - 10),
+    ...['pass_xp', 'pass_seat', 'pass_claim'].map(t => env.DB.prepare('DELETE FROM ' + t + ' WHERE abs(season) < ?').bind(oldSeason(now))),
     env.DB.prepare("DELETE FROM held WHERE state <> 'held' AND done < ?").bind(now - 35 * DAY)
   ]);
   // the records behind a ban stay for a year after the banned account was deleted

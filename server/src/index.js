@@ -8,6 +8,7 @@ import { shop } from './shop.js';
 import { cron } from './push.js';
 import { admin } from './admin.js';
 import { peer } from './peer.js';
+import { rewards } from './rewards.js';
 
 export { Room, Hub };
 
@@ -16,6 +17,7 @@ const SOCIAL = /^\/api\/(friends?|block|player|top)(\/|$)/;
 const VOICE = /^\/api\/voice\//;
 const CHAT = /^\/api\/(dm|report)(\/|$)/;
 const SHOP = /^\/api\/(shop|rc|purchases)(\/|$)/;
+const REWARDS = /^\/api\/(today|wheel|missions|achievements|league|season)(\/|$)/;
 
 async function account(request, env, ctx, origin) {
   const cors = {
@@ -26,7 +28,7 @@ async function account(request, env, ctx, origin) {
   };
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const path = new URL(request.url).pathname;
-  const res = await (SOCIAL.test(path) ? social : CHAT.test(path) ? chat : VOICE.test(path) ? voice : SHOP.test(path) ? shop : api)(request, env, ctx);
+  const res = await (SOCIAL.test(path) ? social : CHAT.test(path) ? chat : VOICE.test(path) ? voice : SHOP.test(path) ? shop : REWARDS.test(path) ? rewards : api)(request, env, ctx);
   for (const k in cors) res.headers.set(k, cors[k]);
   return res;
 }
