@@ -151,19 +151,26 @@ function cutOff() {
   return found;
 }
 
+// the home bar and the camera housing; a reload drops them, so a test that reloads sets them again
+async function insets(page, short) {
+  if (short) return;
+  await page.evaluate(() => {
+    const s = document.documentElement.style;
+    s.setProperty('--safe-area-inset-left', '62px');
+    s.setProperty('--safe-area-inset-right', '62px');
+    s.setProperty('--safe-area-inset-bottom', '21px');
+  });
+  await base.expect(async () => {
+    base.expect(await page.evaluate(() => Math.round(Stage.u * 100))).toBe(89);
+  }).toPass();
+}
+
 // an iPhone 17 in landscape: 874 x 402 with the home bar and the camera housing taken off the stage
 async function iphone17(page, scale, lang, short) {
   await page.setViewportSize(short ? { width: 844, height: 390 } : { width: 874, height: 402 });
   await fakeStore(page);
   await guest(page, lang || 'en');
-  if (!short) {
-    await page.evaluate(() => {
-      const s = document.documentElement.style;
-      s.setProperty('--safe-area-inset-left', '62px');
-      s.setProperty('--safe-area-inset-right', '62px');
-      s.setProperty('--safe-area-inset-bottom', '21px');
-    });
-  }
+  await insets(page, short);
   if (scale !== 1) {
     await page.evaluate(k => document.documentElement.style.setProperty('font-size', 17 * k + 'px', 'important'), scale);
     await base.expect(async () => {
@@ -215,4 +222,4 @@ function cutLabels() {
   return out;
 }
 
-module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place, iphone17, small, cutLabels, cutOff };
+module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place, iphone17, insets, small, cutLabels, cutOff };

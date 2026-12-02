@@ -521,7 +521,8 @@ var UI = (function () {
   }
 
   // seven days in a row; a missed day takes the streak back two days
-  function daily(me) {
+  // extra is the Today button, which shares the row with Claim while the day's bonus waits
+  function daily(me, extra) {
     const d = me.daily;
     const card = node('section', 'paper daily' + (d.ready ? ' ready' : ''));
     const head = node('div', 'dl-head');
@@ -546,8 +547,12 @@ var UI = (function () {
       days.appendChild(li);
     }
     card.appendChild(days);
-    if (d.ready) card.appendChild(claim(me, 'primary', false));
-    else card.appendChild(node('p', 'note', t('pf.dailyDone')));
+    if (d.ready) {
+      const row = node('div', 'dl-row');
+      row.appendChild(claim(me, 'primary', false));
+      if (extra) row.appendChild(extra);
+      card.appendChild(row);
+    } else card.appendChild(node('p', 'note', t('pf.dailyDone')));
     card.appendChild(node('p', 'note', t('pf.dailyNote')));
     const vd = vipDrop(me);
     if (vd) card.appendChild(vd);
@@ -1564,8 +1569,9 @@ var UI = (function () {
   function tablesTab(body, me, cups) {
     const on = at.net === 'up' && at.stakes;
     const side = node('div', 'hl-side');
-    if (on && me) side.appendChild(daily(me));
-    if (on && me) side.appendChild(Today.button(me, redraw));
+    const tb = on && me ? Today.button(me, redraw) : null;
+    if (on && me) side.appendChild(daily(me, me.daily.ready ? tb : null));
+    if (tb && !me.daily.ready) side.appendChild(tb);
     if (on && Account.signed(me)) side.appendChild(friendCard());
     if (on) side.appendChild(nocash());
     if (side.children.length) body.appendChild(side);
@@ -1723,14 +1729,17 @@ var UI = (function () {
     }
   }
 
-  // The side column has to end inside the body at any text size. When the daily card, Today, the friends and the no-cash line do not
-  // fit, the friends go first, then the daily note, then the amounts under the days.
+  // The side column has to end inside the body at any text size, with room for a friend or two. When the daily card, Today, the
+  // friends and the no-cash line do not fit, the daily note goes first, then the amounts under the days, and the friends last.
   function fit() {
     const side = home.querySelector('.hl-side');
     if (!side) return;
     const limit = side.parentNode.getBoundingClientRect().bottom + .5;
+    const fl = side.querySelector('.frc .fl');
+    const first = fl && fl.firstElementChild;
+    const ok = () => side.lastElementChild.getBoundingClientRect().bottom <= limit && (!first || fl.clientHeight >= first.offsetHeight);
     for (const k of ['fit1', 'fit2', 'fit3']) {
-      if (side.lastElementChild.getBoundingClientRect().bottom <= limit) return;
+      if (ok()) return;
       side.classList.add(k);
     }
   }
