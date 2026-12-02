@@ -9213,25 +9213,40 @@ async function missionsSec() {
   assert(passXp(t).some(x => x.season < 0), 'the pass season is negated too');
   console.log('missions: a shifted account lands in negated keys');
 
-  // the night's cleanup keeps the rows of the last 35 days, shifted or not
+  // deleting the account takes its rows; this runs before the cleanup below, which would empty them anyway
+  assert(missions(a).length && passXp(a).length && evs(a).length, 'the account has rows to delete');
+  assert.strictEqual((await call('DELETE', '/api/me', a)).status, 200);
+  assert.deepStrictEqual([missions(a), passXp(a), evs(a)], [[], [], []]);
+  mine.splice(mine.indexOf(a), 1);
+  console.log('missions: deleting the account takes its rows');
+
+  // the night's cleanup keeps the rows of the last 35 days, shifted or not; a negated key is compared by its size
   const T = Date.UTC(2031, 5, 20, 3, 5);
   const d0 = Math.floor(T / DAY);
-  sql("INSERT INTO mission (player, day, slot, key, need) VALUES ('old', " + (d0 - 36) + ", 'easy', 'match', 2), ('old', " + (d0 - 34) + ", 'easy', 'match', 2), ('old', " + -(d0 - 36) + ", 'easy', 'match', 2)");
+  const w0 = Math.floor((T - 4 * DAY) / (7 * DAY));
+  const mday = d => "('old', " + d + ", 'easy', 'match', 2)";
+  sql('INSERT INTO mission (player, day, slot, key, need) VALUES ' + [d0 - 36, d0 - 34, -(d0 - 36), -(d0 - 34)].map(mday).join(', '));
   sql("INSERT INTO ev_done (ref, at) VALUES ('old1', " + (T - 36 * DAY) + "), ('old2', " + (T - 34 * DAY) + ')');
+  sql('INSERT INTO wheel (player, day, src, slot, kind, prize, at) VALUES ' + [d0 - 36, d0 - 34, -(d0 - 36), -(d0 - 34)].map(d => "('old', " + d + ", 'free', 0, 'chips', 150, 0)").join(', '));
+  sql('INSERT INTO wheel_ad (player, day, at) VALUES ' + [d0 - 36, d0 - 34, -(d0 - 36), -(d0 - 34)].map(d => "('old', " + d + ', 0)').join(', '));
+  sql('INSERT INTO league_member (group_id, week, who) VALUES ' + [w0 - 11, w0 - 9, -(w0 - 11), -(w0 - 9)].map((w, i) => '(0, ' + w + ", 'old" + i + "')").join(', '));
+  sql('INSERT INTO pass_xp (player, season, xp) VALUES ' + [203004, 203005, -203004, -203005].map(x => "('old', " + x + ', 1)').join(', '));
   await tick(T);
-  assert.deepStrictEqual(sql("SELECT day FROM mission WHERE player = 'old'").map(x => x.day), [d0 - 34]);
+  const kept = [-(d0 - 34), d0 - 34];
+  assert.deepStrictEqual(sql("SELECT day FROM mission WHERE player = 'old' ORDER BY day").map(x => x.day), kept);
+  assert.deepStrictEqual(sql("SELECT day FROM wheel WHERE player = 'old' ORDER BY day").map(x => x.day), kept);
+  assert.deepStrictEqual(sql("SELECT day FROM wheel_ad WHERE player = 'old' ORDER BY day").map(x => x.day), kept);
+  assert.deepStrictEqual(sql("SELECT week FROM league_member WHERE who LIKE 'old%' ORDER BY week").map(x => x.week), [-(w0 - 9), w0 - 9]);
+  assert.deepStrictEqual(sql("SELECT season FROM pass_xp WHERE player = 'old' ORDER BY season").map(x => x.season), [-203005, 203005]);
   assert.deepStrictEqual(sql("SELECT ref FROM ev_done WHERE ref LIKE 'old%'").map(x => x.ref), ['old2']);
-  sql("DELETE FROM mission WHERE player = 'old'");
+  for (const t of ['mission', 'wheel', 'wheel_ad', 'pass_xp']) sql('DELETE FROM ' + t + " WHERE player = 'old'");
+  sql("DELETE FROM league_member WHERE who LIKE 'old%'");
   sql("DELETE FROM ev_done WHERE ref LIKE 'old%'");
   console.log('missions: the cleanup keeps 35 days');
 
   // the money from all of it, the shifted account included, is still in the ledger
   for (const acc of mine) accounted(acc);
   console.log('sum: the chip log adds up to every balance and debt used here');
-
-  // deleting the account takes its rows
-  assert.strictEqual((await call('DELETE', '/api/me', a)).status, 200);
-  assert.deepStrictEqual([missions(a), passXp(a), evs(a)], [[], [], []]);
 }
 
 const sec = async (name, fn) => {
