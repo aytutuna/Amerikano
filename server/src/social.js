@@ -2,6 +2,7 @@ import { look } from './persona.js';
 import { verify, denied, who, worn, isVip, json, fail, levelAt, signedIn } from './account.js';
 import { setting } from './admin.js';
 import { notHeld, onHold } from './friend.js';
+import { achCheck } from './ach.js';
 import Catalog from '../../www/js/catalog.js';
 
 const DAY = 86400000;
@@ -226,6 +227,10 @@ export async function social(request, env, ctx) {
     if (!ID.test(id)) return fail('id');
     const r = await befriend(db, p, id);
     if (r instanceof Response) err = r;
+    else if (r === 'friend') {
+      await achCheck(db, p.id, ['friends']);
+      await achCheck(db, id, ['friends']);
+    }
     // the hub knows whether the other player's app is open, and only an app that is closed gets a push
     // and it runs after the answer, so the answer takes the same time whoever the other player is
     else if (r && r !== 'hold') ctx.waitUntil(env.HUB.get(env.HUB.idFromName('h')).ring(p.id, id, r === 'req' ? 'req' : 'accept', { seed: p.name_seed }).catch(() => {}));

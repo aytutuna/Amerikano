@@ -10,6 +10,7 @@ import { clean, mask, contact, scrub } from './filter.js';
 import { agesOf, adultOf } from './age.js';
 import { noteTrade } from './chat.js';
 import { progress } from './rewards.js';
+import { achCheck } from './ach.js';
 import { look, claim, release, giveBack, keep, spend, payoff, grant, stays } from './persona.js';
 import { setting } from './admin.js';
 import { flowRow, rematches } from './flow.js';
@@ -994,6 +995,7 @@ export class Room extends DurableObject {
     s.bank = p ? p.chips : 0;
     this.save();
     this.send();
+    await achCheck(this.env.DB, s.pid, ['gift']);
     this.cast(rot => ({ t: 'gifted', from: rot(i), to: rot(to), k: g.k }));
   }
 

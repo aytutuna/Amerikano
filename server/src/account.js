@@ -7,6 +7,7 @@ import { REGIONS, DEFAULT, regionOf } from './region.js';
 import { LANGS } from './text.js';
 import * as google from './google.js';
 import { dots } from './rewards.js';
+import { achCheck } from './ach.js';
 
 const DAY = 86400000;
 // what the daily rewards, the pass and the league keep for a player; all of it goes with the account
@@ -344,6 +345,7 @@ export async function award(db, id, add) {
   const r = await db.prepare('UPDATE players SET level = ? WHERE id = ? AND level = ?').bind(to, id, p.level).run();
   if (r.meta.changes !== 1) return;
   for (let l = p.level + 1; l <= to; l++) await credit(db, id, 200 * l, 'level');
+  await achCheck(db, id, ['level']);
 }
 
 // The daily bonus by streak day: 500 up to 1,500 in steps of 200, then 1,700 from day 7 on.
@@ -514,6 +516,7 @@ async function link(env, request, p) {
     throw e;
   }
   await restoreMoney(env.DB, p.id, h);
+  await achCheck(env.DB, p.id);
 }
 
 async function linkGoogle(env, request, p) {
@@ -532,6 +535,7 @@ async function linkGoogle(env, request, p) {
     throw e;
   }
   await restoreMoney(env.DB, p.id, h);
+  await achCheck(env.DB, p.id);
 }
 
 // An account made before the date was asked for answers once. Too young: the account is locked, shut out like a ban, and deleted after 30 days
@@ -576,6 +580,7 @@ async function daily(db, p) {
   if (last >= day) return fail('claimed', 409);
   const streak = streakDay(p);
   if (!await credit(db, p.id, dailyPay(streak), 'daily', null, { set: { daily_at: Date.now(), streak: streak }, where: 'daily_at = ?', args: [p.daily_at] })) return fail('claimed', 409);
+  await achCheck(db, p.id, ['streak']);
 }
 
 // the token comes from the phone, so its shape is checked: an APNs one goes into a URL
