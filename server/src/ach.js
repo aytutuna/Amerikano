@@ -76,7 +76,7 @@ async function list(db, p) {
   const on = (await setting(db, 'ach')) !== '0';
   const signed = signedIn(p);
   // the safety net for the friend keys: a friend's counter may have crossed while a check was missed
-  if (on && signed) await achCheck(db, p.id, ['friends']);
+  if (on && signed) await achCheck(db, p.id, ['friends', 'level', 'streak']);
   const now = await player(db, p.id);
   const have = await counts(db, now, ['friends', 'gift']);
   const done = new Set((await db.prepare('SELECT key FROM ach WHERE player = ?').bind(p.id).all()).results.map(r => r.key));
