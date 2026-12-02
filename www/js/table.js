@@ -323,7 +323,13 @@ var Table = (function () {
     // the status line is as tall as its text; the melds stop above it and scroll
     const status = $('status');
     status.textContent = v.status;
-    game.style.setProperty('--sth', status.textContent ? status.offsetHeight + 8 * Stage.u + 'px' : '0px');
+    const bar = $('idle').hidden ? status : $('idle');
+    game.style.setProperty('--sth', bar.textContent && bar.offsetHeight ? bar.offsetHeight + 6 * Stage.u + 'px' : '0px');
+    // the melds start below the lowest plate at the top, which grows with a long name
+    const top = game.getBoundingClientRect().top;
+    let low = 0;
+    for (const si of game.querySelectorAll('.seat[data-at=t] .si, .seat[data-at=tl] .si, .seat[data-at=tr] .si')) low = Math.max(low, si.getBoundingClientRect().bottom - top);
+    game.style.setProperty('--stt', low ? low + 4 * Stage.u + 'px' : '0px');
     const avail = mlist.clientWidth - 16;
     const mw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mw')) || 36;
     const cap = Math.max(30, Math.round(mw * .75));
@@ -385,7 +391,7 @@ var Table = (function () {
     // many melds: step the cards down until they fit the box instead of hiding rows below the fold
     const box = $('melds');
     box.style.removeProperty('--mw');
-    const floor = Math.round(26 * Stage.u);
+    const floor = Math.round(30 * Stage.u);
     for (let w = mw - 2; w >= floor && box.scrollHeight > box.clientHeight + 1; w -= 2) {
       box.style.setProperty('--mw', w + 'px');
       for (const el of mlist.querySelectorAll('.meld')) {
@@ -657,6 +663,9 @@ var Table = (function () {
 
   window.addEventListener('resize', relayout);
   new ResizeObserver(relayout).observe(hand);
+  // the melds stop above the status line and the away note, so they follow their height
+  new ResizeObserver(relayout).observe($('status'));
+  new ResizeObserver(relayout).observe($('idle'));
 
   T.render = render;
   T.relayout = relayout;
