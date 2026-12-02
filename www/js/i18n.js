@@ -612,6 +612,38 @@ var I18n = (function () {
       off: 'The wheel is not available right now.'
     },
 
+    ach: {
+      title: 'Achievements',
+      count: v => v.a + ' of ' + v.n + ' earned',
+      earned: 'Earned',
+      todo: 'Not earned yet',
+      guest: 'Sign in to collect them. Your progress is already counted.',
+      off: 'Achievements are not available right now.',
+      failed: 'Achievements could not be loaded. Try again.',
+      k: {
+        first_match: 'Finish your first match',
+        first_win: 'Win a match',
+        first_hand: 'Finish a hand first',
+        matches_10: 'Finish 10 matches',
+        matches_100: 'Finish 100 matches',
+        matches_1000: 'Finish 1,000 matches',
+        run_3: 'Win 3 matches in a row',
+        run_5: 'Win 5 matches in a row',
+        hands_100: 'Finish 100 hands first',
+        first_cup: 'Play in a tournament',
+        cup_final: 'Reach a tournament final',
+        cup_win: 'Win a tournament',
+        streak_7: 'Reach day 7 of the daily bonus',
+        days_30: 'Play on 30 different days',
+        level_10: 'Reach level 10',
+        level_25: 'Reach level 25',
+        level_50: 'Reach level 50',
+        first_friend: 'Have a friend who has played 10 matches',
+        friends_10: 'Have 10 friends who have played 10 matches',
+        first_gift: 'Send a gift at a table'
+      }
+    },
+
     shop: {
       title: 'Shop',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),
@@ -1394,6 +1426,38 @@ var I18n = (function () {
       gotTokens: (v, t) => t('shop.count', v) + ' aldın.',
       failed: 'Çark dönmedi. Tekrar dene.',
       off: 'Çark şu an kullanılamıyor.'
+    },
+
+    ach: {
+      title: 'Başarılar',
+      count: v => v.n + ' başarıdan ' + v.a + ' tanesi kazanıldı',
+      earned: 'Kazanıldı',
+      todo: 'Henüz kazanılmadı',
+      guest: 'Almak için giriş yap. İlerlemen şimdiden sayılıyor.',
+      off: 'Başarılar şu an kullanılamıyor.',
+      failed: 'Başarılar yüklenemedi. Tekrar dene.',
+      k: {
+        first_match: 'İlk maçını bitir',
+        first_win: 'Bir maç kazan',
+        first_hand: 'Bir eli ilk bitir',
+        matches_10: '10 maç bitir',
+        matches_100: '100 maç bitir',
+        matches_1000: '1.000 maç bitir',
+        run_3: 'Üst üste 3 maç kazan',
+        run_5: 'Üst üste 5 maç kazan',
+        hands_100: '100 eli ilk bitir',
+        first_cup: 'Bir turnuvada oyna',
+        cup_final: 'Turnuva finaline çık',
+        cup_win: 'Bir turnuva kazan',
+        streak_7: 'Günlük bonusta 7. güne ulaş',
+        days_30: '30 farklı günde oyna',
+        level_10: '10. seviyeye ulaş',
+        level_25: '25. seviyeye ulaş',
+        level_50: '50. seviyeye ulaş',
+        first_friend: '10 maç oynamış bir arkadaşın olsun',
+        friends_10: '10 maç oynamış 10 arkadaşın olsun',
+        first_gift: 'Masada hediye gönder'
+      }
     },
 
     shop: {

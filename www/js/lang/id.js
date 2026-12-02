@@ -618,6 +618,38 @@
       off: 'Roda sedang tidak tersedia.'
     },
 
+    ach: {
+      title: 'Pencapaian',
+      count: v => v.a + ' dari ' + v.n + ' diraih',
+      earned: 'Diraih',
+      todo: 'Belum diraih',
+      guest: 'Masuk untuk mendapatkannya. Kemajuanmu sudah dihitung.',
+      off: 'Pencapaian belum tersedia sekarang.',
+      failed: 'Pencapaian tidak bisa dimuat. Coba lagi.',
+      k: {
+        first_match: 'Selesaikan ronde pertamamu',
+        first_win: 'Menangkan satu ronde',
+        first_hand: 'Selesaikan satu tangan lebih dulu',
+        matches_10: 'Selesaikan 10 ronde',
+        matches_100: 'Selesaikan 100 ronde',
+        matches_1000: 'Selesaikan 1.000 ronde',
+        run_3: 'Menangkan 3 ronde berturut-turut',
+        run_5: 'Menangkan 5 ronde berturut-turut',
+        hands_100: 'Selesaikan 100 tangan lebih dulu',
+        first_cup: 'Ikut satu turnamen',
+        cup_final: 'Capai final turnamen',
+        cup_win: 'Menangkan satu turnamen',
+        streak_7: 'Capai hari ke-7 bonus harian',
+        days_30: 'Bermain di 30 hari berbeda',
+        level_10: 'Capai level 10',
+        level_25: 'Capai level 25',
+        level_50: 'Capai level 50',
+        first_friend: 'Punya teman yang sudah memainkan 10 ronde',
+        friends_10: 'Punya 10 teman yang sudah memainkan 10 ronde',
+        first_gift: 'Kirim satu hadiah di meja'
+      }
+    },
+
     shop: {
       title: 'Toko',
       count: v => pl(v.n, { other: '# token' }),

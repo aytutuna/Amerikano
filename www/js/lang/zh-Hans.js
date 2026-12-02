@@ -620,6 +620,38 @@
       off: '转盘暂时无法使用。'
     },
 
+    ach: {
+      title: '成就',
+      count: v => '已获得 ' + v.a + ' / ' + v.n,
+      earned: '已获得',
+      todo: '尚未获得',
+      guest: '登录后即可领取。你的进度已经在记录了。',
+      off: '成就暂时无法使用。',
+      failed: '无法加载成就，请重试。',
+      k: {
+        first_match: '打完第一局牌',
+        first_win: '赢下一局',
+        first_hand: '抢先出完手牌',
+        matches_10: '打完 10 局',
+        matches_100: '打完 100 局',
+        matches_1000: '打完 1000 局',
+        run_3: '连赢 3 局',
+        run_5: '连赢 5 局',
+        hands_100: '抢先出完 100 次手牌',
+        first_cup: '参加一次锦标赛',
+        cup_final: '进入锦标赛决赛',
+        cup_win: '赢得一次锦标赛',
+        streak_7: '领到每日奖励的第 7 天',
+        days_30: '在 30 个不同的日子打牌',
+        level_10: '升到 10 级',
+        level_25: '升到 25 级',
+        level_50: '升到 50 级',
+        first_friend: '交一位打过 10 局的好友',
+        friends_10: '交 10 位各打过 10 局的好友',
+        first_gift: '在牌桌上送一份礼物'
+      }
+    },
+
     shop: {
       title: '商店',
       count: v => pl(v.n, { other: '#钻石' }),

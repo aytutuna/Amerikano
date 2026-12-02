@@ -622,6 +622,38 @@
       off: 'Koło jest teraz niedostępne.'
     },
 
+    ach: {
+      title: 'Osiągnięcia',
+      count: v => v.a + ' z ' + v.n + ' zdobytych',
+      earned: 'Zdobyte',
+      todo: 'Jeszcze niezdobyte',
+      guest: 'Zaloguj się, aby je odebrać. Twój postęp jest już liczony.',
+      off: 'Osiągnięcia są teraz niedostępne.',
+      failed: 'Nie udało się wczytać osiągnięć. Spróbuj ponownie.',
+      k: {
+        first_match: 'Zakończ pierwszą partię',
+        first_win: 'Wygraj partię',
+        first_hand: 'Skończ rozdanie jako pierwszy',
+        matches_10: 'Zakończ 10 partii',
+        matches_100: 'Zakończ 100 partii',
+        matches_1000: 'Zakończ 1000 partii',
+        run_3: 'Wygraj 3 partie z rzędu',
+        run_5: 'Wygraj 5 partii z rzędu',
+        hands_100: 'Skończ 100 rozdań jako pierwszy',
+        first_cup: 'Zagraj w turnieju',
+        cup_final: 'Dotrzyj do finału turnieju',
+        cup_win: 'Wygraj turniej',
+        streak_7: 'Dotrzyj do 7. dnia bonusu dziennego',
+        days_30: 'Graj w 30 różnych dni',
+        level_10: 'Osiągnij poziom 10',
+        level_25: 'Osiągnij poziom 25',
+        level_50: 'Osiągnij poziom 50',
+        first_friend: 'Miej znajomego, który rozegrał 10 partii',
+        friends_10: 'Miej 10 znajomych, którzy rozegrali po 10 partii',
+        first_gift: 'Wyślij prezent przy stole'
+      }
+    },
+
     shop: {
       title: 'Sklep',
       count: v => pl(v.n, { one: '# klejnot', few: '# klejnoty', many: '# klejnotów', other: '# klejnotu' }),

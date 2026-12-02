@@ -621,6 +621,38 @@
       off: 'A roda não está disponível agora.'
     },
 
+    ach: {
+      title: 'Conquistas',
+      count: v => v.a + ' de ' + v.n + ' conquistadas',
+      earned: 'Conquistada',
+      todo: 'Ainda não conquistada',
+      guest: 'Entre para recebê-las. Seu progresso já está sendo contado.',
+      off: 'As conquistas não estão disponíveis agora.',
+      failed: 'Não foi possível carregar as conquistas. Tente de novo.',
+      k: {
+        first_match: 'Termine sua primeira partida',
+        first_win: 'Ganhe uma partida',
+        first_hand: 'Termine uma mão em primeiro',
+        matches_10: 'Termine 10 partidas',
+        matches_100: 'Termine 100 partidas',
+        matches_1000: 'Termine 1.000 partidas',
+        run_3: 'Ganhe 3 partidas seguidas',
+        run_5: 'Ganhe 5 partidas seguidas',
+        hands_100: 'Termine 100 mãos em primeiro',
+        first_cup: 'Jogue em um torneio',
+        cup_final: 'Chegue à final de um torneio',
+        cup_win: 'Ganhe um torneio',
+        streak_7: 'Chegue ao dia 7 do bônus diário',
+        days_30: 'Jogue em 30 dias diferentes',
+        level_10: 'Alcance o nível 10',
+        level_25: 'Alcance o nível 25',
+        level_50: 'Alcance o nível 50',
+        first_friend: 'Tenha um amigo que jogou 10 partidas',
+        friends_10: 'Tenha 10 amigos que jogaram 10 partidas',
+        first_gift: 'Envie um presente em uma mesa'
+      }
+    },
+
     shop: {
       title: 'Loja',
       count: v => pl(v.n, { one: '# gema', many: '# de gemas', other: '# gemas' }),

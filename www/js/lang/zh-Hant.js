@@ -620,6 +620,38 @@
       off: '轉盤暫時無法使用。'
     },
 
+    ach: {
+      title: '成就',
+      count: v => '已獲得 ' + v.a + ' / ' + v.n,
+      earned: '已獲得',
+      todo: '尚未獲得',
+      guest: '登入後即可領取。你的進度已經在記錄了。',
+      off: '成就暫時無法使用。',
+      failed: '無法載入成就，請重試。',
+      k: {
+        first_match: '打完第一局牌',
+        first_win: '贏下一局',
+        first_hand: '搶先出完手牌',
+        matches_10: '打完 10 局',
+        matches_100: '打完 100 局',
+        matches_1000: '打完 1000 局',
+        run_3: '連贏 3 局',
+        run_5: '連贏 5 局',
+        hands_100: '搶先出完 100 次手牌',
+        first_cup: '參加一次錦標賽',
+        cup_final: '進入錦標賽決賽',
+        cup_win: '贏得一次錦標賽',
+        streak_7: '領到每日獎勵的第 7 天',
+        days_30: '在 30 個不同的日子打牌',
+        level_10: '升到 10 級',
+        level_25: '升到 25 級',
+        level_50: '升到 50 級',
+        first_friend: '交一位打過 10 局的好友',
+        friends_10: '交 10 位各打過 10 局的好友',
+        first_gift: '在牌桌上送一份禮物'
+      }
+    },
+
     shop: {
       title: '商店',
       count: v => pl(v.n, { other: '#鑽石' }),

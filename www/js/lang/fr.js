@@ -621,6 +621,38 @@
       off: 'La roue n’est pas disponible pour le moment.'
     },
 
+    ach: {
+      title: 'Succès',
+      count: v => v.a + ' sur ' + v.n + ' obtenus',
+      earned: 'Obtenu',
+      todo: 'Pas encore obtenu',
+      guest: 'Connecte-toi pour les obtenir. Ta progression est déjà comptée.',
+      off: 'Les succès ne sont pas disponibles pour le moment.',
+      failed: 'Impossible de charger les succès. Réessaie.',
+      k: {
+        first_match: 'Termine ta première partie',
+        first_win: 'Gagne une partie',
+        first_hand: 'Termine une manche en premier',
+        matches_10: 'Termine 10 parties',
+        matches_100: 'Termine 100 parties',
+        matches_1000: 'Termine 1 000 parties',
+        run_3: 'Gagne 3 parties de suite',
+        run_5: 'Gagne 5 parties de suite',
+        hands_100: 'Termine 100 manches en premier',
+        first_cup: 'Joue dans un tournoi',
+        cup_final: 'Atteins la finale d\'un tournoi',
+        cup_win: 'Gagne un tournoi',
+        streak_7: 'Atteins le jour 7 du bonus quotidien',
+        days_30: 'Joue pendant 30 jours différents',
+        level_10: 'Atteins le niveau 10',
+        level_25: 'Atteins le niveau 25',
+        level_50: 'Atteins le niveau 50',
+        first_friend: 'Aie un ami qui a joué 10 parties',
+        friends_10: 'Aie 10 amis qui ont joué 10 parties',
+        first_gift: 'Envoie un cadeau à une table'
+      }
+    },
+
     shop: {
       title: 'Boutique',
       count: v => pl(v.n, { one: '# gemme', many: '# de gemmes', other: '# gemmes' }),

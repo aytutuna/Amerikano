@@ -835,6 +835,7 @@ var UI = (function () {
     let sure = !!ask;
     let again = false;
     let h = null;
+    const ach = Ach.make();
 
     function swap(me, k, v) {
       const a = me.avatar.slice();
@@ -915,6 +916,7 @@ var UI = (function () {
         fs.appendChild(row);
         right.appendChild(fs);
       });
+      right.appendChild(ach);
 
       const ap = node('div', 'pf-link');
       const linked = (icon, key) => {

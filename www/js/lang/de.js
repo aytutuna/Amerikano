@@ -620,6 +620,38 @@
       off: 'Das Rad ist gerade nicht verfügbar.'
     },
 
+    ach: {
+      title: 'Erfolge',
+      count: v => v.a + ' von ' + v.n + ' erreicht',
+      earned: 'Erreicht',
+      todo: 'Noch nicht erreicht',
+      guest: 'Melde dich an, um sie zu erhalten. Dein Fortschritt wird schon gezählt.',
+      off: 'Erfolge sind gerade nicht verfügbar.',
+      failed: 'Erfolge konnten nicht geladen werden. Versuche es erneut.',
+      k: {
+        first_match: 'Beende deine erste Partie',
+        first_win: 'Gewinne eine Partie',
+        first_hand: 'Beende eine Runde als Erster',
+        matches_10: 'Beende 10 Partien',
+        matches_100: 'Beende 100 Partien',
+        matches_1000: 'Beende 1.000 Partien',
+        run_3: 'Gewinne 3 Partien in Folge',
+        run_5: 'Gewinne 5 Partien in Folge',
+        hands_100: 'Beende 100 Runden als Erster',
+        first_cup: 'Spiele bei einem Turnier mit',
+        cup_final: 'Erreiche ein Turnierfinale',
+        cup_win: 'Gewinne ein Turnier',
+        streak_7: 'Erreiche Tag 7 beim Tagesbonus',
+        days_30: 'Spiele an 30 verschiedenen Tagen',
+        level_10: 'Erreiche Level 10',
+        level_25: 'Erreiche Level 25',
+        level_50: 'Erreiche Level 50',
+        first_friend: 'Habe einen Freund, der 10 Partien gespielt hat',
+        friends_10: 'Habe 10 Freunde, die je 10 Partien gespielt haben',
+        first_gift: 'Schicke ein Geschenk an einem Tisch'
+      }
+    },
+
     shop: {
       title: 'Shop',
       count: v => pl(v.n, { one: '# Token', other: '# Token' }),

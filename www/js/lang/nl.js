@@ -622,6 +622,38 @@
       off: 'Het rad is nu niet beschikbaar.'
     },
 
+    ach: {
+      title: 'Prestaties',
+      count: v => v.a + ' van ' + v.n + ' behaald',
+      earned: 'Behaald',
+      todo: 'Nog niet behaald',
+      guest: 'Log in om ze te krijgen. Je voortgang wordt al bijgehouden.',
+      off: 'Prestaties zijn nu niet beschikbaar.',
+      failed: 'Prestaties konden niet worden geladen. Probeer het opnieuw.',
+      k: {
+        first_match: 'Maak je eerste partij af',
+        first_win: 'Win een partij',
+        first_hand: 'Maak een hand als eerste af',
+        matches_10: 'Maak 10 partijen af',
+        matches_100: 'Maak 100 partijen af',
+        matches_1000: 'Maak 1.000 partijen af',
+        run_3: 'Win 3 partijen op rij',
+        run_5: 'Win 5 partijen op rij',
+        hands_100: 'Maak 100 handen als eerste af',
+        first_cup: 'Doe mee aan een toernooi',
+        cup_final: 'Haal de finale van een toernooi',
+        cup_win: 'Win een toernooi',
+        streak_7: 'Bereik dag 7 van de dagelijkse bonus',
+        days_30: 'Speel op 30 verschillende dagen',
+        level_10: 'Bereik level 10',
+        level_25: 'Bereik level 25',
+        level_50: 'Bereik level 50',
+        first_friend: 'Heb een vriend die 10 partijen heeft gespeeld',
+        friends_10: 'Heb 10 vrienden die 10 partijen hebben gespeeld',
+        first_gift: 'Stuur een cadeau aan een tafel'
+      }
+    },
+
     shop: {
       title: 'Winkel',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),

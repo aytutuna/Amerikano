@@ -621,6 +621,38 @@
       off: 'La rueda no está disponible ahora.'
     },
 
+    ach: {
+      title: 'Logros',
+      count: v => v.a + ' de ' + v.n + ' logrados',
+      earned: 'Logrado',
+      todo: 'Aún no logrado',
+      guest: 'Inicia sesión para recibirlos. Tu progreso ya se cuenta.',
+      off: 'Los logros no están disponibles ahora.',
+      failed: 'No se pudieron cargar los logros. Inténtalo de nuevo.',
+      k: {
+        first_match: 'Termina tu primera partida',
+        first_win: 'Gana una partida',
+        first_hand: 'Termina una mano el primero',
+        matches_10: 'Termina 10 partidas',
+        matches_100: 'Termina 100 partidas',
+        matches_1000: 'Termina 1.000 partidas',
+        run_3: 'Gana 3 partidas seguidas',
+        run_5: 'Gana 5 partidas seguidas',
+        hands_100: 'Termina 100 manos el primero',
+        first_cup: 'Juega en un torneo',
+        cup_final: 'Llega a la final de un torneo',
+        cup_win: 'Gana un torneo',
+        streak_7: 'Llega al día 7 del bono diario',
+        days_30: 'Juega en 30 días distintos',
+        level_10: 'Alcanza el nivel 10',
+        level_25: 'Alcanza el nivel 25',
+        level_50: 'Alcanza el nivel 50',
+        first_friend: 'Ten un amigo que haya jugado 10 partidas',
+        friends_10: 'Ten 10 amigos que hayan jugado 10 partidas',
+        first_gift: 'Envía un regalo en una mesa'
+      }
+    },
+
     shop: {
       title: 'Tienda',
       count: v => pl(v.n, { one: '# gema', other: '# gemas' }),

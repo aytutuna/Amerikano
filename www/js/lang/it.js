@@ -621,6 +621,38 @@
       off: 'La ruota non è disponibile ora.'
     },
 
+    ach: {
+      title: 'Obiettivi',
+      count: v => v.a + ' di ' + v.n + ' ottenuti',
+      earned: 'Ottenuto',
+      todo: 'Non ancora ottenuto',
+      guest: 'Accedi per ottenerli. I tuoi progressi sono già conteggiati.',
+      off: 'Gli obiettivi non sono disponibili al momento.',
+      failed: 'Impossibile caricare gli obiettivi. Riprova.',
+      k: {
+        first_match: 'Concludi la tua prima partita',
+        first_win: 'Vinci una partita',
+        first_hand: 'Chiudi una mano per primo',
+        matches_10: 'Concludi 10 partite',
+        matches_100: 'Concludi 100 partite',
+        matches_1000: 'Concludi 1.000 partite',
+        run_3: 'Vinci 3 partite di fila',
+        run_5: 'Vinci 5 partite di fila',
+        hands_100: 'Chiudi 100 mani per primo',
+        first_cup: 'Gioca in un torneo',
+        cup_final: 'Raggiungi la finale di un torneo',
+        cup_win: 'Vinci un torneo',
+        streak_7: 'Raggiungi il giorno 7 del bonus giornaliero',
+        days_30: 'Gioca in 30 giorni diversi',
+        level_10: 'Raggiungi il livello 10',
+        level_25: 'Raggiungi il livello 25',
+        level_50: 'Raggiungi il livello 50',
+        first_friend: 'Abbi un amico che ha giocato 10 partite',
+        friends_10: 'Abbi 10 amici che hanno giocato 10 partite',
+        first_gift: 'Invia un regalo a un tavolo'
+      }
+    },
+
     shop: {
       title: 'Negozio',
       count: v => pl(v.n, { one: '# gemma', other: '# gemme' }),
