@@ -9127,46 +9127,66 @@ async function missionsSec() {
   accounted(rr);
   console.log('missions: a rerun of pay() counts once');
 
-  // friend tables, even with a stake, count nothing
-  const [f1, f2, f3] = [await member(), await member(), await member()];
-  mine.push(f1, f2, f3);
-  link(f1, f2, f3);
-  const x1 = client('/ws/new');
-  await x1.ready;
-  x1.send({ t: 'create', auth: f1.auth, players: 3, games: 3, stake: 100 });
-  const jf = await x1.next(m => m.t === 'joined');
-  const others = [];
-  for (const acc of [f2, f3]) {
-    const c = client('/ws/' + jf.code);
-    await c.ready;
-    c.send({ t: 'join', auth: acc.auth });
-    await c.next(m => m.t === 'joined');
-    others.push(c);
+  // friend tables count nothing, with a stake or free
+  for (const stake of [100, 0]) {
+    const [f1, f2, f3] = [await member(), await member(), await member()];
+    mine.push(f1, f2, f3);
+    link(f1, f2, f3);
+    const x1 = client('/ws/new');
+    await x1.ready;
+    x1.send({ t: 'create', auth: f1.auth, players: 3, games: 3, stake: stake });
+    const jf = await x1.next(m => m.t === 'joined');
+    const others = [];
+    for (const acc of [f2, f3]) {
+      const c = client('/ws/' + jf.code);
+      await c.ready;
+      c.send({ t: 'join', auth: acc.auth });
+      await c.next(m => m.t === 'joined');
+      others.push(c);
+    }
+    const fin = [x1, ...others].map(c => played(c));
+    x1.send({ t: 'start' });
+    await within(Promise.all(fin), 120000, 'match end');
+    await sleep(800);
+    for (const acc of [f1, f2, f3]) {
+      assert.deepStrictEqual([sql('SELECT pub_matches, hands, play_day FROM players WHERE id = ' + who(acc))[0], missions(acc), evs(acc), passXp(acc)], [{ pub_matches: 0, hands: 0, play_day: 0 }, [], [], []]);
+    }
+    for (const c of [x1, ...others]) c.ws.close();
+    console.log('missions: a friend table counts nothing with a stake of ' + stake);
   }
-  const fin = [x1, ...others].map(c => played(c));
-  x1.send({ t: 'start' });
-  await within(Promise.all(fin), 120000, 'match end');
-  await sleep(800);
-  for (const acc of [f1, f2, f3]) {
-    assert.deepStrictEqual([sql('SELECT pub_matches, hands, play_day FROM players WHERE id = ' + who(acc))[0], missions(acc), evs(acc), passXp(acc)], [{ pub_matches: 0, hands: 0, play_day: 0 }, [], [], []]);
-  }
-  for (const c of [x1, ...others]) c.ws.close();
-  console.log('missions: a friend table with a stake counts nothing');
 
-  // a seat that left the match counts nothing, and no rows are made for it
-  const l = await member();
-  mine.push(l);
-  const h = await hub(l);
-  const sat = h.next(m => m.t === 'seated');
-  h.send({ t: 'quick', stake: 100 });
-  const s = await sat;
-  const r = seated(s);
-  await r.next(m => m.t === 'state');
-  r.send({ t: 'leave' });
-  await sleep(1500);
-  r.ws.close();
-  h.ws.close();
-  assert.deepStrictEqual([sql('SELECT pub_matches FROM players WHERE id = ' + who(l))[0].pub_matches, evs(l), passXp(l)], [0, [], []]);
+  // a seat that left the match counts nothing, and no rows are made for it, once the match has settled; a seat that stayed does count
+  let l, stay, ws;
+  for (let i = 0; ; i++) {
+    [l, stay] = [await member(), await member()];
+    mine.push(l, stay);
+    const [hl, hs] = [await hub(l), await hub(stay)];
+    const sl = hl.next(m => m.t === 'seated');
+    hl.send({ t: 'quick', stake: 100 });
+    const L = await sl;
+    const ss = hs.next(m => m.t === 'seated');
+    hs.send({ t: 'quick', stake: 100 });
+    const S = await ss;
+    // the table fills with computer players after a moment, so the second player can land at another one
+    if (S.code === L.code) {
+      ws = [hl, hs, seated(L), seated(S)];
+      break;
+    }
+    assert(i < 4, 'two players share a table');
+    hl.ws.close();
+    hs.ws.close();
+  }
+  const [rl, rs] = ws.slice(2);
+  const stayed = played(rs);
+  await rl.next(m => m.t === 'state');
+  rl.send({ t: 'leave' });
+  await within(stayed, 120000, 'match end');
+  const code = sql('SELECT code FROM match_seat WHERE player = ' + who(l))[0].code;
+  for (let i = 0; i < 100 && sql("SELECT count(*) AS n FROM match_seat WHERE code = '" + code + "' AND net IS NULL AND fake = 0")[0].n; i++) await sleep(200);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM match_seat WHERE code = '" + code + "' AND net IS NULL AND fake = 0")[0].n, 0, 'the match settled');
+  assert.strictEqual(evs(stay).length, 1, 'the seat that stayed counted');
+  assert.deepStrictEqual([sql('SELECT pub_matches FROM players WHERE id = ' + who(l))[0].pub_matches, evs(l), passXp(l), missions(l)], [0, [], [], []]);
+  ws.forEach(c => c.ws.close());
   console.log('missions: a leaver counts nothing');
 
   // the missions switch stops the missions and nothing else
