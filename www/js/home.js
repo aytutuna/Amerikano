@@ -1467,7 +1467,7 @@ var UI = (function () {
     all.dataset.k = 'more';
     head.appendChild(all);
     card.appendChild(head);
-    const list = Social.list().slice().sort((x, y) => !!y.at - !!x.at).slice(0, 7);
+    const list = Social.list().slice().sort((x, y) => !!y.at - !!x.at).slice(0, 5);
     if (!list.length) card.appendChild(node('p', 'note', t('fr.none')));
     const ul = node('ul', 'fl');
     for (const p of list) {
@@ -1565,6 +1565,7 @@ var UI = (function () {
     const on = at.net === 'up' && at.stakes;
     const side = node('div', 'hl-side');
     if (on && me) side.appendChild(daily(me));
+    if (on && me) side.appendChild(Today.button(me, redraw));
     if (on && Account.signed(me)) side.appendChild(friendCard());
     if (on) side.appendChild(nocash());
     if (side.children.length) body.appendChild(side);
@@ -1713,11 +1714,24 @@ var UI = (function () {
       body.appendChild(pn);
     }
     home.appendChild(body);
+    fit();
     const now = home.querySelector('.sbody');
     if (now) now.scrollTop = top;
     if (keep) {
       const e = home.querySelector('[data-k="' + keep + '"]');
       if (e) e.focus({ preventScroll: true });
+    }
+  }
+
+  // The side column has to end inside the body at any text size. When the daily card, Today, the friends and the no-cash line do not
+  // fit, the friends go first, then the daily note, then the amounts under the days.
+  function fit() {
+    const side = home.querySelector('.hl-side');
+    if (!side) return;
+    const limit = side.parentNode.getBoundingClientRect().bottom + .5;
+    for (const k of ['fit1', 'fit2', 'fit3']) {
+      if (side.lastElementChild.getBoundingClientRect().bottom <= limit) return;
+      side.classList.add(k);
     }
   }
 

@@ -592,6 +592,36 @@
       note: 'Uważaj na linki i dane kontaktowe od innych graczy. Żetony są sprzedawane tylko w pakietach żetonów w sklepie, nigdy między graczami.'
     },
 
+    today: {
+      title: 'Dziś', btn: 'Dziś',
+      tab: { missions: 'Misje', wheel: 'Koło' },
+      spin: 'Darmowy obrót czeka',
+      done: v => 'Ukończone misje: ' + v.n + ' z 3',
+      loading: 'Wczytywanie.',
+      failed: 'Nie udało się wczytać ekranu Dziś. Spróbuj ponownie.'
+    },
+    mis: {
+      match: 'Rozegraj partie',
+      pick: 'Weź odrzucone karty',
+      win: 'Wygraj partię',
+      hand: 'Skończ rozdania jako pierwszy',
+      final: 'Dotrzyj do finału turnieju',
+      xp: v => '+' + v.n + ' XP sezonu',
+      paid: 'Odebrano',
+      renew: v => 'Misje odnawiają się o ' + v.t + '.',
+      off: 'Misje są teraz niedostępne.'
+    },
+    wheel: {
+      spin: 'Zakręć',
+      odds: 'Prawdopodobieństwa',
+      line: 'Jeden obrót dziennie jest za darmo. Obrotów nie można kupić.',
+      spun: 'Wróć jutro po kolejny darmowy obrót.',
+      label: 'Koło dnia',
+      gotTokens: (v, t) => 'Otrzymano: ' + t('shop.count', v) + '.',
+      failed: 'Koło się nie obróciło. Spróbuj ponownie.',
+      off: 'Koło jest teraz niedostępne.'
+    },
+
     shop: {
       title: 'Sklep',
       count: v => pl(v.n, { one: '# klejnot', few: '# klejnoty', many: '# klejnotów', other: '# klejnotu' }),

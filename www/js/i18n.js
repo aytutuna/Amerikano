@@ -582,6 +582,36 @@ var I18n = (function () {
       note: 'Be careful with links and contact details from other players. Chips are sold only as chip packs in the shop, never between players.'
     },
 
+    today: {
+      title: 'Today', btn: 'Today',
+      tab: { missions: 'Missions', wheel: 'Wheel' },
+      spin: 'A free spin is ready',
+      done: v => v.n + ' of 3 missions done',
+      loading: 'Loading.',
+      failed: 'Today could not be loaded. Try again.'
+    },
+    mis: {
+      match: 'Play matches',
+      pick: 'Take discards',
+      win: 'Win a match',
+      hand: 'Finish hands first',
+      final: 'Reach a tournament final',
+      xp: v => '+' + v.n + ' season XP',
+      paid: 'Paid',
+      renew: v => 'Missions renew at ' + v.t + '.',
+      off: 'Missions are not available right now.'
+    },
+    wheel: {
+      spin: 'Spin',
+      odds: 'The odds',
+      line: 'A spin is free each day. Spins cannot be bought.',
+      spun: 'Come back tomorrow for the next free spin.',
+      label: 'The daily wheel',
+      gotTokens: (v, t) => 'You got ' + t('shop.count', v) + '.',
+      failed: 'The wheel did not turn. Try again.',
+      off: 'The wheel is not available right now.'
+    },
+
     shop: {
       title: 'Shop',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),
@@ -1334,6 +1364,36 @@ var I18n = (function () {
       send: 'Yine de gönder',
       edit: 'Düzenle',
       note: 'Diğer oyuncuların gönderdiği bağlantılara ve iletişim bilgilerine dikkat et. Çipler yalnızca mağazadaki çip paketleriyle satılır, oyuncular arasında asla.'
+    },
+
+    today: {
+      title: 'Bugün', btn: 'Bugün',
+      tab: { missions: 'Görevler', wheel: 'Çark' },
+      spin: 'Ücretsiz çevirme hakkın hazır',
+      done: v => '3 görevden ' + v.n + ' tanesi tamam',
+      loading: 'Yükleniyor.',
+      failed: 'Bugün yüklenemedi. Tekrar dene.'
+    },
+    mis: {
+      match: 'Maç oyna',
+      pick: 'Yerden kağıt al',
+      win: 'Bir maç kazan',
+      hand: 'Elleri ilk bitir',
+      final: 'Turnuva finaline çık',
+      xp: v => '+' + v.n + ' sezon XP',
+      paid: 'Alındı',
+      renew: v => 'Görevler ' + v.t + ' saatinde yenilenir.',
+      off: 'Görevler şu an kullanılamıyor.'
+    },
+    wheel: {
+      spin: 'Çevir',
+      odds: 'Olasılıklar',
+      line: 'Çarkın olasılıkları aşağıda yazıldığı gibidir. Çevirme hakkı satın alınamaz.',
+      spun: 'Bir sonraki ücretsiz çevirme için yarın gel.',
+      label: 'Günlük çark',
+      gotTokens: (v, t) => t('shop.count', v) + ' aldın.',
+      failed: 'Çark dönmedi. Tekrar dene.',
+      off: 'Çark şu an kullanılamıyor.'
     },
 
     shop: {

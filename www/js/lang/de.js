@@ -590,6 +590,36 @@
       note: 'Sei vorsichtig mit Links und Kontaktdaten von anderen Spielern. Chips werden nur als Chip-Pakete im Shop verkauft, nie zwischen Spielern.'
     },
 
+    today: {
+      title: 'Heute', btn: 'Heute',
+      tab: { missions: 'Aufgaben', wheel: 'Rad' },
+      spin: 'Ein kostenloser Dreh ist bereit',
+      done: v => v.n + ' von 3 Aufgaben erledigt',
+      loading: 'Wird geladen.',
+      failed: 'Heute konnte nicht geladen werden. Versuche es erneut.'
+    },
+    mis: {
+      match: 'Spiele Partien',
+      pick: 'Nimm Karten vom Ablagestapel',
+      win: 'Gewinne eine Partie',
+      hand: 'Beende Runden als Erster',
+      final: 'Erreiche ein Turnierfinale',
+      xp: v => '+' + v.n + ' Saison-XP',
+      paid: 'Erhalten',
+      renew: v => 'Aufgaben erneuern sich um ' + v.t + '.',
+      off: 'Aufgaben sind gerade nicht verfügbar.'
+    },
+    wheel: {
+      spin: 'Drehen',
+      odds: 'Die Chancen',
+      line: 'Ein Dreh ist jeden Tag gratis. Drehs können nicht gekauft werden.',
+      spun: 'Komm morgen für den nächsten kostenlosen Dreh wieder.',
+      label: 'Das Tagesrad',
+      gotTokens: (v, t) => 'Du hast ' + t('shop.count', v) + ' bekommen.',
+      failed: 'Das Rad hat sich nicht gedreht. Versuche es erneut.',
+      off: 'Das Rad ist gerade nicht verfügbar.'
+    },
+
     shop: {
       title: 'Shop',
       count: v => pl(v.n, { one: '# Token', other: '# Token' }),

@@ -592,6 +592,36 @@
       note: 'Wees voorzichtig met links en contactgegevens van andere spelers. Fiches worden alleen als fichepakket in de winkel verkocht, nooit tussen spelers.'
     },
 
+    today: {
+      title: 'Vandaag', btn: 'Vandaag',
+      tab: { missions: 'Missies', wheel: 'Rad' },
+      spin: 'Een gratis draai staat klaar',
+      done: v => v.n + ' van 3 missies gedaan',
+      loading: 'Laden.',
+      failed: 'Vandaag kon niet laden. Probeer het opnieuw.'
+    },
+    mis: {
+      match: 'Speel partijen',
+      pick: 'Pak aflegkaarten',
+      win: 'Win een partij',
+      hand: 'Maak handen als eerste af',
+      final: 'Haal de finale van een toernooi',
+      xp: v => '+' + v.n + ' seizoen-XP',
+      paid: 'Uitbetaald',
+      renew: v => 'Missies vernieuwen om ' + v.t + '.',
+      off: 'Missies zijn nu niet beschikbaar.'
+    },
+    wheel: {
+      spin: 'Draaien',
+      odds: 'De kansen',
+      line: 'Elke dag is een draai gratis. Draaien kun je niet kopen.',
+      spun: 'Kom morgen terug voor de volgende gratis draai.',
+      label: 'Het dagelijkse rad',
+      gotTokens: (v, t) => 'Je hebt ' + t('shop.count', v) + ' gekregen.',
+      failed: 'Het rad draaide niet. Probeer het opnieuw.',
+      off: 'Het rad is nu niet beschikbaar.'
+    },
+
     shop: {
       title: 'Winkel',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),

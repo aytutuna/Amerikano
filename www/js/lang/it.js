@@ -591,6 +591,36 @@
       note: 'Fai attenzione a link e contatti inviati da altri giocatori. Le fiches si vendono solo nei pacchetti di fiches dello store, mai tra giocatori.'
     },
 
+    today: {
+      title: 'Oggi', btn: 'Oggi',
+      tab: { missions: 'Missioni', wheel: 'Ruota' },
+      spin: 'Un giro gratuito è pronto',
+      done: v => v.n + ' missioni su 3 completate',
+      loading: 'Caricamento.',
+      failed: 'Impossibile caricare Oggi. Riprova.'
+    },
+    mis: {
+      match: 'Gioca partite',
+      pick: 'Prendi carte dagli scarti',
+      win: 'Vinci una partita',
+      hand: 'Chiudi le mani per primo',
+      final: 'Raggiungi la finale di un torneo',
+      xp: v => '+' + v.n + ' XP stagione',
+      paid: 'Ritirata',
+      renew: v => 'Le missioni si rinnovano alle ' + v.t + '.',
+      off: 'Le missioni non sono disponibili ora.'
+    },
+    wheel: {
+      spin: 'Gira',
+      odds: 'Le probabilità',
+      line: 'Un giro è gratis ogni giorno. I giri non si possono comprare.',
+      spun: 'Torna domani per il prossimo giro gratuito.',
+      label: 'La ruota del giorno',
+      gotTokens: (v, t) => 'Hai ricevuto ' + t('shop.count', v) + '.',
+      failed: 'La ruota non ha girato. Riprova.',
+      off: 'La ruota non è disponibile ora.'
+    },
+
     shop: {
       title: 'Negozio',
       count: v => pl(v.n, { one: '# gemma', other: '# gemme' }),

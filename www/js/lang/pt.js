@@ -591,6 +591,36 @@
       note: 'Cuidado com links e dados de contato de outros jogadores. Fichas só são vendidas em pacotes de fichas na loja, nunca entre jogadores.'
     },
 
+    today: {
+      title: 'Hoje', btn: 'Hoje',
+      tab: { missions: 'Missões', wheel: 'Roda' },
+      spin: 'Um giro grátis está pronto',
+      done: v => v.n + ' de 3 missões concluídas',
+      loading: 'Carregando.',
+      failed: 'Não foi possível carregar Hoje. Tente de novo.'
+    },
+    mis: {
+      match: 'Jogue partidas',
+      pick: 'Pegue cartas do descarte',
+      win: 'Ganhe uma partida',
+      hand: 'Termine mãos em primeiro',
+      final: 'Chegue à final de um torneio',
+      xp: v => '+' + v.n + ' XP da temporada',
+      paid: 'Recebida',
+      renew: v => 'As missões se renovam às ' + v.t + '.',
+      off: 'As missões não estão disponíveis agora.'
+    },
+    wheel: {
+      spin: 'Girar',
+      odds: 'As probabilidades',
+      line: 'Um giro é grátis por dia. Giros não podem ser comprados.',
+      spun: 'Volte amanhã para o próximo giro grátis.',
+      label: 'A roda do dia',
+      gotTokens: (v, t) => 'Você recebeu ' + t('shop.count', v) + '.',
+      failed: 'A roda não girou. Tente de novo.',
+      off: 'A roda não está disponível agora.'
+    },
+
     shop: {
       title: 'Loja',
       count: v => pl(v.n, { one: '# gema', many: '# de gemas', other: '# gemas' }),

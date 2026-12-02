@@ -591,6 +591,36 @@
       note: 'Fais attention aux liens et aux coordonnées venant d’autres joueurs. Les jetons ne se vendent que sous forme de packs de jetons dans la boutique, jamais entre joueurs.'
     },
 
+    today: {
+      title: 'Aujourd’hui', btn: 'Aujourd’hui',
+      tab: { missions: 'Missions', wheel: 'Roue' },
+      spin: 'Un tour gratuit est prêt',
+      done: v => v.n + ' missions sur 3 terminées',
+      loading: 'Chargement.',
+      failed: 'Impossible de charger Aujourd’hui. Réessaie.'
+    },
+    mis: {
+      match: 'Joue des parties',
+      pick: 'Prends dans la défausse',
+      win: 'Gagne une partie',
+      hand: 'Termine des manches en premier',
+      final: 'Atteins une finale de tournoi',
+      xp: v => '+' + v.n + ' XP de saison',
+      paid: 'Reçue',
+      renew: v => 'Les missions se renouvellent à ' + v.t + '.',
+      off: 'Les missions ne sont pas disponibles pour le moment.'
+    },
+    wheel: {
+      spin: 'Tourner',
+      odds: 'Les probabilités',
+      line: 'Un tour est gratuit chaque jour. Les tours ne peuvent pas être achetés.',
+      spun: 'Reviens demain pour le prochain tour gratuit.',
+      label: 'La roue du jour',
+      gotTokens: (v, t) => 'Tu as reçu ' + t('shop.count', v) + '.',
+      failed: 'La roue n’a pas tourné. Réessaie.',
+      off: 'La roue n’est pas disponible pour le moment.'
+    },
+
     shop: {
       title: 'Boutique',
       count: v => pl(v.n, { one: '# gemme', many: '# de gemmes', other: '# gemmes' }),

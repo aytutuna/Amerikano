@@ -46,6 +46,10 @@ for (const [file, src] of Object.entries(sources)) {
   // the first Turkish sentence of an error must say what happened, not just "Olmadı"
   for (const m of src.matchAll(/'(Olmadı\.?)'/g)) bad.push(file + ': a bare "' + m[1] + '"');
 }
+// the wheel and the Today screens avoid the word for luck; the old quick phrase and the emote pack name keep theirs
+const today = between(sources['www/js/i18n.js'], '    today: {', '    shop: {');
+if (!today.includes('wheel: {')) bad.push('www/js/i18n.js: the Turkish today, mis and wheel keys are missing');
+for (const m of lower(today).matchAll(word('şans'))) bad.push('www/js/i18n.js: "' + m[0] + '" in the wheel or Today text');
 if (!Object.values(sources).some(s => s.length > 1000)) bad.push('no Turkish text found');
 
 // push texts in every language: about the table, the game and friends only

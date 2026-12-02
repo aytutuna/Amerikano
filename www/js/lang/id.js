@@ -588,6 +588,36 @@
       note: 'Hati-hati dengan tautan dan kontak dari pemain lain. Chip hanya dijual sebagai paket chip di toko, tidak pernah antarpemain.'
     },
 
+    today: {
+      title: 'Hari ini', btn: 'Hari ini',
+      tab: { missions: 'Misi', wheel: 'Roda' },
+      spin: 'Satu putaran gratis siap',
+      done: v => v.n + ' dari 3 misi selesai',
+      loading: 'Memuat.',
+      failed: 'Hari ini tidak bisa dimuat. Coba lagi.'
+    },
+    mis: {
+      match: 'Mainkan ronde',
+      pick: 'Ambil kartu buangan',
+      win: 'Menangkan satu ronde',
+      hand: 'Selesaikan tangan lebih dulu',
+      final: 'Capai final turnamen',
+      xp: v => '+' + v.n + ' XP musim',
+      paid: 'Diterima',
+      renew: v => 'Misi diperbarui pukul ' + v.t + '.',
+      off: 'Misi sedang tidak tersedia.'
+    },
+    wheel: {
+      spin: 'Putar',
+      odds: 'Peluang',
+      line: 'Satu putaran gratis setiap hari. Putaran tidak bisa dibeli.',
+      spun: 'Kembali besok untuk putaran gratis berikutnya.',
+      label: 'Roda harian',
+      gotTokens: (v, t) => 'Kamu mendapat ' + t('shop.count', v) + '.',
+      failed: 'Roda tidak berputar. Coba lagi.',
+      off: 'Roda sedang tidak tersedia.'
+    },
+
     shop: {
       title: 'Toko',
       count: v => pl(v.n, { other: '# token' }),

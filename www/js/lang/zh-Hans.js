@@ -590,6 +590,36 @@
       note: '请小心其他玩家发来的链接和联系方式。金币只以商店里的金币包出售，玩家之间绝不买卖。'
     },
 
+    today: {
+      title: '今天', btn: '今天',
+      tab: { missions: '任务', wheel: '转盘' },
+      spin: '有一次免费转动',
+      done: v => '已完成 ' + v.n + '/3 个任务',
+      loading: '加载中。',
+      failed: '无法加载“今天”。请重试。'
+    },
+    mis: {
+      match: '打几局牌',
+      pick: '从弃牌堆拿牌',
+      win: '赢下一局',
+      hand: '抢先出完手牌',
+      final: '进入锦标赛决赛',
+      xp: v => '+' + v.n + ' 赛季经验',
+      paid: '已领取',
+      renew: v => '任务将在 ' + v.t + ' 刷新。',
+      off: '任务暂时无法使用。'
+    },
+    wheel: {
+      spin: '转动',
+      odds: '概率',
+      line: '每天可免费转动一次。转动次数不能购买。',
+      spun: '明天再来领取下一次免费转动。',
+      label: '每日转盘',
+      gotTokens: (v, t) => '你获得了' + t('shop.count', v) + '。',
+      failed: '转盘没有转动。请重试。',
+      off: '转盘暂时无法使用。'
+    },
+
     shop: {
       title: '商店',
       count: v => pl(v.n, { other: '#钻石' }),
