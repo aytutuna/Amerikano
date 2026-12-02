@@ -3737,6 +3737,7 @@ async function cupRun(n, buy = 1000) {
       assert.strictEqual(rows.length, 1);
       assert(x.msgs.some(m => m.t === 'cupout'));
       assert.strictEqual(week, 0);
+      assert.deepStrictEqual([sql('SELECT cups FROM players WHERE id = ' + who(x.acc))[0].cups >= 1, sql("SELECT count(*) AS n FROM ev_done WHERE ref = 'cf:" + snap.id + ':' + x.acc.id + "'")[0].n], [true, 0], 'a knocked out seat counted its match but not a final');
       const fl = sharpRows(x.acc);
       assert(fl.length === (n === 2 ? 1 : fl.length) && fl.length <= 1 && fl.every(r => r.kind === 'cup' && r.stake === buy && r.net === -buy && r.won === 0 && r.sharp === sharp), 'a human knocked out is logged at the buy-in');
       flowRows += fl.length;
@@ -3752,6 +3753,7 @@ async function cupRun(n, buy = 1000) {
     assert.strictEqual(st.stake, 0);
     assert.deepStrictEqual(st.cup.prizes, prizes);
     assert.strictEqual(week, Math.max(0, end.prize - buy));
+    assert.deepStrictEqual([sql('SELECT cups FROM players WHERE id = ' + who(x.acc))[0].cups, sql("SELECT count(*) AS n FROM ev_done WHERE ref = 'cf:" + snap.id + ':' + x.acc.id + "'")[0].n], [2, 1], 'two cup matches and one final counted');
     const fl = sharpRows(x.acc);
     assert(fl.length === (n === 2 ? 1 : fl.length) && fl.length <= 1 && fl.every(r => r.kind === 'cup' && r.stake === buy && r.net === end.prize - buy && r.won === (end.place === 1 ? 1 : 0) && r.sharp === sharp), 'a finalist is logged by place');
     flowRows += fl.length;
@@ -6349,6 +6351,7 @@ function chipfn() {
   const account = fs.readFileSync(dir + 'account.js', 'utf8');
   assert.strictEqual((account.match(/UPDATE players SET chips = chips - MIN\(chips/g) || []).length, 1, 'a refund is the only thing that takes below the balance, in takeBack');
   assert.strictEqual((account.match(/debt = debt \+/g) || []).length, 1, 'and the only thing that writes debt upward');
+  assert(!/\b(chips|tokens)\s*=/.test(fs.readFileSync(dir + 'rewards.js', 'utf8')), 'the rewards code sets no balance');
   const persona = fs.readFileSync(dir + 'persona.js', 'utf8');
   assert(/outside the chip function/.test(persona), 'the computer players banks are marked as separate');
   console.log('chipfn: chips and tokens are set by account.js only, the computer players banks aside');
@@ -9008,6 +9011,168 @@ async function reviewSec(rc) {
   console.log('review: a late pass gets the end of its own month');
 }
 
+// what counts toward missions, achievements, the pass and the league: public tables and tournaments, once per settled seat
+async function missionsSec() {
+  const stamp = Date.now();
+  sql('DELETE FROM personas WHERE created = 1');
+  sql('UPDATE personas SET chips = 100, topup = ' + stamp + ', busy = NULL');
+  sql('WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 29) INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created) ' +
+    "SELECT lower(hex(randomblob(16))), i, '1,1,1,0', 1, 0, 0, 0, 10000000, " + stamp + ', NULL, 0, 1 FROM n');
+  const season = () => { const d = new Date(); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
+  const missions = acc => sql('SELECT day, slot, key, need, have, paid FROM mission WHERE player = ' + who(acc) + ' ORDER BY day, slot');
+  const evs = acc => sql("SELECT ref FROM ev_done WHERE ref LIKE '%:" + acc.id + "' ORDER BY ref").map(r => r.ref);
+  const passXp = acc => sql('SELECT season, xp FROM pass_xp WHERE player = ' + who(acc));
+  // sits at a public table and plays the match to its end
+  const pub = async (acc, stake = 100) => {
+    const h = await hub(acc);
+    const sat = h.next(m => m.t === 'seated' || m.t === 'error');
+    h.send({ t: 'quick', stake: stake });
+    const s = await sat;
+    assert.strictEqual(s.t, 'seated', 'quick: ' + s.k);
+    const r = seated(s);
+    await within(played(r), 120000, 'match end');
+    await sleep(800);
+    r.ws.close();
+    h.ws.close();
+    return sql('SELECT match FROM match_seat WHERE player = ' + who(acc) + " AND code = '" + s.code + "'")[0].match;
+  };
+  const mine = [];
+
+  // a signed-in player: one match counts once everywhere
+  const a = await member();
+  mine.push(a);
+  const m1 = await pub(a);
+  let row = sql('SELECT pub_matches, cups, pub_wins, hands, win_run, play_days, play_day, xp FROM players WHERE id = ' + who(a))[0];
+  assert.deepStrictEqual([row.pub_matches, row.cups], [1, 0]);
+  assert.strictEqual(row.pub_wins, row.win_run, 'a win starts a run, a loss clears it');
+  assert.strictEqual(row.play_days, 1);
+  assert.strictEqual(row.play_day, Math.floor(Date.now() / DAY));
+  assert.strictEqual(row.xp, 40 + 30 * row.pub_wins + 5 * row.hands, 'the counters follow what the match paid');
+  assert.deepStrictEqual(evs(a), ['m:' + m1 + ':' + a.id]);
+  assert.deepStrictEqual(passXp(a), [{ season: season(), xp: row.xp }], 'pass xp is the match xp');
+  let ms = missions(a);
+  assert.deepStrictEqual(ms.map(x => x.slot), ['easy', 'hard', 'medium']);
+  assert.deepStrictEqual(ms.map(x => x.day), [row.play_day, row.play_day, row.play_day]);
+  assert.deepStrictEqual([ms[0].key, ms[0].need, ms[0].have], ['match', 2, 1]);
+  assert(['win', 'hand', 'final'].includes(ms[1].key));
+  assert(['match', 'pick'].includes(ms[2].key));
+  const hard = ms[1];
+  assert.strictEqual(ms[2].have, ms[2].key === 'match' ? 1 : ms[2].have);
+  assert.strictEqual(hard.have, hard.key === 'win' ? row.pub_wins : hard.key === 'hand' ? Math.min(row.hands, 2) : 0);
+  assert.strictEqual(sql('SELECT count(*) AS n FROM league_member WHERE who = ' + who(a))[0].n, 0, 'nobody joins a league here');
+  console.log('missions: a public match counts once toward the counters, the missions and pass xp');
+
+  // the next match adds; the day's variants stay as they were made
+  const before = ms.map(x => [x.slot, x.key, x.need]);
+  const m2 = await pub(a);
+  ms = missions(a);
+  assert.deepStrictEqual(ms.map(x => [x.slot, x.key, x.need]), before, 'variants are stable');
+  assert.deepStrictEqual([ms[0].have, ms[0].paid], [2, 0], 'the easy mission is full and nothing is paid yet');
+  row = sql('SELECT pub_matches, play_days, xp FROM players WHERE id = ' + who(a))[0];
+  assert.deepStrictEqual([row.pub_matches, row.play_days], [2, 1], 'a second match on the same day is not a second day');
+  assert.deepStrictEqual(evs(a), ['m:' + m1 + ':' + a.id, 'm:' + m2 + ':' + a.id].sort());
+  assert.strictEqual(passXp(a)[0].xp, row.xp);
+  console.log('missions: variants are stable and a second match adds');
+
+  // a guest counts for missions and the counters, not for the pass or a league
+  const g = await guest();
+  mine.push(g);
+  await pub(g);
+  assert.strictEqual(sql('SELECT pub_matches FROM players WHERE id = ' + who(g))[0].pub_matches, 1);
+  ms = missions(g);
+  assert.strictEqual(ms.length, 3);
+  assert.deepStrictEqual([ms[0].key, ms[0].have], ['match', 1]);
+  assert(ms.every(x => x.key !== 'final'), 'a guest is never asked to reach a final');
+  assert.deepStrictEqual(passXp(g), [], 'a guest has no pass xp');
+  console.log('missions: a guest counts, without pass xp');
+
+  // friend tables, even with a stake, count nothing
+  const [f1, f2, f3] = [await member(), await member(), await member()];
+  mine.push(f1, f2, f3);
+  link(f1, f2, f3);
+  const x1 = client('/ws/new');
+  await x1.ready;
+  x1.send({ t: 'create', auth: f1.auth, players: 3, games: 3, stake: 100 });
+  const jf = await x1.next(m => m.t === 'joined');
+  const others = [];
+  for (const acc of [f2, f3]) {
+    const c = client('/ws/' + jf.code);
+    await c.ready;
+    c.send({ t: 'join', auth: acc.auth });
+    await c.next(m => m.t === 'joined');
+    others.push(c);
+  }
+  const fin = [x1, ...others].map(c => played(c));
+  x1.send({ t: 'start' });
+  await within(Promise.all(fin), 120000, 'match end');
+  await sleep(800);
+  for (const acc of [f1, f2, f3]) {
+    assert.deepStrictEqual([sql('SELECT pub_matches, hands, play_day FROM players WHERE id = ' + who(acc))[0], missions(acc), evs(acc), passXp(acc)], [{ pub_matches: 0, hands: 0, play_day: 0 }, [], [], []]);
+  }
+  for (const c of [x1, ...others]) c.ws.close();
+  console.log('missions: a friend table with a stake counts nothing');
+
+  // a seat that left the match counts nothing, and no rows are made for it
+  const l = await member();
+  mine.push(l);
+  const h = await hub(l);
+  const sat = h.next(m => m.t === 'seated');
+  h.send({ t: 'quick', stake: 100 });
+  const s = await sat;
+  const r = seated(s);
+  await r.next(m => m.t === 'state');
+  r.send({ t: 'leave' });
+  await sleep(1500);
+  r.ws.close();
+  h.ws.close();
+  assert.deepStrictEqual([sql('SELECT pub_matches FROM players WHERE id = ' + who(l))[0].pub_matches, evs(l), passXp(l)], [0, [], []]);
+  console.log('missions: a leaver counts nothing');
+
+  // the missions switch stops the missions and nothing else
+  sql("UPDATE settings SET value = '0' WHERE key = 'missions'");
+  const q = await member();
+  mine.push(q);
+  await pub(q);
+  sql("UPDATE settings SET value = '1' WHERE key = 'missions'");
+  assert.deepStrictEqual([sql('SELECT pub_matches FROM players WHERE id = ' + who(q))[0].pub_matches, missions(q), passXp(q).length], [1, [], 1]);
+  console.log('missions: with the switch off no rows are made and the rest still counts');
+
+  // a shifted test account lands in negated keys, and only while rewardtest is on
+  const t = await member();
+  mine.push(t);
+  sql('UPDATE players SET dshift = 3 WHERE id = ' + who(t));
+  await pub(t);
+  assert.strictEqual(sql('SELECT play_day FROM players WHERE id = ' + who(t))[0].play_day, Math.floor(Date.now() / DAY), 'the shift is ignored with the switch off');
+  sql("UPDATE settings SET value = '1' WHERE key = 'rewardtest'");
+  await pub(t);
+  sql("UPDATE settings SET value = '0' WHERE key = 'rewardtest'");
+  const day = -(Math.floor(Date.now() / DAY) + 3);
+  assert.deepStrictEqual(missions(t).map(x => x.day).filter(d => d < 0), [day, day, day]);
+  assert.strictEqual(sql('SELECT play_day FROM players WHERE id = ' + who(t))[0].play_day, day);
+  assert(passXp(t).some(x => x.season < 0), 'the pass season is negated too');
+  console.log('missions: a shifted account lands in negated keys');
+
+  // the night's cleanup keeps the rows of the last 35 days, shifted or not
+  const T = Date.UTC(2031, 5, 20, 3, 5);
+  const d0 = Math.floor(T / DAY);
+  sql("INSERT INTO mission (player, day, slot, key, need) VALUES ('old', " + (d0 - 36) + ", 'easy', 'match', 2), ('old', " + (d0 - 34) + ", 'easy', 'match', 2), ('old', " + -(d0 - 36) + ", 'easy', 'match', 2)");
+  sql("INSERT INTO ev_done (ref, at) VALUES ('old1', " + (T - 36 * DAY) + "), ('old2', " + (T - 34 * DAY) + ')');
+  await tick(T);
+  assert.deepStrictEqual(sql("SELECT day FROM mission WHERE player = 'old'").map(x => x.day), [d0 - 34]);
+  assert.deepStrictEqual(sql("SELECT ref FROM ev_done WHERE ref LIKE 'old%'").map(x => x.ref), ['old2']);
+  sql("DELETE FROM mission WHERE player = 'old'");
+  sql("DELETE FROM ev_done WHERE ref LIKE 'old%'");
+  console.log('missions: the cleanup keeps 35 days');
+
+  // the money from all of it, the shifted account included, is still in the ledger
+  for (const acc of mine) accounted(acc);
+  console.log('sum: the chip log adds up to every balance and debt used here');
+
+  // deleting the account takes its rows
+  assert.strictEqual((await call('DELETE', '/api/me', a)).status, 200);
+  assert.deepStrictEqual([missions(a), passXp(a), evs(a)], [[], [], []]);
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -9134,6 +9299,7 @@ process.on('unhandledRejection', e => {
   await sec('vipchips', () => vipchipsSec());
   await sec('review', () => reviewSec(rc));
   await sec('pass', () => passSec(rc));
+  await sec('missions', () => missionsSec());
   rc.server.close();
   rs.server.close();
   const bad = only.filter(x => !names.has(x));
