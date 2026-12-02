@@ -122,4 +122,97 @@ async function confirmSale(page) {
   await sale.locator('.sh-acts .btn.primary').click();
 }
 
-module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place };
+// what the specs read off the screen, and the iPhone 17 landscape stage
+// visible elements that hold text of their own and have more content than room, and boxes whose text reaches past their edge
+function cutOff() {
+  const found = [];
+  const name = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '');
+  for (const e of document.querySelectorAll('body *')) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 3 || r.height < 3 || getComputedStyle(e).visibility === 'hidden') continue;
+    if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) {
+      found.push({ el: name(e), text: e.textContent.trim().slice(0, 60), scroll: e.scrollWidth + 'x' + e.scrollHeight, box: e.clientWidth + 'x' + e.clientHeight });
+    }
+  }
+  // a card or button whose wording runs out of it
+  for (const b of document.querySelectorAll('.room, .btn, .tab, .pill, .me, .tk, .itile')) {
+    const r = b.getBoundingClientRect();
+    if (r.width < 3 || getComputedStyle(b).visibility === 'hidden' || b.closest('[hidden]')) continue;
+    for (const c of b.querySelectorAll('b, i, span, p')) {
+      if (c.classList.contains('lock') || ![...c.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+      const q = c.getBoundingClientRect();
+      if (q.width < 3 || getComputedStyle(c).display === 'none') continue;
+      if (q.top < r.top - 1 || q.bottom > r.bottom + 1 || q.left < r.left - 1 || q.right > r.right + 1) {
+        found.push({ el: name(b) + ' > ' + name(c), text: c.textContent.trim().slice(0, 60), scroll: Math.round(q.width) + 'x' + Math.round(q.height), box: Math.round(r.width) + 'x' + Math.round(r.height) });
+      }
+    }
+  }
+  return found;
+}
+
+// an iPhone 17 in landscape: 874 x 402 with the home bar and the camera housing taken off the stage
+async function iphone17(page, scale, lang, short) {
+  await page.setViewportSize(short ? { width: 844, height: 390 } : { width: 874, height: 402 });
+  await fakeStore(page);
+  await guest(page, lang || 'en');
+  if (!short) {
+    await page.evaluate(() => {
+      const s = document.documentElement.style;
+      s.setProperty('--safe-area-inset-left', '62px');
+      s.setProperty('--safe-area-inset-right', '62px');
+      s.setProperty('--safe-area-inset-bottom', '21px');
+    });
+  }
+  if (scale !== 1) {
+    await page.evaluate(k => document.documentElement.style.setProperty('font-size', 17 * k + 'px', 'important'), scale);
+    await base.expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+      base.expect(await page.evaluate(() => Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tz')) * 100))).toBe(Math.round(scale * 100));
+    }).toPass();
+  }
+  await base.expect(async () => {
+    base.expect(await page.evaluate(() => Math.round(Stage.u * 100))).toBe(short ? 100 : 89);
+  }).toPass();
+}
+
+// elements that hold text of their own, form controls and the text drawn by ::before and ::after, under 12px
+function small() {
+  const found = [];
+  const note = (e, px, what) => found.push(e.tagName.toLowerCase() + '.' + e.className + ' ' + px.toFixed(1) + 'px ' + JSON.stringify(what.trim().slice(0, 40)));
+  for (const e of document.querySelectorAll('body *')) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 3 || r.height < 3 || getComputedStyle(e).visibility === 'hidden') continue;
+    if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) {
+      const px = parseFloat(getComputedStyle(e).fontSize);
+      if (px < 12) note(e, px, e.textContent);
+    }
+    if (/^(input|select|textarea)$/i.test(e.tagName) && e.type !== 'checkbox' && e.type !== 'radio') {
+      const px = parseFloat(getComputedStyle(e).fontSize);
+      if (px < 12) note(e, px, e.tagName);
+    }
+    for (const p of ['::before', '::after']) {
+      const c = getComputedStyle(e, p);
+      const text = c.content.replace(/^"|"$/g, '');
+      if (c.content === 'none' || c.content === 'normal' || !text) continue;
+      const px = parseFloat(c.fontSize);
+      if (px < 12) note(e, px, p + ' ' + text);
+    }
+  }
+  return found;
+}
+
+function cutLabels() {
+  const out = [];
+  for (const e of document.querySelectorAll('button, .btn, .tab, .opt .face, .pill')) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 3 || getComputedStyle(e).visibility === 'hidden') continue;
+    for (const c of [e, ...e.querySelectorAll('span:not(.sr), b, i')]) {
+      const s = getComputedStyle(c);
+      if (c.scrollWidth > c.clientWidth + 1 && (s.overflow !== 'visible' || s.textOverflow === 'ellipsis') && c.clientWidth) out.push(c.tagName.toLowerCase() + '.' + c.className + ' ' + JSON.stringify(c.textContent.trim().slice(0, 30)));
+    }
+  }
+  return out;
+}
+
+module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place, iphone17, small, cutLabels, cutOff };
