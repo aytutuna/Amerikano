@@ -227,13 +227,12 @@ export async function social(request, env, ctx) {
     if (!ID.test(id)) return fail('id');
     const r = await befriend(db, p, id);
     if (r instanceof Response) err = r;
-    else if (r === 'friend') {
-      await achCheck(db, p.id, ['friends']);
-      await achCheck(db, id, ['friends']);
-    }
     // the hub knows whether the other player's app is open, and only an app that is closed gets a push
     // and it runs after the answer, so the answer takes the same time whoever the other player is
-    else if (r && r !== 'hold') ctx.waitUntil(env.HUB.get(env.HUB.idFromName('h')).ring(p.id, id, r === 'req' ? 'req' : 'accept', { seed: p.name_seed }).catch(() => {}));
+    else if (r && r !== 'hold') {
+      ctx.waitUntil(env.HUB.get(env.HUB.idFromName('h')).ring(p.id, id, r === 'req' ? 'req' : 'accept', { seed: p.name_seed }).catch(() => {}));
+      if (r === 'friend') ctx.waitUntil(Promise.all([achCheck(db, p.id, ['friends']), achCheck(db, id, ['friends'])]).catch(() => {}));
+    }
   } else if ((what === 'friend' || what === 'block') && ID.test(arg) && (m === 'DELETE' || what === 'block' && m === 'POST')) {
     if (what === 'friend') await unfriend(db, p, arg);
     else if (m === 'POST') err = await block(db, p, arg);
