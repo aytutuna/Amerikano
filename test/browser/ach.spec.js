@@ -67,7 +67,7 @@ for (const scale of [1, 1.2, 1.3]) {
       }).length;
     });
     expect(fit, 'cells or text outside the sheet').toBe(0);
-    expect((await page.evaluate(cutOff)).filter(c => /ach/.test(c.el)), 'cut text').toEqual([]);
+    expect((await page.evaluate(cutOff)).filter(c => c.in || /ach/.test(c.el)), 'cut text').toEqual([]);
   });
 }
 
@@ -76,10 +76,11 @@ for (const lang of ['en', 'tr', 'ar', 'de', 'es', 'fr', 'hi', 'id', 'it', 'ja', 
   test('the achievement text is not cut off in ' + lang, async ({ page }) => {
     await iphone17(page, 1, lang);
     await profile(page);
-    for (const k of ['friends_10', 'streak_7']) {
-      await page.locator('.sheet [data-k=ach-' + k + ']').click();
+    const keys = await page.locator('.sheet .ach-c').evaluateAll(l => l.map(e => e.dataset.k));
+    for (const k of keys) {
+      await page.locator('.sheet [data-k=' + k + ']').click();
       await expect(page.locator('.sheet [data-k=ach-detail]')).toBeVisible();
-      expect((await page.evaluate(cutOff)).filter(c => /ach/.test(c.el)), k).toEqual([]);
+      expect((await page.evaluate(cutOff)).filter(c => c.in || /ach/.test(c.el)), k).toEqual([]);
     }
   });
 }

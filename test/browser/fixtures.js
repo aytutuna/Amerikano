@@ -132,7 +132,7 @@ function cutOff() {
     if (r.width < 3 || r.height < 3 || getComputedStyle(e).visibility === 'hidden') continue;
     if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
     if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) {
-      found.push({ el: name(e), text: e.textContent.trim().slice(0, 60), scroll: e.scrollWidth + 'x' + e.scrollHeight, box: e.clientWidth + 'x' + e.clientHeight });
+      found.push({ el: name(e), in: e.closest('.ach') ? 'ach' : '', text: e.textContent.trim().slice(0, 60), scroll: e.scrollWidth + 'x' + e.scrollHeight, box: e.clientWidth + 'x' + e.clientHeight });
     }
   }
   // a card or button whose wording runs out of it
