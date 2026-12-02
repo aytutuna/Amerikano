@@ -1296,8 +1296,9 @@ var UI = (function () {
       b.appendChild(oval);
       const meta = node('span', 'rmeta');
       // the minimum and the fee read as two lines, whatever the language puts between them
-      for (const part of t('hall.minFee', { n: fmt(at.entry * s), f: fmt(at.fee[s]) }).split(/s*[·・]s*/)) meta.appendChild(node('b', '', part));
-      meta.appendChild(node('i', '', ok ? t('hall.playing', { n: fmt(here), c: here }) : why));
+      for (const part of t('hall.minFee', { n: fmt(at.entry * s), f: fmt(at.fee[s]) }).split(/\s*[·・]\s*/)) meta.appendChild(node('b', '', part));
+      // a guest is told once, above the row, that signing in opens the bigger tables
+      meta.appendChild(node('i', '', ok ? t('hall.playing', { n: fmt(here), c: here }) : guestLock ? '' : why));
       b.appendChild(meta);
       if (!ok) {
         const lock = node('span', 'lock');
@@ -1565,6 +1566,7 @@ var UI = (function () {
     const main = node('div', 'hl-main');
     const head = node('div', 'hl-hd');
     head.appendChild(node('h2', 'hl-h', t(on ? cups ? 'cup.title' : 'hall.pick' : 'start.title')));
+    if (on && !cups && me && !Account.signed(me)) head.appendChild(node('p', 'note', t('hall.lockGuest')));
     const bn = banner();
     if (bn) head.appendChild(bn);
     main.appendChild(head);
