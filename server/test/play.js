@@ -9025,6 +9025,8 @@ async function missionsSec() {
   const missions = acc => sql('SELECT day, slot, key, need, have, paid FROM mission WHERE player = ' + who(acc) + ' ORDER BY day, slot');
   const evs = acc => sql("SELECT ref FROM ev_done WHERE ref LIKE '%:" + acc.id + "' ORDER BY ref").map(r => r.ref);
   const passXp = acc => sql('SELECT season, xp FROM pass_xp WHERE player = ' + who(acc));
+  // a mission that the match finished is paid at once and adds its 100
+  const paidXp = acc => 100 * sql('SELECT count(*) AS n FROM mission WHERE paid = 1 AND player = ' + who(acc))[0].n;
   // sits at a public table and plays the match to its end
   const pub = async (acc, stake = 100) => {
     const h = await hub(acc);
@@ -9052,7 +9054,7 @@ async function missionsSec() {
   assert.strictEqual(row.play_day, Math.floor(Date.now() / DAY));
   assert.strictEqual(row.xp, 40 + 30 * row.pub_wins + 5 * row.hands, 'the counters follow what the match paid');
   assert.deepStrictEqual(evs(a), ['m:' + m1 + ':' + a.id]);
-  assert.deepStrictEqual(passXp(a), [{ season: season(), xp: row.xp }], 'pass xp is the match xp');
+  assert.deepStrictEqual(passXp(a), [{ season: season(), xp: row.xp + paidXp(a) }], 'pass xp is the match xp and the missions paid');
   let ms = missions(a);
   assert.deepStrictEqual(ms.map(x => x.slot), ['easy', 'hard', 'medium']);
   assert.deepStrictEqual(ms.map(x => x.day), [row.play_day, row.play_day, row.play_day]);
@@ -9073,11 +9075,11 @@ async function missionsSec() {
   const m2 = await pub(a);
   ms = missions(a);
   assert.deepStrictEqual(ms.map(x => [x.slot, x.key, x.need]), before, 'variants are stable');
-  assert.deepStrictEqual([ms[0].have, ms[0].paid], [2, 0], 'the easy mission is full and nothing is paid yet');
+  assert.deepStrictEqual([ms[0].have, ms[0].paid], [2, 1], 'the easy mission is full and paid');
   row = sql('SELECT pub_matches, play_days, xp FROM players WHERE id = ' + who(a))[0];
   assert.deepStrictEqual([row.pub_matches, row.play_days], [2, 1], 'a second match on the same day is not a second day');
   assert.deepStrictEqual(evs(a), ['m:' + m1 + ':' + a.id, 'm:' + m2 + ':' + a.id].sort());
-  assert.strictEqual(passXp(a)[0].xp, row.xp);
+  assert.strictEqual(passXp(a)[0].xp, row.xp + paidXp(a));
   console.log('missions: variants are stable and a second match adds');
 
   // a guest counts for missions and the counters, not for the pass or a league
@@ -9124,7 +9126,7 @@ async function missionsSec() {
   const rrow = sql('SELECT pub_matches, hands, xp FROM players WHERE id = ' + who(rr))[0];
   assert.strictEqual(rrow.pub_matches, 1, 'the match counted once');
   assert.deepStrictEqual(evs(rr), ['m:' + mr + ':' + rr.id]);
-  assert.deepStrictEqual(passXp(rr), [{ season: season(), xp: rrow.xp }], 'pass xp moved once');
+  assert.deepStrictEqual(passXp(rr), [{ season: season(), xp: rrow.xp + paidXp(rr) }], 'pass xp moved once');
   const mrr = missions(rr);
   assert.deepStrictEqual([mrr[0].have, mrr[1].have], [1, Math.min(rrow.hands, 2)], 'the missions moved once');
   accounted(rr);
