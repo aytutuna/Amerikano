@@ -19,6 +19,13 @@ const baseline = (() => {
   try { return fs.readFileSync(path.join(__dirname, 'cutoff-baseline.txt'), 'utf8').split(/\r?\n/).filter(l => l && !l.startsWith('#')); } catch (e) { return []; }
 })();
 
+// the profile with its achievements loaded and one of them opened, so the guards read the grid and its line
+async function achOpen(page) {
+  await expect(page.locator('.sheet .ach-c')).toHaveCount(20);
+  await page.locator('[data-k=ach-friends_10]').click();
+  await expect(page.locator('[data-k=ach-detail]')).toBeVisible();
+}
+
 for (const v of variants) {
   test('Arabic screens, ' + v.name, async ({ page }, info) => {
     await page.setViewportSize({ width: v.w, height: v.h });
@@ -44,6 +51,7 @@ for (const v of variants) {
       // in Arabic the top bar runs off the screen, so these buttons cannot be reached by a real click (reported in the cut-off list)
       await page.locator(`[data-k=${k}]`).dispatchEvent('click');
       await expect(page.locator(ready)).toBeVisible();
+      if (k === 'me') await achOpen(page);
       await shot(k);
       await page.evaluate(() => Sheet.closeAll());
       await expect(page.locator('.sw')).toHaveCount(0);
@@ -111,6 +119,7 @@ for (const scale of [1, 1.2, 1.3]) {
     const sheet = async (k, ready, screen) => {
       await page.locator(`[data-k=${k}]`).dispatchEvent('click');
       await expect(page.locator(ready)).toBeVisible();
+      if (k === 'me') await achOpen(page);
       await check(screen || k);
       await page.evaluate(() => Sheet.closeAll());
       await expect(page.locator('.sw')).toHaveCount(0);
