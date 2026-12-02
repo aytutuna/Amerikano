@@ -9132,6 +9132,19 @@ async function missionsSec() {
   accounted(rr);
   console.log('missions: a rerun of pay() counts once');
 
+  // a payout that failed after the count is made up by the rerun, which finds the count done
+  const np = await member();
+  mine.push(np);
+  sql('INSERT INTO mission (player, day, slot, key, need) VALUES (' + who(np) + ', ' + today + ", 'easy', 'match', 1), (" + who(np) + ', ' + today + ", 'medium', 'pick', 99), (" + who(np) + ', ' + today + ", 'hard', 'hand', 99)");
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('failpay', '1'), ('failpay_nopay', '1')");
+  const mn = await pub(np);
+  sql("DELETE FROM settings WHERE key IN ('failpay', 'failpay_nopay')");
+  assert.deepStrictEqual(evs(np), ['m:' + mn + ':' + np.id]);
+  assert.strictEqual(missions(np)[0].paid, 1, 'the finished mission was paid by the rerun');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'mission' AND player = " + who(np))[0].n, 1);
+  accounted(np);
+  console.log('missions: a payout lost after the count is paid on the rerun');
+
   // friend tables count nothing, with a stake or free
   for (const stake of [100, 0]) {
     const [f1, f2, f3] = [await member(), await member(), await member()];
@@ -9294,6 +9307,14 @@ async function wheelSec() {
   assert.strictEqual(sql('SELECT count(*) AS n FROM wheel WHERE player = ' + who(b))[0].n, 1);
   const paid = sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'wheel' AND player = " + who(b))[0].n + sql("SELECT count(*) AS n FROM token_log WHERE reason = 'wheel' AND player = " + who(b))[0].n;
   assert.strictEqual(paid, 1, 'paid once');
+  // the race itself: a spin that gets past the early check meets the row and the guard in its batch, and pays nothing
+  const before2 = row(b).chips + row(b).tokens;
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('wheelrace', '1')");
+  const late = await spin(b);
+  sql("DELETE FROM settings WHERE key = 'wheelrace'");
+  assert.deepStrictEqual([late.status, late.body.slot], [200, won[0].body.slot], 'the loser is answered with the winning draw');
+  assert.strictEqual(row(b).chips + row(b).tokens, before2, 'and pays nothing');
+  assert.strictEqual(sql('SELECT count(*) AS n FROM wheel WHERE player = ' + who(b))[0].n, 1);
   accounted(b);
   console.log('wheel: parallel spins pay once');
 
@@ -9301,11 +9322,13 @@ async function wheelSec() {
   const t1 = await member();
   const t2 = await member();
   mine.push(t1, t2);
+  // t1 has already earned the day's 20 tokens, so a prize counted toward the cap would be refused
+  sql('UPDATE players SET earn_day = ' + today + ', earned = 20 WHERE id = ' + who(t1));
   for (const t of [t1, t2]) {
     setting('wheelpick', 7);
     const x = await spin(t);
     assert.deepStrictEqual([x.status, x.body.kind, x.body.prize, x.body.tokens], [200, 'tokens', 5, 5]);
-    assert.deepStrictEqual([row(t).tokens, row(t).earned], [5, 0], 'the cap does not count it');
+    assert.deepStrictEqual([row(t).tokens, row(t).earned], [5, t === t1 ? 20 : 0], 'the cap does not count it and does not stop it');
     assert.deepStrictEqual(sql('SELECT delta, ref FROM token_log WHERE player = ' + who(t)), [{ delta: 5, ref: 'wheel:' + t.id + ':' + today + ':free' }]);
   }
   console.log('wheel: the token slice is paid to every player, outside the cap');
@@ -9407,6 +9430,20 @@ async function missionPaySec() {
   assert.deepStrictEqual([row(p).chips, xp(p)], [300, [200]]);
   console.log('missions: a later finish pays later');
 
+  // a mission finished yesterday and not paid, as after a crash across midnight, is paid once, under yesterday's day and season
+  const y = await member();
+  sql('INSERT INTO mission (player, day, slot, key, need, have) VALUES (' + who(y) + ', ' + (today - 1) + ", 'easy', 'match', 2, 2)");
+  const yd = new Date((today - 1) * DAY);
+  const yseason = yd.getUTCFullYear() * 100 + yd.getUTCMonth() + 1;
+  await Promise.all([view(y), view(y)]);
+  await view(y);
+  assert.strictEqual(row(y).chips, 5150);
+  assert.deepStrictEqual(sql("SELECT ref FROM chip_log WHERE reason = 'mission' AND player = " + who(y)).map(x => x.ref), ['mis:' + (today - 1) + ':easy']);
+  assert.deepStrictEqual(sql('SELECT season, xp FROM pass_xp WHERE player = ' + who(y)), [{ season: yseason, xp: 100 }]);
+  assert.strictEqual(sql('SELECT paid FROM mission WHERE player = ' + who(y) + ' AND day = ' + (today - 1))[0].paid, 1);
+  accounted(y);
+  console.log('missions: an earlier day that finished unpaid is paid once');
+
   // the missions switch: nothing is made and nothing is paid
   const s = await member();
   seed(s, [1, 1, 1]);
@@ -9418,7 +9455,7 @@ async function missionPaySec() {
   assert.strictEqual(row(s).chips, 5800);
   assert.strictEqual((await call('GET', '/api/today')).status, 401);
   console.log('missions: the switch');
-  for (const x of [a, g, p, s]) if (!raw.has(x.id)) accounted(x);
+  for (const x of [a, g, p, s, y]) if (!raw.has(x.id)) accounted(x);
 }
 
 const sec = async (name, fn) => {

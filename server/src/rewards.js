@@ -67,14 +67,19 @@ export async function ensureMissions(db, p, day) {
 // Counts one settled seat toward missions, achievements, the pass and the league. ev is {match, pid, kind, xp, win, hands, picks} for
 // a seat of a public or tournament match that counts (the caller has checked it played and no bot finished it), or {cup, pid, won}
 // for a seat that reached the final of a tournament. The count is one batch whose last statement marks the event done, so a repeat
-// after a crash changes nothing. again skips the early check, so a test can reach the guards inside the batch.
+// after a crash changes nothing. again skips the early check, so a test can reach the guards inside the batch; 'nopay' also leaves the payout out.
 export async function progress(db, ev, again) {
   const ref = ev.cup ? 'cf:' + ev.cup + ':' + ev.pid : 'm:' + ev.match + ':' + ev.pid;
-  if (!again && await db.prepare('SELECT 1 FROM ev_done WHERE ref = ?').bind(ref).first()) return;
+  const counted = !again && await db.prepare('SELECT 1 FROM ev_done WHERE ref = ?').bind(ref).first();
   const p = await db.prepare('SELECT * FROM players WHERE id = ?').bind(ev.pid).first();
   if (!p) return;
   const now = Date.now();
   const c = await clock(db, p, now);
+  // a repeat after a crash still pays what the first run counted but did not pay
+  if (counted) {
+    if ((await setting(db, 'missions')) !== '0') await payMissions(db, p, c);
+    return;
+  }
   const signed = signedIn(p);
   const missions = (await setting(db, 'missions')) !== '0';
   if (missions) await ensureMissions(db, p, c.day);
@@ -97,28 +102,30 @@ export async function progress(db, ev, again) {
   }
   stmts.push(db.prepare('INSERT OR IGNORE INTO ev_done (ref, at) VALUES (?, ?)').bind(ref, now));
   await db.batch(stmts.filter(Boolean));
-  if (missions) await payMissions(db, p, c);
+  if (missions && again !== 'nopay') await payMissions(db, p, c);
 }
 
 const PAY = { easy: 150, medium: 250, hard: 400 };
 const PASS_XP = 100;
 
-// Pays every finished mission of the day that is still unpaid. The chips, the paid mark and the pass xp are one batch behind the
+// Pays every finished mission that is still unpaid, of any day still kept, so one finished just before midnight is not lost. The chips, the paid mark and the pass xp are one batch behind the
 // credit's ref, so a retry or a second device adds nothing twice.
 export async function payMissions(db, p, c) {
   if ((await setting(db, 'missions')) === '0') return;
-  const rows = await db.prepare('SELECT slot FROM mission WHERE player = ? AND day = ? AND paid = 0 AND have >= need').bind(p.id, c.day).all();
+  // a shifted test account keeps negated days and stays among them
+  const rows = await db.prepare('SELECT day, slot FROM mission WHERE player = ? AND (day < 0) = ? AND paid = 0 AND have >= need').bind(p.id, c.shift ? 1 : 0).all();
   const signed = signedIn(p);
   for (const r of rows.results) {
-    const at = [p.id, c.day, r.slot];
+    const at = [p.id, r.day, r.slot];
+    const season = r.day < 0 ? -seasonKey(-r.day * DAY) : seasonKey(r.day * DAY);
     const mark = 'player = ? AND day = ? AND slot = ?';
-    await credit(db, p.id, PAY[r.slot], 'mission', 'mis:' + c.day + ':' + r.slot, {
+    await credit(db, p.id, PAY[r.slot], 'mission', 'mis:' + r.day + ':' + r.slot, {
       set: {},
       where: 'EXISTS (SELECT 1 FROM mission WHERE ' + mark + ' AND paid = 0 AND have >= need)',
       args: at,
       also: [
         db.prepare('UPDATE mission SET paid = 1 WHERE ' + mark + ' AND changes() > 0').bind(...at),
-        ...(signed ? [db.prepare('INSERT INTO pass_xp (player, season, xp) SELECT ?1, ?2, ?3 WHERE changes() > 0 ON CONFLICT (player, season) DO UPDATE SET xp = xp + ?3').bind(p.id, c.season, PASS_XP)] : [])
+        ...(signed ? [db.prepare('INSERT INTO pass_xp (player, season, xp) SELECT ?1, ?2, ?3 WHERE changes() > 0 ON CONFLICT (player, season) DO UPDATE SET xp = xp + ?3').bind(p.id, season, PASS_XP)] : [])
       ]
     });
   }
@@ -168,7 +175,9 @@ async function spin(env, p, request) {
   const src = b.src;
   if (src !== 'free' && src !== 'ad') return fail('src');
   const c = await clock(db, p);
-  if (await wheelRow(db, p.id, c.day, src)) return fail('used', 409);
+  // the test hook: wheelrace lets a spin past this check, as a second tap that arrived at the same moment would be
+  const racing = env.PACE && (await setting(db, 'wheelrace')) === '1';
+  if (!racing && await wheelRow(db, p.id, c.day, src)) return fail('used', 409);
   if (src === 'ad') {
     const ad = await db.prepare('SELECT used FROM wheel_ad WHERE player = ? AND day = ?').bind(p.id, c.day).first();
     if (!ad || ad.used) return fail('noad', 409);
@@ -195,7 +204,11 @@ export async function dots(db, p) {
   const done = (await setting(db, 'missions')) !== '0'
     ? (await db.prepare('SELECT count(*) AS n FROM mission WHERE player = ? AND day = ? AND (paid = 1 OR have >= need)').bind(p.id, c.day).first()).n
     : 0;
-  return { spin: spin, done: done };
+  // the missions already paid today, so the client can tell the player about one it has not announced yet
+  const paid = (await setting(db, 'missions')) !== '0'
+    ? (await db.prepare('SELECT slot FROM mission WHERE player = ? AND day = ? AND paid = 1').bind(p.id, c.day).all()).results.map(r => [r.slot, PAY[r.slot]])
+    : [];
+  return { spin: spin, done: done, day: c.day, paid: paid };
 }
 
 async function today(db, p) {
@@ -211,7 +224,7 @@ async function today(db, p) {
   const now = await player(db, p.id);
   const xp = signed ? await db.prepare('SELECT xp FROM pass_xp WHERE player = ? AND season = ?').bind(p.id, c.season).first() : null;
   return json({
-    chips: now.chips, tokens: now.tokens, signed: signed,
+    chips: now.chips, tokens: now.tokens, signed: signed, day: c.day,
     missions: { on: on, rows: rows.map(r => Object.assign(r, { chips: PAY[r.slot], xp: signed ? PASS_XP : 0 })) },
     wheel: { on: (await setting(db, 'wheel')) !== '0', free: !(await wheelRow(db, p.id, c.day, 'free')), odds: SLICES },
     pass: { season: Math.abs(c.season), xp: xp ? xp.xp : 0 }

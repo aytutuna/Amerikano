@@ -557,7 +557,8 @@ export class Room extends DurableObject {
     const left = Number(await setting(this.env.DB, 'failpay'));
     if (!(left > 0)) return;
     await this.env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'failpay'").bind(String(left - 1)).run();
-    await progress(this.env.DB, ev, true);
+    // nopay: the count lands and the payout is what failed
+    await progress(this.env.DB, ev, (await setting(this.env.DB, 'failpay_nopay')) === '1' ? 'nopay' : true);
     throw new Error('forced failure');
   }
 
