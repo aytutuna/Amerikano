@@ -48,8 +48,40 @@ var Catalog = (function () {
     { id: 'back-vip', slot: 'back', vip: true },
     { id: 'emo-cafe', slot: 'emote', price: 400, emotes: ['tea', 'cezve', 'baklava', 'lamp'] },
     { id: 'emo-luck', slot: 'emote', price: 500, emotes: ['eye', 'clover', 'shoe', 'dice'] },
-    { id: 'emo-cheek', slot: 'emote', price: 600, emotes: ['shades', 'flame', 'zzz', 'clap'] }
+    { id: 'emo-cheek', slot: 'emote', price: 600, emotes: ['shades', 'flame', 'zzz', 'clap'] },
+    // the season pass's own items: never sold, only claimed. pass is the season they came with, 1 for the stickers every season gives
+    { id: 'back-s1', slot: 'back', pass: 202612 },
+    { id: 'frame-s1', slot: 'frame', pass: 202612 },
+    { id: 'felt-s1', slot: 'felt', pass: 202612 },
+    { id: 'emo-s1', slot: 'emote', pass: 202612, emotes: ['st7', 'st8', 'st9', 'st10'] },
+    { id: 'plate-s1', slot: 'plate', pass: 202612 },
+    { id: 'gift-s1', slot: 'gift', pass: 202612 },
+    ...[1, 2, 3, 4, 5, 6].map(n => ({ id: 'stk-' + n, slot: 'emote', pass: 1, emotes: ['st' + n] }))
   ];
+
+  // The season pass: 30 tiers of 550 xp. A tier gives some of chips, tokens and one thing to keep: item names a role in the month's
+  // set (PASS_SEASON) or an item of its own, title a title. A cell not listed gives nothing. The premium track never gives chips.
+  const PASS_XP = 550;
+  const PASS_TIERS = {
+    free: {
+      3: { chips: 300 }, 5: { chips: 400 }, 7: { chips: 450 }, 9: { chips: 500 }, 10: { tokens: 10 }, 11: { chips: 550 }, 13: { chips: 600 }, 15: { chips: 650 }, 17: { chips: 700 },
+      19: { chips: 750 }, 20: { tokens: 10 }, 21: { chips: 800 }, 23: { chips: 900 }, 25: { chips: 1400, item: 'stk-1' }, 30: { tokens: 10 }
+    },
+    prem: {
+      3: { item: 'stk-2' }, 4: { item: 'back' }, 6: { tokens: 20 }, 8: { item: 'frame' }, 9: { item: 'stk-3' }, 10: { title: 'title-1' }, 12: { tokens: 20 }, 13: { item: 'felt' },
+      15: { item: 'stk-4' }, 18: { tokens: 20, item: 'pack' }, 20: { title: 'title-2' }, 21: { item: 'stk-5' }, 23: { item: 'plate' }, 24: { tokens: 20 }, 27: { item: 'stk-6' },
+      28: { item: 'gift' }, 30: { tokens: 20, title: 'title-3' }
+    }
+  };
+  const PASS_SEASON = { 202612: { back: 'back-s1', frame: 'frame-s1', felt: 'felt-s1', pack: 'emo-s1', plate: 'plate-s1', gift: 'gift-s1' } };
+  const TITLES = ['title-1', 'title-2', 'title-3'];
+  // the month's items, or the last month's that has a set
+  const passSet = season => {
+    const keys = Object.keys(PASS_SEASON).map(Number).sort((a, b) => a - b);
+    const k = keys.filter(x => x <= season).pop() || keys[keys.length - 1];
+    return PASS_SEASON[k];
+  };
+  const passItem = (season, what) => passSet(season)[what] || what;
 
   const byId = Object.fromEntries(ITEMS.map(i => [i.id, i]));
   const pack = key => ITEMS.find(i => i.emotes && i.emotes.includes(key));
@@ -72,7 +104,7 @@ var Catalog = (function () {
     return CHIPS.includes(n) ? n : 0;
   };
 
-  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, prizes: prizes, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, MATCH_GAMES: MATCH_GAMES, matchXp: matchXp, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
+  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PASS_XP: PASS_XP, PASS_TIERS: PASS_TIERS, TITLES: TITLES, passItem: passItem, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, prizes: prizes, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, MATCH_GAMES: MATCH_GAMES, matchXp: matchXp, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
 })();
 
 if (typeof module !== 'undefined') module.exports = Catalog;
