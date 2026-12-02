@@ -103,7 +103,10 @@ function level(n, ...accs) {
 }
 
 // the dev server and this script share the local database
+// accounts whose balance a test set by hand, which the run-wide ledger check leaves out
+const raw = new Set();
 function sql(q) {
+  if (/\b(UPDATE|INSERT|REPLACE)\b[^;]*\bplayers\b/i.test(q) && /\b(chips|debt)\b/i.test(q)) (q.match(/[0-9a-f]{32}/g) || ['*']).forEach(id => raw.add(id));
   const args = [__dirname + '/../node_modules/wrangler/bin/wrangler.js', 'd1', 'execute', 'amerikano', '--local', '--json'].concat(PERSIST ? ['--persist-to', PERSIST] : [], ['--command', q]);
   const run = () => execFileSync(process.execPath, args, { cwd: __dirname + '/..', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, killSignal: 'SIGKILL' });
   // wrangler occasionally dies on a busy machine; a real sql error fails the same way each time
@@ -9376,6 +9379,13 @@ process.on('unhandledRejection', e => {
   await sec('review', () => reviewSec(rc));
   await sec('pass', () => passSec(rc));
   await sec('missions', () => missionsSec());
+  // every balance the server moved is in the log; only the ones a test wrote by hand are left out
+  if (!raw.has('*')) {
+    const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')
+      .filter(r => !raw.has(r.id) && r.bal !== r.logged);
+    assert.deepStrictEqual(off, [], 'sum: the chip log adds up to chips less debt for every account');
+    console.log('sum: every account the tests did not set by hand adds up');
+  }
   rc.server.close();
   rs.server.close();
   const bad = only.filter(x => !names.has(x));
