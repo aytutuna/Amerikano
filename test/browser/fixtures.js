@@ -71,6 +71,9 @@ async function guest(page, lang) {
   await page.waitForSelector('[data-k=quick]');
 }
 
+// the season key of a day, as the pass keeps it: 202612
+const season = (t = Date.now()) => { const d = new Date(t); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
+
 // a statement straight into the test database
 function sql(q) {
   const wrangler = path.join(__dirname, '../../server/node_modules/wrangler/bin/wrangler.js');
@@ -222,4 +225,4 @@ function cutLabels() {
   return out;
 }
 
-module.exports = { test, expect: base.expect, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place, iphone17, insets, small, cutLabels, cutOff };
+module.exports = { test, expect: base.expect, season, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place, iphone17, insets, small, cutLabels, cutOff };

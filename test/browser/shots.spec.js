@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { test, expect, guest, fakeStore, sql, place, iphone17, small, cutLabels, cutOff } = require('./fixtures');
+const { test, expect, season, guest, fakeStore, sql, place, iphone17, small, cutLabels, cutOff } = require('./fixtures');
 
 const out = path.join(__dirname, 'out');
 
@@ -67,6 +67,9 @@ for (const v of variants) {
     await page.locator('[data-k=today_wheel]').click();
     await expect(page.locator('.sheet .odds li')).toHaveCount(8);
     await shot('today-wheel');
+    await page.locator('[data-k=today_pass]').click();
+    await expect(page.locator('[data-k=ps-sign]')).toBeVisible();
+    await shot('today-season-locked');
     await page.evaluate(() => Sheet.closeAll());
     await expect(page.locator('.sw')).toHaveCount(0);
     await sheet('tokens', '.sw .shop-top');
@@ -75,6 +78,14 @@ for (const v of variants) {
     sql("UPDATE players SET apple = 'test-' || id WHERE id = '" + id + "'");
     place(page, 'CA');
     await page.evaluate(() => Account.refresh());
+    sql("INSERT INTO pass_xp (player, season, xp) VALUES ('" + id + "', " + season() + ', 6600)');
+    await page.evaluate(() => Account.refresh().then(() => UI.redraw()));
+    await page.locator('[data-k=today]').dispatchEvent('click');
+    await page.locator('[data-k=today_pass]').click();
+    await expect(page.locator('.sheet .ps-c.ready').first()).toBeVisible();
+    await shot('today-season');
+    await page.evaluate(() => Sheet.closeAll());
+    await expect(page.locator('.sw')).toHaveCount(0);
     await page.locator('[data-k=tokens]').dispatchEvent('click');
     const first = page.locator('.sheet .itile').first();
     await expect(first.locator('.btn.primary')).toBeEnabled();
@@ -138,6 +149,10 @@ for (const scale of [1, 1.2, 1.3]) {
     await page.locator('[data-k=today_wheel]').click();
     await expect(page.locator('.sheet .odds li')).toHaveCount(8);
     await check('today wheel');
+    sql("INSERT INTO pass_xp (player, season, xp) VALUES ('" + id + "', " + season() + ', 6600)');
+    await page.locator('[data-k=today_pass]').click();
+    await expect(page.locator('.sheet .ps-c.ready').first()).toBeVisible();
+    await check('today season');
     await page.evaluate(() => Sheet.closeAll());
     await expect(page.locator('.sw')).toHaveCount(0);
     await page.locator('[data-k=tokens]').dispatchEvent('click');
@@ -159,7 +174,7 @@ for (const scale of [1, 1.2, 1.3]) {
     await page.locator('.sheet .tk').first().click();
     await expect(page.locator('.sw')).toHaveCount(0);
     await check('table');
-    expect(seen, 'text under 12px').toEqual({ lobby: [], profile: [], settings: [], 'lobby, signed in': [], 'today missions': [], 'today wheel': [], 'shop chips': [], 'task picker': [], table: [] });
+    expect(seen, 'text under 12px').toEqual({ lobby: [], profile: [], settings: [], 'lobby, signed in': [], 'today missions': [], 'today wheel': [], 'today season': [], 'shop chips': [], 'task picker': [], table: [] });
   });
 }
 

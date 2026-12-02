@@ -1,4 +1,4 @@
-const { test, expect, guest, signedIn, sql, place, iphone17, insets, cutLabels } = require('./fixtures');
+const { test, expect, season, guest, signedIn, fakeStore, confirmSale, sql, place, iphone17, insets, cutLabels } = require('./fixtures');
 
 const idOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
 const day = () => Math.floor(Date.now() / 86400000);
@@ -9,7 +9,7 @@ test('a guest has the Today button with a spin ready, the missions and the wheel
   await expect(button).toContainText('Today');
   await expect(button.locator('.td.spin')).toHaveCount(1);
   await button.click();
-  await expect(page.locator('.sheet .tab')).toHaveText(['Missions', 'Wheel']);
+  await expect(page.locator('.sheet .tab')).toHaveText(['Missions', 'Wheel', 'Season']);
   const rows = page.locator('.sheet .ms');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Play matches');
@@ -84,6 +84,151 @@ test('a mission paid by a match is announced once, when the lobby is next drawn'
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
   await expect(page.locator('#toast .toast')).toHaveCount(0);
+});
+
+const xpTo = (id, xp, key) => sql("INSERT INTO pass_xp (player, season, xp) VALUES ('" + id + "', " + (key || season()) + ', ' + xp + ') ON CONFLICT (player, season) DO UPDATE SET xp = ' + xp);
+
+test('a guest sees the Season tab locked, with the sign-in wording', async ({ page }) => {
+  await guest(page);
+  await page.click('[data-k=today]');
+  await page.click('[data-k=today_pass]');
+  await expect(page.locator('.sheet .ps-c')).toHaveCount(0);
+  await expect(page.locator('.sheet .ps-box')).toContainText('Sign in to keep your progress.');
+  await expect(page.locator('[data-k=ps-sign]')).toBeVisible();
+});
+
+test('the Season tab at tier 0 shows both tracks, the bar at 0 and nothing to claim', async ({ page }) => {
+  await guest(page);
+  await signedIn(page, 1);
+  await expect(page.locator('[data-k=today] .td.pass')).toHaveCount(0);
+  await page.click('[data-k=today]');
+  await page.click('[data-k=today_pass]');
+  await expect(page.locator('.sheet .ps-row[data-track=free] .ps-c')).toHaveCount(30);
+  await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c')).toHaveCount(30);
+  await expect(page.locator('.sheet .ps-xp')).toContainText('0 / 16,500');
+  await expect(page.locator('.sheet .ps-c.ready')).toHaveCount(0);
+  await expect(page.locator('[data-k=ps-all]')).toBeDisabled();
+  await expect(page.locator('.sheet')).toContainText('A month\'s rewards can be claimed until the 7th of the next month.');
+  // the premium cells with something in them are locked, the card says what the pass is and the offer is off
+  await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.shut')).toHaveCount(17);
+  await expect(page.locator('.sheet .ps-card')).toContainText('Premium season pass');
+  await expect(page.locator('[data-k=ps-buy]')).toHaveCount(0);
+});
+
+test('at tier 12 the free cells are ready, a tap claims one and Claim all takes the rest', async ({ page }) => {
+  await guest(page);
+  await signedIn(page, 1);
+  const id = await idOf(page);
+  xpTo(id, 6600);
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  await expect(page.locator('[data-k=today] .td.pass')).toHaveCount(1);
+  await page.click('[data-k=today]');
+  await page.click('[data-k=today_pass]');
+  await expect(page.locator('.sheet .ps-xp')).toContainText('6,600 / 16,500');
+  const ready = page.locator('.sheet .ps-row[data-track=free] .ps-c.ready');
+  await expect(ready).toHaveCount(6);
+  await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.ready')).toHaveCount(0);
+  await page.locator('[data-k=ps-free-3]').click();
+  await expect(page.locator('.sheet [data-k=msg]')).toContainText('Rewards claimed.');
+  await expect(page.locator('[data-k=ps-free-3]')).toHaveClass(/done/);
+  await expect(ready).toHaveCount(5);
+  await expect(page.locator('[data-k=chips]')).toContainText('5,300');
+  await page.locator('[data-k=ps-all]').click();
+  await expect(ready).toHaveCount(0);
+  await expect(page.locator('[data-k=ps-all]')).toBeDisabled();
+  await expect(page.locator('.sheet .ps-row[data-track=free] .ps-c.done')).toHaveCount(6);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('[data-k=chips]')).toContainText('7,200');
+  await expect(page.locator('[data-k=today] .td.pass')).toHaveCount(0);
+  const me = await page.evaluate(() => Account.call('GET', '/api/me'));
+  expect(me.tokens).toBe(10);
+});
+
+test('VIP unlocks the premium cells and Claim all takes both tracks', async ({ page }) => {
+  await guest(page);
+  await signedIn(page, 1);
+  const id = await idOf(page);
+  await vip(page);
+  xpTo(id, 6600);
+  place(page, 'CA');
+  await page.reload();
+  await page.waitForSelector('[data-k=quick]');
+  await page.click('[data-k=today]');
+  await page.click('[data-k=today_pass]');
+  await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.shut')).toHaveCount(0);
+  await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.ready')).toHaveCount(7);
+  await expect(page.locator('.sheet .ps-card')).toContainText('Included with VIP');
+  await page.locator('[data-k=ps-all]').click();
+  await expect(page.locator('.sheet .ps-c.ready')).toHaveCount(0);
+  await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.done')).toHaveCount(7);
+  const me = await page.evaluate(() => Account.call('GET', '/api/me'));
+  // the month's 500, 10 free and 40 premium tokens
+  expect(me.tokens).toBe(550);
+});
+
+test('the pass is offered only while the setting is on, and the sheet comes before the purchase', async ({ page }) => {
+  await fakeStore(page);
+  await guest(page);
+  await signedIn(page, 1);
+  place(page, 'CA');
+  sql("UPDATE settings SET value = '1' WHERE key = 'pass'");
+  try {
+    await page.reload();
+    await page.waitForSelector('[data-k=quick]');
+    await page.click('[data-k=today]');
+    await page.click('[data-k=today_pass]');
+    const buy = page.locator('[data-k=ps-buy]');
+    await expect(buy).toHaveText('Buy for $4.99');
+    await buy.click();
+    const sale = page.locator('.sheet:has(.sale)');
+    await expect(sale).toContainText('You are buying Premium season pass for $4.99');
+    await expect(sale).toContainText('premium tokens you still hold are removed');
+    await confirmSale(page);
+    await expect(page.locator('.sheet .ps-card')).toContainText('Premium pass active', { timeout: 40000 });
+    await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.shut')).toHaveCount(0);
+  } finally {
+    sql("UPDATE settings SET value = '0' WHERE key = 'pass'");
+  }
+});
+
+test('last month stays open to the 7th, and a test clock puts the account there', async ({ page }) => {
+  await guest(page);
+  await signedIn(page, 1);
+  const id = await idOf(page);
+  const now = new Date();
+  const onDay = (months, day) => Math.round((Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, day, 12) - Date.now()) / 86400000);
+  const cur = season();
+  sql("UPDATE settings SET value = '1' WHERE key = 'rewardtest'");
+  try {
+    xpTo(id, 1650, -cur);
+    sql('UPDATE players SET dshift = ' + onDay(1, 3) + " WHERE id = '" + id + "'");
+    await page.reload();
+    await page.waitForSelector('[data-k=quick]');
+    await expect(page.locator('[data-k=today] .td.pass')).toHaveCount(1);
+    await page.click('[data-k=today]');
+    await page.click('[data-k=today_pass]');
+    await expect(page.locator('.sheet .ps-xp')).toContainText('0 / 16,500');
+    const sw = page.locator('[data-k=ps-switch]');
+    await expect(sw).toContainText('Last month: 1 waiting');
+    await sw.click();
+    await expect(page.locator('.sheet .ps-xp')).toContainText('1,650 / 16,500');
+    await expect(page.locator('.sheet')).toContainText('Claim until');
+    await page.locator('[data-k=ps-free-3]').click();
+    await expect(page.locator('[data-k=ps-free-3]')).toHaveClass(/done/);
+    await expect(page.locator('[data-k=ps-switch]')).toHaveText('This month');
+    // on the 8th the window is shut and last month is not offered
+    sql('UPDATE players SET dshift = ' + onDay(1, 8) + " WHERE id = '" + id + "'");
+    await page.reload();
+    await page.waitForSelector('[data-k=quick]');
+    await page.click('[data-k=today]');
+    await page.click('[data-k=today_pass]');
+    await expect(page.locator('.sheet .ps-xp')).toContainText('0 / 16,500');
+    await expect(page.locator('[data-k=ps-switch]')).toHaveCount(0);
+  } finally {
+    sql("UPDATE settings SET value = '0' WHERE key = 'rewardtest'");
+    sql("UPDATE players SET dshift = 0 WHERE id = '" + id + "'");
+  }
 });
 
 // the side column of the lobby ends inside the body, whatever the text size
@@ -178,5 +323,8 @@ for (const lang of ['en', 'tr', 'ar', 'de', 'es', 'fr', 'hi', 'id', 'it', 'ja', 
     await page.locator('[data-k=today_wheel]').click();
     await expect(page.locator('.sheet .odds li')).toHaveCount(8);
     expect(await page.evaluate(cutLabels), 'wheel').toEqual([]);
+    await page.locator('[data-k=today_pass]').click();
+    await expect(page.locator('[data-k=ps-sign]')).toBeVisible();
+    expect(await page.evaluate(cutLabels), 'season').toEqual([]);
   });
 }

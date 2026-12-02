@@ -418,7 +418,7 @@ test('the best-value ribbon sits on the pack that gives the most tokens, and the
   expect(ribbons[2]).toBe('Popular');
   expect(ribbons[ribbons.length - 1]).toBe('Best value');
   await page.click('[data-k=tabvip]');
-  await expect(page.locator('.sheet')).toContainText('Premium season pass (coming soon)');
+  await expect(page.locator('.sheet')).toContainText('Premium season pass included');
 });
 
 test('voice stays off in the build even when the server says it is on', async ({ page }) => {
