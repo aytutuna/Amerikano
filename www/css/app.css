@@ -935,16 +935,16 @@ html[lang=ja] body { line-break: strict; word-break: auto-phrase; }
 .sale p { margin: 0; }
 .moves p { margin: 0 0 calc(6 * var(--u)); text-align: start; }
 
-.hl-side > .today { flex: none; display: flex; align-items: center; gap: calc(8 * var(--u)); width: 100%; min-height: calc(36 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(12 * var(--u)); }
-.today .ic { flex: none; width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
-.today > b { flex: 1 1 auto; min-width: 0; text-align: start; font-size: calc(17.5 * var(--r)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-side > .tdb { flex: none; display: flex; align-items: center; gap: calc(8 * var(--u)); width: 100%; min-height: calc(36 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(12 * var(--u)); }
+.tdb .ic { flex: none; width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+.tdb > b { flex: 1 1 auto; min-width: 0; text-align: start; font-size: calc(17.5 * var(--r)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tdots { flex: none; display: inline-flex; align-items: center; gap: calc(4 * var(--u)); }
 .td { display: block; width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: #d8c497; box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--edge); }
 .td.on { background: #2f7d5c; box-shadow: none; }
 .td.spin { background: var(--gold); box-shadow: 0 0 0 calc(2 * var(--u)) rgba(240, 180, 41, .4); width: calc(11 * var(--u)); height: calc(11 * var(--u)); }
 .ms-box > .note { margin: calc(8 * var(--u)) 0 0; }
-.today { display: grid; gap: calc(8 * var(--u)); }
-.today .tabs { margin: 0; }
+.tsheet { display: grid; gap: calc(8 * var(--u)); }
+.tsheet .tabs { margin: 0; }
 .ms-list { margin: 0; padding: 0; list-style: none; display: grid; gap: calc(8 * var(--u)); }
 .ms { padding: calc(8 * var(--u)) calc(10 * var(--u)); border-radius: calc(12 * var(--u)); background: linear-gradient(var(--cream-hi), #e3cf9f); box-shadow: 0 calc(3 * var(--u)) 0 var(--edge); }
 .ms.paid { background: linear-gradient(#d7ecd9, #b6d8bb); }

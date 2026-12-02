@@ -9,7 +9,7 @@ var Today = (function () {
   // the Today button of the lobby: a wheel, the word, and dots for what is waiting
   function button(me, fn) {
     const d = me.today || { spin: false, done: 0 };
-    const b = node('button', 'btn plain today');
+    const b = node('button', 'btn plain tdb');
     b.type = 'button';
     b.dataset.k = 'today';
     b.appendChild(Cards.icon('i-wheel', 'ic'));
@@ -31,7 +31,7 @@ var Today = (function () {
   }
 
   function open(done) {
-    const body = node('div', 'today');
+    const body = node('div', 'tsheet');
     let tab = 'missions';
     let data = null;
     let msg = '';
@@ -152,7 +152,7 @@ var Today = (function () {
         return draw();
       }
       angle = Math.ceil(angle / 360) * 360 + 5 * 360 - (r.slot * TURN + TURN / 2);
-      const d = document.querySelector('.today .wh-disc');
+      const d = document.querySelector('.tsheet .wh-disc');
       if (d && !still.matches) {
         d.style.transition = 'transform 3.2s cubic-bezier(.15, .6, .15, 1)';
         d.style.transform = 'rotate(' + angle + 'deg)';
@@ -202,7 +202,14 @@ var Today = (function () {
     draw();
     load().then(() => {
       // a mission paid by this read changes the chips in the top bar
-      if (data && data.chips !== Account.me().chips) Account.refresh().then(() => UI.redraw(), () => {});
+      // chips the server paid for missions since the profile was read
+      if (data && data.chips !== Account.me().chips) {
+        if (data.chips > Account.me().chips) {
+          msg = t('pf.got', { n: data.chips - Account.me().chips });
+          say(msg);
+        }
+        Account.refresh().then(() => UI.redraw(), () => {});
+      }
       draw();
     });
     return h;
