@@ -427,6 +427,8 @@ test('melds of two opened players stay readable on an iPhone 17 and at 844 x 390
     App.tapCard(id);
     App.tapCard(id);
   });
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('#flights > *')).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(await page.evaluate(tableProblems, { row: true })).toEqual([]);
   await page.setViewportSize({ width: 844, height: 390 });
@@ -438,8 +440,36 @@ test('melds of two opened players stay readable on an iPhone 17 and at 844 x 390
     expect(await page.evaluate(() => Math.round(Stage.u * 100))).toBe(100);
   }).toPass();
   await page.evaluate(() => { const id = App.state().players[0].hand[0].id; App.tapCard(id); App.tapCard(id); });
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('#flights > *')).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(await page.evaluate(tableProblems, { row: true })).toEqual([]);
+});
+
+test('melds move down when a top plate grows after they are laid', async ({ page }) => {
+  await iphone17(page, 1);
+  await page.click('[data-k=go]');
+  await page.click('.sheet .btn.primary');
+  await expect(page.locator('#hand .rc').first()).toBeVisible();
+  await page.locator('.sheet .tk').first().click();
+  await expect(page.locator('.sw')).toHaveCount(0);
+  await page.evaluate(() => {
+    const st = App.state();
+    st.melds.push({ id: st.mid++, t: 'set', cards: Game.CARDS.slice(0, 4), owner: 1 });
+    const id = st.players[0].hand[0].id;
+    App.tapCard(id);
+    App.tapCard(id);
+  });
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('#flights > *')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  // grow every top plate without rendering
+  await page.evaluate(() => {
+    for (const si of document.querySelectorAll('.seat[data-at=t] .si, .seat[data-at=tl] .si, .seat[data-at=tr] .si')) si.style.minHeight = Math.round(70 * Stage.u) + 'px';
+  });
+  await expect(async () => {
+    expect(await page.evaluate(tableProblems, {})).toEqual([]);
+  }).toPass({ timeout: 5000 });
 });
 
 test('the first meld laid on an empty table runs left to right inside the box', async ({ page }) => {
