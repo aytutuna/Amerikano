@@ -3499,6 +3499,8 @@ async function rematchFriends() {
   b.ws.close();
 }
 
+// the achievements an account has earned, sorted
+const achKeys = acc => sql('SELECT key FROM ach WHERE player = ' + who(acc) + ' ORDER BY key').map(r => r.key);
 const cupIn = acc => sql("SELECT delta, ref FROM chip_log WHERE reason = 'cup' AND player = '" + acc.id + "' ORDER BY id");
 
 // withdrawing, by message or by closing the app, costs nothing and frees the player
@@ -3631,7 +3633,11 @@ async function cupRun(n, buy = 1000) {
   const finals = new Set();
   const probes = [];
   let snap = null;
-  for (const acc of await Promise.all(Array.from({ length: n }, async () => level(10, link(await guest()))))) {
+  const accs = await Promise.all(Array.from({ length: n }, async () => level(10, link(await guest()))));
+  // two cup matches take a player from 8 to 10 matches, so a tournament alone can pay matches_10
+  sql('UPDATE players SET pub_matches = 8 WHERE id IN (' + accs.map(a => who(a)).join(', ') + ')');
+  sql("UPDATE settings SET value = '1' WHERE key = 'ach'");
+  for (const acc of accs) {
     const h = await hub(acc);
     const x = { acc: acc, h: h, counts: [], msgs: [], rooms: [], round: null, leaver: n === 6 && hs.length === 5, late: n === 2 };
     x.end = new Promise(res => h.handlers.push(m => {
@@ -3741,6 +3747,8 @@ async function cupRun(n, buy = 1000) {
       assert(x.msgs.some(m => m.t === 'cupout'));
       assert.strictEqual(week, 0);
       assert.deepStrictEqual([sql('SELECT cups FROM players WHERE id = ' + who(x.acc))[0].cups >= 1, sql("SELECT count(*) AS n FROM ev_done WHERE ref = 'cf:" + snap.id + ':' + x.acc.id + "'")[0].n], [true, 0], 'a knocked out seat counted its match but not a final');
+      const out = sql('SELECT pub_matches, cups FROM players WHERE id = ' + who(x.acc))[0];
+      assert.deepStrictEqual(achKeys(x.acc).filter(k => /^(first_match|first_cup|matches_10|cup_final|cup_win)$/.test(k)), out.pub_matches >= 10 ? ['first_cup', 'first_match', 'matches_10'] : ['first_cup', 'first_match'], 'a cup match counts as a match, a final was not reached');
       const fl = sharpRows(x.acc);
       assert(fl.length === (n === 2 ? 1 : fl.length) && fl.length <= 1 && fl.every(r => r.kind === 'cup' && r.stake === buy && r.net === -buy && r.won === 0 && r.sharp === sharp), 'a human knocked out is logged at the buy-in');
       flowRows += fl.length;
@@ -3757,6 +3765,8 @@ async function cupRun(n, buy = 1000) {
     assert.deepStrictEqual(st.cup.prizes, prizes);
     assert.strictEqual(week, Math.max(0, end.prize - buy));
     assert.deepStrictEqual([sql('SELECT cups FROM players WHERE id = ' + who(x.acc))[0].cups, sql("SELECT count(*) AS n FROM ev_done WHERE ref = 'cf:" + snap.id + ':' + x.acc.id + "'")[0].n], [2, 1], 'two cup matches and one final counted');
+    assert.deepStrictEqual(achKeys(x.acc).filter(k => /^(first_match|first_cup|matches_10|cup_final|cup_win)$/.test(k)), ['cup_final', ...end.place === 1 ? ['cup_win'] : [], 'first_cup', 'first_match', 'matches_10'], 'the final and the win are paid, and the cup matches counted as matches');
+    assert.strictEqual(sql("SELECT coalesce(sum(delta), 0) AS n FROM chip_log WHERE reason = 'achievement' AND ref IN ('ach:cup_final', 'ach:cup_win', 'ach:first_cup') AND player = " + who(x.acc))[0].n, 8500 - (end.place === 1 ? 0 : 5000));
     const fl = sharpRows(x.acc);
     assert(fl.length === (n === 2 ? 1 : fl.length) && fl.length <= 1 && fl.every(r => r.kind === 'cup' && r.stake === buy && r.net === end.prize - buy && r.won === (end.place === 1 ? 1 : 0) && r.sharp === sharp), 'a finalist is logged by place');
     flowRows += fl.length;
@@ -3777,6 +3787,7 @@ async function cupRun(n, buy = 1000) {
     for (const r of x.rooms) r.ws.close();
     x.h.ws.close();
   }
+  sql("UPDATE settings SET value = '0' WHERE key = 'ach'");
 }
 
 // Plays APNs (8792 production, 8793 sandbox), FCM and Google's token endpoint (8794), and records what the worker sends.
@@ -9014,33 +9025,40 @@ async function reviewSec(rc) {
   console.log('review: a late pass gets the end of its own month');
 }
 
-// what counts toward missions, achievements, the pass and the league: public tables and tournaments, once per settled seat
-async function missionsSec() {
+// a pool of computer players with chips of their own, so a public table fills at once
+function personaPool() {
   const stamp = Date.now();
   sql('DELETE FROM personas WHERE created = 1');
   sql('UPDATE personas SET chips = 100, topup = ' + stamp + ', busy = NULL');
   sql('WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 29) INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created) ' +
     "SELECT lower(hex(randomblob(16))), i, '1,1,1,0', 1, 0, 0, 0, 10000000, " + stamp + ', NULL, 0, 1 FROM n');
+}
+
+// sits at a public table and plays the match to its end; the id of the match
+async function pubMatch(acc, stake = 100) {
+  const h = await hub(acc);
+  const sat = h.next(m => m.t === 'seated' || m.t === 'error');
+  h.send({ t: 'quick', stake: stake });
+  const s = await sat;
+  assert.strictEqual(s.t, 'seated', 'quick: ' + s.k);
+  const r = seated(s);
+  await within(played(r), 120000, 'match end');
+  await sleep(800);
+  r.ws.close();
+  h.ws.close();
+  return sql('SELECT match FROM match_seat WHERE player = ' + who(acc) + " AND code = '" + s.code + "'")[0].match;
+}
+
+// what counts toward missions, achievements, the pass and the league: public tables and tournaments, once per settled seat
+async function missionsSec() {
+  personaPool();
   const season = () => { const d = new Date(); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
   const missions = acc => sql('SELECT day, slot, key, need, have, paid FROM mission WHERE player = ' + who(acc) + ' ORDER BY day, slot');
   const evs = acc => sql("SELECT ref FROM ev_done WHERE ref LIKE '%:" + acc.id + "' ORDER BY ref").map(r => r.ref);
   const passXp = acc => sql('SELECT season, xp FROM pass_xp WHERE player = ' + who(acc));
   // a mission that the match finished is paid at once and adds its 100
   const paidXp = acc => 100 * sql('SELECT count(*) AS n FROM mission WHERE paid = 1 AND player = ' + who(acc))[0].n;
-  // sits at a public table and plays the match to its end
-  const pub = async (acc, stake = 100) => {
-    const h = await hub(acc);
-    const sat = h.next(m => m.t === 'seated' || m.t === 'error');
-    h.send({ t: 'quick', stake: stake });
-    const s = await sat;
-    assert.strictEqual(s.t, 'seated', 'quick: ' + s.k);
-    const r = seated(s);
-    await within(played(r), 120000, 'match end');
-    await sleep(800);
-    r.ws.close();
-    h.ws.close();
-    return sql('SELECT match FROM match_seat WHERE player = ' + who(acc) + " AND code = '" + s.code + "'")[0].match;
-  };
+  const pub = pubMatch;
   const mine = [];
 
   // a signed-in player: one match counts once everywhere
@@ -9379,6 +9397,183 @@ async function wheelSec() {
   for (const x of mine) if (!raw.has(x.id)) accounted(x);
 }
 
+// the twenty achievements: what each pays, when it is checked and who is paid
+async function achSec() {
+  const AMOUNTS = { first_match: 500, first_win: 1000, first_hand: 500, matches_10: 1000, matches_100: 5000, matches_1000: 20000, run_3: 2000, run_5: 5000, hands_100: 5000, first_cup: 1000,
+    cup_final: 2500, cup_win: 5000, streak_7: 2000, days_30: 5000, level_10: 2000, level_25: 5000, level_50: 15000, first_friend: 500, friends_10: 2000, first_gift: 500 };
+  const lines = [['first_match', 'pub_matches', 1], ['first_win', 'pub_wins', 1], ['first_hand', 'hands', 1], ['matches_10', 'pub_matches', 10], ['matches_100', 'pub_matches', 100],
+    ['matches_1000', 'pub_matches', 1000], ['run_3', 'win_run', 3], ['run_5', 'win_run', 5], ['hands_100', 'hands', 100], ['first_cup', 'cups', 1], ['streak_7', 'streak', 7],
+    ['days_30', 'play_days', 30], ['level_10', 'level', 10], ['level_25', 'level', 25], ['level_50', 'level', 50]];
+  const setting = (k, v) => sql("UPDATE settings SET value = '" + v + "' WHERE key = '" + k + "'");
+  const sha = x => crypto.createHash('sha256').update(x).digest('hex');
+  const set = (acc, cols) => sql('UPDATE players SET ' + Object.entries(cols).map(([k, v]) => k + ' = ' + v).join(', ') + ' WHERE id = ' + who(acc));
+  const total = keys => keys.reduce((n, k) => n + AMOUNTS[k], 0);
+  // the chips the log says the achievements paid, with their refs
+  const paid = acc => sql("SELECT ref, delta FROM chip_log WHERE reason = 'achievement' AND player = " + who(acc) + ' ORDER BY ref');
+  const owed = r => lines.filter(l => r[l[1]] >= l[2]).map(l => l[0]);
+  const get = acc => call('GET', '/api/achievements', acc);
+  const today = Math.floor(Date.now() / DAY);
+  setting('ach', 1);
+  personaPool();
+  const mine = [];
+  const made = async make => { const a = await make(); mine.push(a); return a; };
+
+  const akey = signer('apple');
+  const ajwk = Object.assign(akey.key.publicKey.export({ format: 'jwk' }), { kid: akey.kid, alg: 'RS256', use: 'sig' });
+  const stub = fake('apple', port('APPLE', 8791), (q, r) => r.end(q.url === '/auth/keys' ? JSON.stringify({ keys: [ajwk] }) : q.url === '/auth/token' ? JSON.stringify({ refresh_token: 'rt.ach' }) : '{}'));
+  await stub.listening$;
+  const linkApple = async acc => {
+    const sub = 'ach.' + crypto.randomBytes(6).toString('hex');
+    const n = (await call('POST', '/api/apple/nonce')).body.nonce;
+    const o = { iss: 'https://appleid.apple.com', aud: 'com.aytutuna.amerikano', exp: Math.floor(Date.now() / 1000) + 600, sub: sub, nonce: sha(n) };
+    const head = b64u(JSON.stringify({ alg: 'RS256', kid: akey.kid })) + '.' + b64u(JSON.stringify(o));
+    const token = head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), akey.key.privateKey).toString('base64url');
+    const r = await call('POST', '/api/apple/link', acc, { token: token, nonce: n, code: 'code-' + sub, born: BORN });
+    assert.strictEqual(r.status, 200, 'link ' + r.status);
+  };
+
+  // twenty keys and 80,500 chips, as the route lists them
+  const a = await made(member);
+  const v = (await get(a)).body;
+  assert.deepStrictEqual(v.list.map(x => [x.key, x.chips]), Object.entries(AMOUNTS));
+  assert.deepStrictEqual([v.on, v.signed, v.done, v.total, v.list.reduce((n, x) => n + x.chips, 0)], [true, true, 0, 20, 80500]);
+  assert.strictEqual(Object.values(AMOUNTS).reduce((n, x) => n + x, 0), 80500);
+  assert.strictEqual((await call('GET', '/api/achievements')).status, 401);
+  console.log('ach: twenty keys that sum to 80,500');
+
+  // counters start at 0 whatever the old table counts say, so a guest with a long history is paid nothing on linking
+  const old = await made(guest);
+  set(old, { pub_games: 40, games: 50, wins: 10 });
+  const chips0 = row(old).chips;
+  await linkApple(old);
+  assert.deepStrictEqual([achKeys(old), paid(old), row(old).chips], [[], [], chips0 + 2500]);
+  console.log('ach: old pub_games and wins count for nothing');
+
+  // a guest's counts run and are paid when Apple is linked: what is below the lines pays nothing, what is at them pays
+  const low = await made(guest);
+  set(low, { pub_matches: 9, pub_wins: 0, hands: 99, win_run: 4, cups: 0, play_days: 29, level: 24, streak: 6 });
+  const lv = (await get(low)).body;
+  assert.deepStrictEqual([lv.signed, lv.done, lv.list.find(x => x.key === 'matches_10').have, lv.list.find(x => x.key === 'hands_100').have, lv.list.find(x => x.key === 'level_25').have], [false, 0, 9, 99, 24]);
+  assert.deepStrictEqual(achKeys(low), [], 'nothing is paid to a guest');
+  await linkApple(low);
+  assert.deepStrictEqual(achKeys(low), ['first_hand', 'first_match', 'level_10', 'run_3']);
+  assert.strictEqual(paid(low).reduce((n, x) => n + x.delta, 0), total(achKeys(low)));
+  const top = await made(guest);
+  set(top, { pub_matches: 1000, pub_wins: 1, hands: 100, win_run: 5, cups: 1, play_days: 30, level: 50, streak: 7 });
+  const topChips = row(top).chips;
+  await linkApple(top);
+  const all = Object.keys(AMOUNTS).filter(k => !['cup_final', 'cup_win', 'first_friend', 'friends_10', 'first_gift'].includes(k)).sort();
+  assert.deepStrictEqual(achKeys(top), all);
+  assert.deepStrictEqual(paid(top).map(x => [x.ref, x.delta]), all.map(k => ['ach:' + k, AMOUNTS[k]]));
+  assert.strictEqual(row(top).chips, topChips + 2500 + total(all));
+  // nothing pays twice: a later read and a daily claim change nothing
+  await get(top);
+  await call('POST', '/api/daily', top);
+  assert.deepStrictEqual([achKeys(top), paid(top).length], [all, all.length]);
+  console.log("ach: a guest's counts pay once on linking, each key at its own line");
+
+  // the daily streak reaches day 7
+  const s7 = await made(member);
+  set(s7, { streak: 6, daily_at: (today - 1) * DAY + 1 });
+  assert.strictEqual((await call('POST', '/api/daily', s7)).status, 200);
+  assert.deepStrictEqual(paid(s7), [{ ref: 'ach:streak_7', delta: 2000 }]);
+  assert.strictEqual((await call('POST', '/api/daily', s7)).status, 409);
+  assert.strictEqual(paid(s7).length, 1);
+  const s6 = await made(member);
+  set(s6, { streak: 5, daily_at: (today - 1) * DAY + 1 });
+  assert.strictEqual((await call('POST', '/api/daily', s6)).status, 200);
+  assert.deepStrictEqual(achKeys(s6), []);
+  console.log('ach: streak_7 pays on the claim that makes day 7');
+
+  // a friend counts once they have 10 matches
+  const fa = await made(member);
+  const fb = await made(member);
+  set(fa, { pub_matches: 10 });
+  set(fb, { pub_matches: 9, hands: 99, win_run: 2, play_days: 29, play_day: today - 1, xp: 4490, level: 9 });
+  await befriend(fa, fb);
+  assert.deepStrictEqual([achKeys(fa), achKeys(fb)], [[], ['first_friend']], 'the accepting side has a friend with 10 matches, the other side does not yet');
+  const helpers = [];
+  for (let i = 0; i < 11; i++) helpers.push(await made(guest));
+  const ids = helpers.map(h => "'" + h.id + "'");
+  sql('UPDATE players SET pub_matches = 10 WHERE id IN (' + ids.slice(0, 10).join(', ') + ')');
+  sql('UPDATE players SET pub_matches = 9 WHERE id = ' + ids[10]);
+  const f10 = await made(member);
+  const f9 = await made(member);
+  sql('INSERT INTO friends (a, b, state) VALUES ' + helpers.slice(0, 10).map(h => "('" + f10.id + "', '" + h.id + "', 'friend')").concat(helpers.slice(1).map(h => "('" + f9.id + "', '" + h.id + "', 'friend')")).join(', '));
+  // nobody has checked these friendships: the player's own read is the safety net
+  assert.deepStrictEqual([achKeys(f10), achKeys(f9)], [[], []]);
+  await get(f10);
+  await get(f9);
+  assert.deepStrictEqual([achKeys(f10), achKeys(f9)], [['first_friend', 'friends_10'], ['first_friend']], 'ten friends with 10 matches, and nine with 10 and one with 9');
+  assert.deepStrictEqual(paid(f10).map(x => x.delta), [500, 2000]);
+  const fv = (await get(f9)).body.list.find(x => x.key === 'friends_10');
+  assert.deepStrictEqual([fv.have, fv.need, fv.done], [9, 10, false]);
+  console.log('ach: a friend counts from 10 matches');
+
+  // the switch stops the check and the payout; the read goes on
+  const sw = await made(member);
+  sql('INSERT INTO friends (a, b, state) VALUES ' + helpers.slice(0, 10).map(h => "('" + sw.id + "', '" + h.id + "', 'friend')").join(', '));
+  setting('ach', 0);
+  const off = (await get(sw)).body;
+  assert.deepStrictEqual([off.on, off.done, achKeys(sw)], [false, 0, []]);
+  setting('ach', 1);
+  await get(sw);
+  assert.deepStrictEqual(achKeys(sw), ['first_friend', 'friends_10']);
+  console.log('ach: the switch');
+
+  // six matches at once, each seeded to cross a line: the keys paid are exactly the ones the counters reach
+  const m100 = await made(member);
+  const m1000 = await made(member);
+  const days = await made(member);
+  const l25 = await made(member);
+  const l50 = await made(member);
+  set(m100, { pub_matches: 99 });
+  set(m1000, { pub_matches: 999 });
+  set(days, { play_days: 29, play_day: today - 1, level: 9, xp: 4490 });
+  set(l25, { level: 24, xp: 29990 });
+  set(l50, { level: 49, xp: 122490 });
+  const group = [fb, m100, m1000, days, l25, l50];
+  await Promise.all(group.map(x => pubMatch(x)));
+  const list = group.map(x => "'" + x.id + "'").join(', ');
+  const rows = sql('SELECT * FROM players WHERE id IN (' + list + ')');
+  const earned = sql('SELECT player, key FROM ach WHERE player IN (' + list + ') ORDER BY key');
+  const logged = sql("SELECT player, ref, delta FROM chip_log WHERE reason = 'achievement' AND player IN (" + list + ') ORDER BY ref');
+  const keys = {};
+  for (const x of group) {
+    const r = rows.find(y => y.id === x.id);
+    keys[x.id] = earned.filter(e => e.player === x.id).map(e => e.key);
+    const extra = x === fb ? ['first_friend'] : [];
+    assert.deepStrictEqual(keys[x.id], owed(r).concat(extra).sort(), 'keys for ' + JSON.stringify({ m: r.pub_matches, w: r.win_run, h: r.hands, l: r.level, d: r.play_days }));
+    const pays = logged.filter(e => e.player === x.id);
+    assert.deepStrictEqual(pays.map(p => p.ref), keys[x.id].map(k => 'ach:' + k), 'one payout for each');
+    assert.strictEqual(pays.reduce((n, p) => n + p.delta, 0), total(keys[x.id]));
+  }
+  assert(keys[fb.id].includes('matches_10') && keys[fb.id].includes('level_10'), 'the match crossed 10 and the level');
+  assert(keys[m100.id].includes('matches_100') && keys[m1000.id].includes('matches_1000'));
+  assert(keys[days.id].includes('days_30') && keys[l25.id].includes('level_25') && keys[l50.id].includes('level_50'));
+  // the friend's match took it over 10, so the partner was checked then
+  assert.deepStrictEqual(paid(fa).map(x => x.ref), ['ach:first_friend']);
+  console.log('ach: matches, hands, runs, days and levels pay at their lines, and a friend crossing pays the partner');
+
+  // a gift sent at a table
+  const gf = await made(member);
+  const q = await quickAt(gf, 100);
+  await q.first;
+  const seen = q.r.next(m => m.t === 'gifted');
+  q.r.send({ t: 'gift', to: 1, k: 'tea' });
+  await seen;
+  assert.deepStrictEqual(paid(gf), [{ ref: 'ach:first_gift', delta: 500 }]);
+  q.r.ws.close();
+  q.h.ws.close();
+  console.log('ach: the first gift pays');
+
+  // every balance matches its log, in one read
+  const bad = sql('SELECT id FROM players WHERE id IN (' + mine.map(x => "'" + x.id + "'").join(', ') + ') AND chips - debt <> (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id)');
+  assert.deepStrictEqual(bad, [], 'the log adds up to every balance');
+  setting('ach', 0);
+  stub.close();
+}
+
 async function missionPaySec() {
   const today = Math.floor(Date.now() / DAY);
   const d = new Date();
@@ -9475,6 +9670,8 @@ process.on('unhandledRejection', e => {
 });
 (async () => {
   ({ payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor, canStake } = await import('../src/account.js'));
+  // the achievements pay chips at the first match of any signed-in account, which the older sections' balances do not expect; the ach and cupRun sections switch them on
+  sql("UPDATE settings SET value = '0' WHERE key = 'ach'");
   await sec('schema', () => schema());
   await sec('math', () => math());
   await sec('accounts', () => accounts());
@@ -9586,6 +9783,7 @@ process.on('unhandledRejection', e => {
   await sec('pass', () => passSec(rc));
   await sec('missions', () => missionsSec());
   await sec('wheel', () => wheelSec());
+  await sec('ach', () => achSec());
   await sec('missionPay', () => missionPaySec());
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
