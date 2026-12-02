@@ -1,5 +1,5 @@
 import { setting } from './admin.js';
-import { signedIn, fail } from './account.js';
+import { signedIn, fail, json, credit, creditStmts, grantTokens, verify, denied, player } from './account.js';
 
 const DAY = 86400000;
 
@@ -97,9 +97,133 @@ export async function progress(db, ev, again) {
   }
   stmts.push(db.prepare('INSERT OR IGNORE INTO ev_done (ref, at) VALUES (?, ?)').bind(ref, now));
   await db.batch(stmts.filter(Boolean));
+  if (missions) await payMissions(db, p, c);
 }
 
-// the screens come in later parts; until then nothing answers under these names
-export async function rewards() {
+const PAY = { easy: 150, medium: 250, hard: 400 };
+const PASS_XP = 100;
+
+// Pays every finished mission of the day that is still unpaid. The chips, the paid mark and the pass xp are one batch behind the
+// credit's ref, so a retry or a second device adds nothing twice.
+export async function payMissions(db, p, c) {
+  if ((await setting(db, 'missions')) === '0') return;
+  const rows = await db.prepare('SELECT slot FROM mission WHERE player = ? AND day = ? AND paid = 0 AND have >= need').bind(p.id, c.day).all();
+  const signed = signedIn(p);
+  for (const r of rows.results) {
+    const at = [p.id, c.day, r.slot];
+    const mark = 'player = ? AND day = ? AND slot = ?';
+    await credit(db, p.id, PAY[r.slot], 'mission', 'mis:' + c.day + ':' + r.slot, {
+      set: {},
+      where: 'EXISTS (SELECT 1 FROM mission WHERE ' + mark + ' AND paid = 0 AND have >= need)',
+      args: at,
+      also: [
+        db.prepare('UPDATE mission SET paid = 1 WHERE ' + mark + ' AND changes() > 0').bind(...at),
+        ...(signed ? [db.prepare('INSERT INTO pass_xp (player, season, xp) SELECT ?1, ?2, ?3 WHERE changes() > 0 ON CONFLICT (player, season) DO UPDATE SET xp = xp + ?3').bind(p.id, c.season, PASS_XP)] : [])
+      ]
+    });
+  }
+}
+
+// parts of 1,000, in the order the wheel draws its slices
+export const SLICES = [
+  { kind: 'chips', prize: 150, parts: 314 },
+  { kind: 'chips', prize: 250, parts: 255 },
+  { kind: 'chips', prize: 350, parts: 176 },
+  { kind: 'chips', prize: 500, parts: 118 },
+  { kind: 'chips', prize: 800, parts: 78 },
+  { kind: 'chips', prize: 2000, parts: 29 },
+  { kind: 'chips', prize: 5000, parts: 10 },
+  { kind: 'tokens', prize: 5, parts: 20 }
+];
+
+function draw() {
+  const u = new Uint32Array(1);
+  // a value from the top of the range would favour the low numbers
+  do crypto.getRandomValues(u); while (u[0] >= 4294967000);
+  let n = u[0] % 1000;
+  return SLICES.findIndex(s => (n -= s.parts) < 0);
+}
+
+// the test hook: a slice number set by a test is taken once, and only on a dev server
+async function picked(env) {
+  if (!env.PACE) return -1;
+  const v = await setting(env.DB, 'wheelpick');
+  if (!v) return -1;
+  const r = await env.DB.prepare("UPDATE settings SET value = '' WHERE key = 'wheelpick' AND value = ?").bind(v).run();
+  return r.meta.changes ? Number(v) : -1;
+}
+
+const wheelRow = (db, id, day, src) => db.prepare('SELECT slot, kind, prize FROM wheel WHERE player = ? AND day = ? AND src = ?').bind(id, day, src).first();
+
+async function wheelView(db, p) {
+  const c = await clock(db, p);
+  const last = await db.prepare('SELECT slot, kind, prize FROM wheel WHERE player = ? AND day = ? ORDER BY at DESC LIMIT 1').bind(p.id, c.day).first();
+  return json({ on: (await setting(db, 'wheel')) !== '0', odds: SLICES, free: !(await wheelRow(db, p.id, c.day, 'free')), last: last });
+}
+
+async function spin(env, p, request) {
+  const db = env.DB;
+  if ((await setting(db, 'wheel')) === '0') return fail('off', 503);
+  const b = await request.json().catch(() => ({}));
+  const src = b.src;
+  if (src !== 'free' && src !== 'ad') return fail('src');
+  const c = await clock(db, p);
+  if (await wheelRow(db, p.id, c.day, src)) return fail('used', 409);
+  if (src === 'ad') {
+    const ad = await db.prepare('SELECT used FROM wheel_ad WHERE player = ? AND day = ?').bind(p.id, c.day).first();
+    if (!ad || ad.used) return fail('noad', 409);
+  }
+  const pick = await picked(env);
+  const slot = pick >= 0 ? pick : draw();
+  const s = SLICES[slot];
+  // the wheel row is the once-only guard: a second tap or a second device finds it and the payout behind it does not run
+  const mark = [
+    ...(src === 'ad' ? [db.prepare('UPDATE wheel_ad SET used = 1 WHERE player = ? AND day = ? AND used = 0').bind(p.id, c.day)] : []),
+    db.prepare('INSERT INTO wheel (player, day, src, slot, kind, prize, at) SELECT ?, ?, ?, ?, ?, ?, ?' + (src === 'ad' ? ' WHERE changes() > 0' : ' WHERE true') + ' ON CONFLICT DO NOTHING').bind(p.id, c.day, src, slot, s.kind, s.prize, Date.now())
+  ];
+  if (s.kind === 'tokens') await grantTokens(db, p.id, s.prize, 'wheel', 'wheel:' + p.id + ':' + c.day + ':' + src, 0, { pre: mark, guard: 'changes() > 0' });
+  else await db.batch([...mark, ...creditStmts(db, p.id, s.prize, 'wheel', 'wheel:' + c.day + ':' + src, { set: {}, where: 'changes() > 0', args: [] })]);
+  const row = await wheelRow(db, p.id, c.day, src);
+  const now = await player(db, p.id);
+  return json({ slot: row.slot, kind: row.kind, prize: row.prize, src: src, chips: now.chips, tokens: now.tokens });
+}
+
+// the counts behind the dots on the lobby's Today button
+export async function dots(db, p) {
+  const c = await clock(db, p);
+  const spin = (await setting(db, 'wheel')) !== '0' && !(await wheelRow(db, p.id, c.day, 'free'));
+  const done = (await setting(db, 'missions')) !== '0'
+    ? (await db.prepare('SELECT count(*) AS n FROM mission WHERE player = ? AND day = ? AND (paid = 1 OR have >= need)').bind(p.id, c.day).first()).n
+    : 0;
+  return { spin: spin, done: done };
+}
+
+async function today(db, p) {
+  const c = await clock(db, p);
+  const on = (await setting(db, 'missions')) !== '0';
+  let rows = [];
+  if (on) {
+    await ensureMissions(db, p, c.day);
+    await payMissions(db, p, c);
+    rows = (await db.prepare("SELECT slot, key, need, have, paid FROM mission WHERE player = ? AND day = ? ORDER BY CASE slot WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END").bind(p.id, c.day).all()).results;
+  }
+  const signed = signedIn(p);
+  const now = await player(db, p.id);
+  const xp = signed ? await db.prepare('SELECT xp FROM pass_xp WHERE player = ? AND season = ?').bind(p.id, c.season).first() : null;
+  return json({
+    chips: now.chips, tokens: now.tokens, signed: signed,
+    missions: { on: on, rows: rows.map(r => Object.assign(r, { chips: PAY[r.slot], xp: signed ? PASS_XP : 0 })) },
+    wheel: { on: (await setting(db, 'wheel')) !== '0', free: !(await wheelRow(db, p.id, c.day, 'free')), odds: SLICES },
+    pass: { season: Math.abs(c.season), xp: xp ? xp.xp : 0 }
+  });
+}
+
+export async function rewards(request, env) {
+  const path = new URL(request.url).pathname;
+  const p = await verify(env.DB, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''));
+  if (!p) return denied(env.DB, request);
+  if (path === '/api/today' && request.method === 'GET') return today(env.DB, p);
+  if (path === '/api/wheel' && request.method === 'GET') return wheelView(env.DB, p);
+  if (path === '/api/wheel/spin' && request.method === 'POST') return spin(env, p, request);
   return fail('none', 404);
 }

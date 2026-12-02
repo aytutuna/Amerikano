@@ -6,6 +6,7 @@ import { agesOf, adultOf, youngOf, validBorn } from './age.js';
 import { REGIONS, DEFAULT, regionOf } from './region.js';
 import { LANGS } from './text.js';
 import * as google from './google.js';
+import { dots } from './rewards.js';
 
 const DAY = 86400000;
 // what the daily rewards, the pass and the league keep for a player; all of it goes with the account
@@ -116,7 +117,7 @@ export const levelAt = xp => {
 // pre: statements that run first, in the same batch (a purchase row); env marks the log row; also: statements that run after the log row,
 // each guarding itself with changes() > 0 on the one before it, so a batch that logged nothing changes nothing more.
 // A positive amount pays the debt first and the rest goes to the balance; the log row keeps the whole amount.
-function creditStmts(db, id, delta, reason, ref, claim) {
+export function creditStmts(db, id, delta, reason, ref, claim) {
   const set = claim ? Object.keys(claim.set) : [];
   const pay = 'CASE WHEN ?1 > 0 THEN MIN(debt, ?1) ELSE 0 END';
   const stmts = [
@@ -798,7 +799,7 @@ export async function api(request, env, ctx) {
     // an old client that did not warn can still tell the player the subscription is theirs to stop
     return json({ ok: true, vip: isVip(p) });
   }
-  if (path === '/api/me' && method === 'GET') return json(profile(p, await agesOf(db), await asked(db, p.id)));
+  if (path === '/api/me' && method === 'GET') return json(Object.assign(profile(p, await agesOf(db), await asked(db, p.id)), { today: await dots(db, p) }));
   if (path === '/api/me/code' && method === 'GET') return json({ code: await deleteCode(p.session) });
   if (path === '/api/signout' && method === 'POST') return signout(env, p, request);
   if (path === '/api/device' && method === 'DELETE') {
