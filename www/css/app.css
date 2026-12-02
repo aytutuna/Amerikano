@@ -435,6 +435,13 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
   .room .oval i:nth-child(4) { left: calc(-4 * var(--u)); }
   .room .lock .ic { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
 }
+/* a very short card has no height for the picture: it shrinks to a corner mark that still carries the padlock */
+@container (max-height: 185px) {
+  .room .oval { position: absolute; top: calc(5 * var(--u)); inset-inline-end: calc(5 * var(--u)); width: calc(30 * var(--u)); height: calc(20 * var(--u)); }
+  .room .oval i { display: none; }
+  .room .lock .ic { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+  .room .rmeta b { font-size: calc(15 * var(--r)); }
+}
 @container (min-height: 190px) {
   .room { gap: calc(16 * var(--u)); }
   .room .plaque { font-size: calc(28 * var(--r)); padding: calc(5 * var(--u)) calc(12 * var(--u)) calc(6 * var(--u)); }
