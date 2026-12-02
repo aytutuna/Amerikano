@@ -590,8 +590,9 @@
 
     today: {
       title: 'Hari ini', btn: 'Hari ini',
-      tab: { missions: 'Misi', wheel: 'Roda' },
+      tab: { missions: 'Misi', wheel: 'Roda', pass: 'Musim' },
       spin: 'Satu putaran gratis siap',
+      pass: 'Hadiah musim menunggumu',
       done: v => v.n + ' dari 3 misi selesai',
       loading: 'Memuat.',
       failed: 'Hari ini tidak bisa dimuat. Coba lagi.'
@@ -650,6 +651,22 @@
       }
     },
 
+    ps: {
+      xp: 'XP musim', free: 'Gratis', prem: 'Premium',
+      tier: v => 'Tingkat ' + v.n,
+      claimAll: 'Ambil semua', claimed: 'Diambil', ready: 'Siap diambil', ahead: 'Belum tercapai', locked: 'Khusus premium',
+      done: 'Hadiah diambil.',
+      window: 'Hadiah satu bulan bisa diambil sampai tanggal 7 bulan berikutnya.',
+      prev: v => 'Bulan lalu: ' + v.n + ' menunggu', now: 'Bulan ini',
+      until: v => 'Ambil sebelum ' + v.date,
+      pass: 'Tiket musim premium',
+      line: 'Satu bulan, untuk musim ini. Tidak diperpanjang otomatis.',
+      buy: v => 'Beli seharga ' + v.price,
+      vip: 'Termasuk di VIP', held: 'Tiket premium aktif',
+      failed: 'Jalur musim tidak bisa dimuat. Coba lagi.',
+      title: { 1: 'Langganan', 2: 'Veteran', 3: 'Master' }
+    },
+
     shop: {
       title: 'Toko',
       count: v => pl(v.n, { other: '# token' }),
@@ -684,6 +701,7 @@
         pay: 'Dengan mengonfirmasi pesanan, kamu wajib membayar.',
         now: 'Pengiriman langsung. Setelah sampai, hakmu untuk membatalkan pembelian berakhir.',
         refund: 'Pengembalian dana ditangani toko tempatmu membeli. Pembelian yang dananya dikembalikan ditarik kembali: token yang masih kamu miliki dihapus dan VIP berakhir.',
+        refundPass: 'Pengembalian dana ditangani toko tempatmu membeli. Tiket yang dananya dikembalikan ditarik kembali: hadiah premium yang belum kamu ambil ditutup, token premium yang masih kamu miliki dihapus, dan item serta gelar yang sudah kamu ambil tetap ada.',
         refundChips: 'Pengembalian dana ditangani toko. Pengembalian dana menarik kembali chip. Jika chip sudah dimainkan, saldomu bisa di bawah nol dan kamu tidak bisa duduk di meja mana pun sampai dilunasi. Setelah dua kali pengembalian dana, akun tidak lagi bisa membeli paket chip. Chip yang dibeli dalam 72 jam terakhir tidak bisa dipakai di meja teman.',
         complain: 'Pertanyaan atau keluhan: support@alazy.app. Di Turki kamu juga bisa mengajukannya ke komite arbitrase konsumen.',
         seller: 'Penjual',
@@ -709,7 +727,7 @@
         items: 'Papan nama dan punggung kartu VIP',
         monthly: (v, t) => t('shop.count', { n: v.n }) + ' setiap bulan',
         chips: v => chips(v.n) + ' per bulan, dibagi harian. Hari yang tidak kamu ambil hangus.',
-        pass: 'Tiket musim premium (segera hadir)',
+        pass: 'Tiket musim premium termasuk',
         subscribe: 'Berlangganan',
         restore: 'Pulihkan pembelian',
         manage: 'Kelola langganan',
@@ -721,12 +739,14 @@
         on: 'Selamat datang di VIP.',
         restored: 'Pembelianmu sudah terbaru.'
       },
+      sticker: v => 'Stiker ' + v.n,
       item: {
         'frame-brass': 'Cincin kuningan', 'frame-laurel': 'Karangan laurel', 'frame-kilim': 'Tepi kilim', 'frame-moon': 'Bulan sabit', 'frame-ember': 'Bara api', 'frame-royal': 'Emas kerajaan',
         'plate-oak': 'Kayu ek', 'plate-copper': 'Tembaga', 'plate-kilim': 'Kilim', 'plate-night': 'Malam', 'plate-gilt': 'Berlapis emas',
         'back-lattice': 'Kisi-kisi', 'back-emerald': 'Zamrud', 'back-amber': 'Amber', 'back-star': 'Bintang', 'back-sultan': 'Sultan',
         'felt-plum': 'Prem', 'felt-ink': 'Tengah malam', 'felt-copper': 'Tembaga', 'felt-teal': 'Hijau kebiruan', 'felt-kilim': 'Kilim',
-        'emo-cafe': 'Kedai kopi', 'emo-luck': 'Semoga beruntung', 'emo-cheek': 'Jail', 'frame-gold': 'Lingkar emas', 'plate-vip': 'Beludru', 'back-vip': 'Brokat'
+        'emo-cafe': 'Kedai kopi', 'emo-luck': 'Semoga beruntung', 'emo-cheek': 'Jail', 'frame-gold': 'Lingkar emas', 'plate-vip': 'Beludru', 'back-vip': 'Brokat',
+        'back-s1': 'Punggung kartu musim', 'frame-s1': 'Bingkai musim', 'felt-s1': 'Alas meja musim', 'emo-s1': 'Emote musim', 'plate-s1': 'Papan nama musim', 'gift-s1': 'Animasi hadiah musim'
       },
       emo: { tea: 'Teh', cezve: 'Teko kopi', baklava: 'Baklava', lamp: 'Lampu', eye: 'Mata jahat', clover: 'Semanggi', shoe: 'Tapal kuda', dice: 'Dadu', shades: 'Keren', flame: 'Api', zzz: 'Ngantuk', clap: 'Tepuk tangan' }
     },

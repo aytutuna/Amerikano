@@ -9,6 +9,7 @@ var Shop = (function () {
   let state = null;
   let prices = null;
   let vipProduct = null;
+  let passProduct = null;
   let rc = Promise.resolve('');
   let tab = '';
   let ask = '';
@@ -64,6 +65,14 @@ var Shop = (function () {
     const r = await plug().getProducts({ productIdentifiers: [Catalog.VIP], type: 'SUBSCRIPTION' });
     vipProduct = r.products.find(p => p.identifier === Catalog.VIP) || null;
     return vipProduct;
+  }
+
+  async function season() {
+    if (passProduct) return passProduct;
+    if (!live() || !await link()) return null;
+    const r = await plug().getProducts({ productIdentifiers: [Catalog.PASS], type: 'NON_SUBSCRIPTION' });
+    passProduct = r.products.find(p => p.identifier === Catalog.PASS) || null;
+    return passProduct;
   }
 
   function start() {
@@ -163,7 +172,7 @@ var Shop = (function () {
   function itemTile(item, draw) {
     const e = node('div', 'itile');
     e.appendChild(preview(item));
-    const name = t('shop.item.' + item.id);
+    const name = item.id.startsWith('stk-') ? t('shop.sticker', { n: item.id.slice(4) }) : t('shop.item.' + item.id);
     e.appendChild(node('b', 'inm', name));
     const bt = node('div', 'ibt');
     const done = () => { ask = ''; UI.redraw(); draw(); };
@@ -256,9 +265,9 @@ var Shop = (function () {
   function confirm(product) {
     const id = product.identifier;
     const chips = Catalog.chipsOf(id);
-    const name = chips ? t('shop.chipCount', { n: chips }) : id === Catalog.VIP ? t('shop.vip.name') : t('shop.count', { n: Catalog.amount(id) });
+    const name = chips ? t('shop.chipCount', { n: chips }) : id === Catalog.VIP ? t('shop.vip.name') : id === Catalog.PASS ? t('ps.pass') : t('shop.count', { n: Catalog.amount(id) });
     const body = node('div', 'sale');
-    for (const k of ['price', 'pay', 'now', chips ? 'refundChips' : 'refund', 'complain']) body.appendChild(node('p', '', t('shop.sheet.' + k, { name: name, price: product.priceString })));
+    for (const k of ['price', 'pay', 'now', chips ? 'refundChips' : id === Catalog.PASS ? 'refundPass' : 'refund', 'complain']) body.appendChild(node('p', '', t('shop.sheet.' + k, { name: name, price: product.priceString })));
     body.appendChild(node('p', '', t('shop.sheet.seller') + ': ' + SELLER));
     const lk = node('div', 'viplk');
     lk.appendChild(ext(I18n.sales() + '#info', t('shop.sheet.info')));
@@ -322,6 +331,14 @@ var Shop = (function () {
     draw();
   }
 
+  // the season pass, bought from the Today sheet through the same sheet and checks; msg is what the shop would show
+  async function buyPass(draw) {
+    const p = await season();
+    if (!p) return '';
+    await buy(p, draw, () => t('ps.held'));
+    return msg;
+  }
+
   const buyPack = (n, draw) => buy(prices[Catalog.product(n)], draw, () => t('shop.added', { n: n }));
 
   async function restore(draw) {
@@ -361,7 +378,7 @@ var Shop = (function () {
     for (const k of ['badge', 'frame', 'items']) list.appendChild(node('li', '', t('shop.vip.' + k)));
     list.appendChild(node('li', '', t('shop.vip.monthly', { n: Catalog.VIP_TOKENS })));
     if (state.vipChips && state.vipChips.open) list.appendChild(node('li', '', t('shop.vip.chips', { n: fmt(40000) })));
-    list.appendChild(node('li', 'soon', t('shop.vip.pass')));
+    list.appendChild(node('li', '', t('shop.vip.pass')));
     left.appendChild(list);
     card.appendChild(left);
 
@@ -466,7 +483,8 @@ var Shop = (function () {
         body.appendChild(note(t('shop.earn', { n: Catalog.MATCH, cap: Catalog.DAILY, got: state.earned })));
         body.appendChild(note(t('shop.rule')));
       } else {
-        for (const item of Catalog.ITEMS) if (item.slot === at) grid.appendChild(itemTile(item, draw));
+        // the pass's items are only claimed, so they show once they are owned
+        for (const item of Catalog.ITEMS) if (item.slot === at && (!item.pass || has(item.id))) grid.appendChild(itemTile(item, draw));
         body.appendChild(grid);
         if (at === 'emote') body.appendChild(note(t('shop.emoNote')));
       }
@@ -498,5 +516,5 @@ var Shop = (function () {
   // the extra emotes the player may use at a table
   const emotes = () => Catalog.ITEMS.filter(i => i.emotes && has(i.id)).flatMap(i => i.emotes);
 
-  return { open: open, start: start, collect: collect, chips: () => (state ? Promise.resolve(chipsOn()) : load().then(chipsOn)), vipChips: () => (state ? state.vipChips : null), emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
+  return { open: open, start: start, season: season, buyPass: buyPass, collect: collect, chips: () => (state ? Promise.resolve(chipsOn()) : load().then(chipsOn)), vipChips: () => (state ? state.vipChips : null), emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
 })();

@@ -592,8 +592,9 @@
 
     today: {
       title: '今天', btn: '今天',
-      tab: { missions: '任務', wheel: '轉盤' },
+      tab: { missions: '任務', wheel: '轉盤', pass: '賽季' },
       spin: '有一次免費轉動',
+      pass: '有賽季獎勵可領',
       done: v => '已完成 ' + v.n + '/3 個任務',
       loading: '載入中。',
       failed: '無法載入「今天」。請再試一次。'
@@ -652,6 +653,22 @@
       }
     },
 
+    ps: {
+      xp: '賽季經驗', free: '免費', prem: '進階',
+      tier: v => '第 ' + v.n + ' 級',
+      claimAll: '全部領取', claimed: '已領取', ready: '可領取', ahead: '尚未達到', locked: '僅限進階',
+      done: '獎勵已領取。',
+      window: '每月的獎勵可領取到下個月 7 日。',
+      prev: v => '上個月：' + v.n + ' 個待領取', now: '本月',
+      until: v => '請在 ' + v.date + ' 前領取',
+      pass: '進階賽季通行證',
+      line: '僅限本賽季一個月，不會自動續訂。',
+      buy: v => '以 ' + v.price + ' 購買',
+      vip: 'VIP 已包含', held: '進階通行證已生效',
+      failed: '無法載入賽季獎勵。請再試一次。',
+      title: { 1: '常客', 2: '老手', 3: '大師' }
+    },
+
     shop: {
       title: '商店',
       count: v => pl(v.n, { other: '#鑽石' }),
@@ -686,6 +703,7 @@
         pay: '確認訂單即表示你有付款的義務。',
         now: '商品立即送達。送達後，你撤銷這筆購買的權利即告終止。',
         refund: '退款由你購買所用的商店辦理。已退款的購買會被撤銷：你仍持有的鑽石會被收回，VIP 也隨之結束。',
+        refundPass: '退款由你購買所用的商店辦理。已退款的通行證會被撤銷：尚未領取的進階獎勵將關閉，你仍持有的進階鑽石會被收回，已領取的物品和稱號則保留。',
         refundChips: '退款由商店辦理。退款會收回籌碼。如果籌碼已經玩掉，你的餘額可能降到零以下，在還清之前不能坐上任何牌桌。退款兩次後，該帳號不再販售籌碼包。最近 72 小時內購買的籌碼不能用於好友牌桌。',
         complain: '疑問或投訴請聯絡 support@alazy.app。在土耳其，你還可以向消費者仲裁委員會申訴。',
         seller: '賣方',
@@ -711,7 +729,7 @@
         items: 'VIP 專屬名牌和牌背',
         monthly: (v, t) => '每月' + t('shop.count', { n: v.n }),
         chips: v => '每月' + chips(v.n) + '，按天發放。當天沒領就作廢。',
-        pass: '進階賽季通行證（即將推出）',
+        pass: '含進階賽季通行證',
         subscribe: '訂閱',
         restore: '還原購買',
         manage: '管理訂閱',
@@ -723,12 +741,14 @@
         on: '歡迎加入 VIP。',
         restored: '你的購買已是最新。'
       },
+      sticker: v => '貼圖 ' + v.n,
       item: {
         'frame-brass': '黃銅環', 'frame-laurel': '月桂冠', 'frame-kilim': '基里姆邊框', 'frame-moon': '彎月', 'frame-ember': '餘燼', 'frame-royal': '皇家金',
         'plate-oak': '橡木', 'plate-copper': '銅色', 'plate-kilim': '基里姆', 'plate-night': '夜色', 'plate-gilt': '鍍金',
         'back-lattice': '格紋', 'back-emerald': '祖母綠', 'back-amber': '琥珀', 'back-star': '星辰', 'back-sultan': '蘇丹',
         'felt-plum': '李紫', 'felt-ink': '午夜', 'felt-copper': '銅色', 'felt-teal': '青綠', 'felt-kilim': '基里姆',
-        'emo-cafe': '咖啡館', 'emo-luck': '好運', 'emo-cheek': '調皮', 'frame-gold': '金色光環', 'plate-vip': '天鵝絨', 'back-vip': '織錦'
+        'emo-cafe': '咖啡館', 'emo-luck': '好運', 'emo-cheek': '調皮', 'frame-gold': '金色光環', 'plate-vip': '天鵝絨', 'back-vip': '織錦',
+        'back-s1': '賽季牌背', 'frame-s1': '賽季頭像框', 'felt-s1': '賽季桌布', 'emo-s1': '賽季表情', 'plate-s1': '賽季名牌', 'gift-s1': '賽季禮物動畫'
       },
       emo: { tea: '茶', cezve: '咖啡壺', baklava: '果仁蜜餅', lamp: '神燈', eye: '藍眼睛', clover: '三葉草', shoe: '馬蹄鐵', dice: '骰子', shades: '酷', flame: '火焰', zzz: '睏了', clap: '鼓掌' }
     },

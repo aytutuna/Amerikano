@@ -48,6 +48,10 @@ var Today = (function () {
     b.appendChild(node('b', '', t('today.btn')));
     const dots = node('span', 'tdots');
     const say = [t('today.btn')];
+    if (d.pass) {
+      dots.appendChild(node('i', 'td pass'));
+      say.push(t('today.pass'));
+    }
     if (d.spin) {
       dots.appendChild(node('i', 'td spin'));
       say.push(t('today.spin'));
@@ -69,6 +73,8 @@ var Today = (function () {
     let msg = '';
     let spinning = false;
     let angle = 0;
+    let pass = null;
+    let price = null;
     const h = Sheet.open({ kind: 'bottom', tall: true, title: t('today.title'), body: body, onClose: done, actions: [{ label: t('close'), kind: 'primary' }] });
     const say = s => { document.getElementById('live').textContent = s; };
 
@@ -198,18 +204,177 @@ var Today = (function () {
       draw();
     }
 
+
+    // what a cell of the season track gives, as icon, amount and a word for the screen reader
+    function parts(track, tier, abs) {
+      const r = Catalog.PASS_TIERS[track][tier];
+      const out = [];
+      if (r.chips) out.push({ icon: 'i-chip', n: fmt(r.chips), say: t('pf.got', { n: fmt(r.chips) }) });
+      if (r.tokens) out.push({ icon: 'i-token', n: fmt(r.tokens), say: t('shop.count', { n: r.tokens }) });
+      if (r.item) {
+        const id = Catalog.passItem(abs, r.item);
+        const item = Catalog.item(id);
+        out.push({ icon: item.emotes ? 'e-' + item.emotes[0] : 'i-tier', say: id.startsWith('stk-') ? t('shop.sticker', { n: id.slice(4) }) : t('shop.item.' + id) });
+      }
+      if (r.title) out.push({ icon: 'i-badge', say: t('ps.title.' + r.title.slice(6)) });
+      return out;
+    }
+
+    async function claim(body) {
+      try {
+        pass = await Account.call('POST', '/api/pass/claim', Object.assign({ season: pass.season }, body));
+        msg = t('ps.done');
+        say(msg);
+      } catch (e) {
+        msg = t('ps.failed');
+        if (e.status === 409 || e.status === 403) await loadPass(pass.season);
+      }
+      Account.refresh().then(() => UI.redraw(), () => {});
+      draw();
+    }
+
+    function cell(track, tier) {
+      const have = Catalog.PASS_TIERS[track][tier];
+      const reached = tier <= pass.tier;
+      const done = pass.claimed[track].includes(tier);
+      const shut = track === 'prem' && !pass.premium;
+      const ready = !!have && reached && !done && !shut;
+      const c = node(ready ? 'button' : 'div', 'ps-c' + (ready ? ' ready' : '') + (done ? ' done' : '') + (shut && have ? ' shut' : '') + (reached ? '' : ' far'));
+      if (ready) {
+        c.type = 'button';
+        c.addEventListener('click', () => claim({ track: track, tier: tier }));
+      }
+      c.dataset.k = 'ps-' + track + '-' + tier;
+      c.appendChild(node('i', 'ps-t', String(tier)));
+      const list = have ? parts(track, tier, pass.season) : [];
+      const state = done ? t('ps.claimed') : ready ? t('ps.ready') : shut && have ? t('ps.locked') : !reached ? t('ps.ahead') : '';
+      c.setAttribute('aria-label', [t('ps.tier', { n: tier })].concat(list.map(x => x.say), state ? [state] : []).join(', '));
+      for (const x of list) {
+        const g = node('span', 'ps-g');
+        g.appendChild(Cards.icon(x.icon, x.n ? 'chip' : 'ps-ic'));
+        if (x.n) g.appendChild(node('b', '', x.n));
+        c.appendChild(g);
+      }
+      if (done) c.appendChild(Cards.icon('i-check', 'ic ok'));
+      else if (shut && have) c.appendChild(Cards.icon('i-lock', 'ic lk'));
+      return c;
+    }
+
+    function trackRow(k) {
+      const row = node('div', 'ps-row');
+      row.dataset.track = k;
+      for (let n = 1; n <= 30; n++) row.appendChild(cell(k, n));
+      return row;
+    }
+
+    function offer() {
+      const card = node('div', 'ps-card');
+      card.appendChild(node('h3', '', t('ps.pass')));
+      card.appendChild(node('p', 'note', t('ps.line')));
+      if (pass.vip) card.appendChild(node('b', 'ps-on', t('ps.vip')));
+      else if (pass.held) card.appendChild(node('b', 'ps-on', t('ps.held')));
+      else if (pass.offer && price) {
+        const b = node('button', 'btn primary', t('ps.buy', { price: price.priceString }));
+        b.type = 'button';
+        b.dataset.k = 'ps-buy';
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          const m = await Shop.buyPass(() => {});
+          await loadPass(pass.season);
+          msg = m || '';
+          Account.refresh().then(() => UI.redraw(), () => {});
+          draw();
+        });
+        card.appendChild(b);
+      }
+      return card;
+    }
+
+    function seasonTab() {
+      const box = node('div', 'ps-box');
+      if (!data.signed) {
+        const me = Account.me();
+        box.appendChild(node('p', 'note', t('signin.keep', { n: fmt(me.linkBonus || 0) })));
+        const b = node('button', 'btn primary', t('signin.keepTitle'));
+        b.type = 'button';
+        b.dataset.k = 'ps-sign';
+        b.addEventListener('click', () => UI.sign('keep', () => { data = null; draw(); first().then(draw); }));
+        box.appendChild(b);
+        return box;
+      }
+      if (!pass) {
+        box.appendChild(node('p', 'note', t('today.loading')));
+        return box;
+      }
+      const head = node('div', 'ps-head');
+      const d = new Date(Date.UTC(Math.floor(pass.season / 100), pass.season % 100 - 1, 1));
+      head.appendChild(node('b', '', d.toLocaleDateString(I18n.loc(), { month: 'long', year: 'numeric', timeZone: 'UTC' })));
+      const other = pass.cur ? pass.prev : { season: 0 };
+      if (other) {
+        const sw = node('button', 'btn quiet', pass.cur ? t('ps.prev', { n: other.waiting }) : t('ps.now'));
+        sw.type = 'button';
+        sw.dataset.k = 'ps-switch';
+        sw.addEventListener('click', () => { loadPass(other.season).then(draw); });
+        head.appendChild(sw);
+      }
+      box.appendChild(head);
+      const total = Catalog.PASS_XP * 30;
+      const bar = node('div', 'xpbar');
+      bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-label', t('ps.xp'));
+      bar.setAttribute('aria-valuemin', 0);
+      bar.setAttribute('aria-valuemax', total);
+      bar.setAttribute('aria-valuenow', Math.min(pass.xp, total));
+      const fill = node('i');
+      fill.style.width = Math.min(100, pass.xp / total * 100) + '%';
+      bar.appendChild(fill);
+      const xp = node('div', 'ps-xp');
+      xp.appendChild(bar);
+      xp.appendChild(node('span', 'ms-n', fmt(Math.min(pass.xp, total)) + ' / ' + fmt(total)));
+      box.appendChild(xp);
+      const scroll = node('div', 'ps-scroll');
+      for (const k of ['free', 'prem']) {
+        scroll.appendChild(node('h4', 'ps-h', t('ps.' + k)));
+        scroll.appendChild(trackRow(k));
+      }
+      box.appendChild(scroll);
+      const go = node('button', 'btn primary', t('ps.claimAll'));
+      go.type = 'button';
+      go.dataset.k = 'ps-all';
+      go.disabled = !pass.waiting;
+      go.addEventListener('click', () => claim({ all: 1 }));
+      box.appendChild(go);
+      box.appendChild(node('p', 'note', pass.cur ? t('ps.window') : t('ps.until', { date: new Date(pass.end - 1).toLocaleDateString(I18n.loc(), { dateStyle: 'medium', timeZone: 'UTC' }) })));
+      if (pass.cur) box.appendChild(offer());
+      return box;
+    }
+
+    async function loadPass(abs) {
+      try {
+        pass = await Account.call('GET', '/api/pass' + (abs ? '?season=' + abs : ''));
+        if (pass.offer && pass.signed && !pass.held) price = await Shop.season().catch(() => null);
+      } catch (e) {
+        msg = t('ps.failed');
+      }
+    }
+
     function draw() {
       if (!document.contains(body)) return;
       body.textContent = '';
       const list = node('div', 'tabs sub');
       list.setAttribute('role', 'tablist');
-      for (const k of ['missions', 'wheel']) {
+      for (const k of ['missions', 'wheel', 'pass']) {
         const b = node('button', 'tab', t('today.tab.' + k));
         b.type = 'button';
         b.dataset.k = 'today_' + k;
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', tab === k);
-        b.addEventListener('click', () => { tab = k; msg = ''; draw(); });
+        b.addEventListener('click', () => {
+          tab = k;
+          msg = '';
+          draw();
+          if (k === 'pass' && !pass && data && data.signed) loadPass().then(draw);
+        });
         list.appendChild(b);
       }
       body.appendChild(list);
@@ -220,7 +385,7 @@ var Today = (function () {
         m.dataset.k = 'msg';
         body.appendChild(m);
       }
-      body.appendChild(tab === 'missions' ? missions() : wheel());
+      body.appendChild(tab === 'missions' ? missions() : tab === 'wheel' ? wheel() : seasonTab());
     }
 
     async function load() {
@@ -231,8 +396,14 @@ var Today = (function () {
       }
     }
 
+    // the day's data, and the season track too when that tab was opened before the data came
+    async function first() {
+      await load();
+      if (data && tab === 'pass' && data.signed && !pass) await loadPass();
+    }
+
     draw();
-    load().then(() => {
+    first().then(() => {
       if (data) {
         seen(data.day, data.missions.rows.filter(r => r.paid).map(r => r.slot));
         if (data.chips !== Account.me().chips) Account.refresh().then(() => UI.redraw(), () => {});

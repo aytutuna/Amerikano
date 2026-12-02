@@ -590,8 +590,9 @@
 
     today: {
       title: '今日', btn: '今日',
-      tab: { missions: 'ミッション', wheel: 'ホイール' },
+      tab: { missions: 'ミッション', wheel: 'ホイール', pass: 'シーズン' },
       spin: '無料のスピンが使えます',
+      pass: 'シーズン報酬があります',
       done: v => '3つ中' + v.n + 'つのミッションを達成',
       loading: '読み込み中です。',
       failed: '「今日」を読み込めませんでした。もう一度お試しください。'
@@ -650,6 +651,22 @@
       }
     },
 
+    ps: {
+      xp: 'シーズンXP', free: '無料', prem: 'プレミアム',
+      tier: v => 'ティア' + v.n,
+      claimAll: 'まとめて受け取る', claimed: '受け取り済み', ready: '受け取れます', ahead: 'まだ届いていません', locked: 'プレミアム限定',
+      done: '報酬を受け取りました。',
+      window: '月ごとの報酬は、翌月7日まで受け取れます。',
+      prev: v => '先月：' + v.n + '件あり', now: '今月',
+      until: v => v.date + 'まで受け取れます',
+      pass: 'プレミアムシーズンパス',
+      line: '今シーズンの1か月間です。自動では更新されません。',
+      buy: v => v.price + 'で購入',
+      vip: 'VIPに含まれます', held: 'プレミアムパス有効',
+      failed: 'シーズンを読み込めませんでした。もう一度お試しください。',
+      title: { 1: '常連', 2: 'ベテラン', 3: '達人' }
+    },
+
     shop: {
       title: 'ショップ',
       count: v => pl(v.n, { other: '#トークン' }),
@@ -684,6 +701,7 @@
         pay: '注文を確定すると、支払いの義務が生じます。',
         now: '商品はすぐに届けられます。届いた時点で、購入を撤回する権利は終了します。',
         refund: '払い戻しは購入したストアが行います。払い戻された購入は取り消され、手元に残っているトークンは回収されてVIPは終了します。',
+        refundPass: '払い戻しは購入したストアが行います。払い戻されたパスは取り消され、未受け取りのプレミアム報酬は受け取れなくなり、手元に残っているプレミアムのトークンは回収されます。受け取り済みのアイテムと称号はそのまま残ります。',
         refundChips: '払い戻しはストアが行います。払い戻しではチップが回収されます。すでに使っていた場合は残高がゼロを下回ることがあり、返済されるまでどのテーブルにも着けません。2回払い戻すと、そのアカウントにはチップパックを販売しなくなります。過去72時間以内に購入したチップは、友だちテーブルでは使えません。',
         complain: 'ご質問・苦情はsupport@alazy.appへ。トルコでは消費者仲裁委員会にも申し立てできます。',
         seller: '販売者',
@@ -709,7 +727,7 @@
         items: 'VIP限定のネームプレートとカード裏',
         monthly: (v, t) => '毎月' + t('shop.count', { n: v.n }),
         chips: v => '毎月' + chips(v.n) + 'を、毎日の分割で受け取れます。受け取らなかった日の分は失効します。',
-        pass: 'プレミアムシーズンパス（近日公開）',
+        pass: 'プレミアムシーズンパス付き',
         subscribe: '登録する',
         restore: '購入を復元',
         manage: '登録を管理',
@@ -721,12 +739,14 @@
         on: 'VIPへようこそ。',
         restored: '購入内容は最新です。'
       },
+      sticker: v => 'ステッカー' + v.n,
       item: {
         'frame-brass': '真鍮の輪', 'frame-laurel': '月桂冠', 'frame-kilim': 'キリムの縁', 'frame-moon': '三日月', 'frame-ember': '燃えさし', 'frame-royal': 'ロイヤルゴールド',
         'plate-oak': 'オーク', 'plate-copper': '銅', 'plate-kilim': 'キリム', 'plate-night': '夜', 'plate-gilt': '金箔',
         'back-lattice': '格子', 'back-emerald': 'エメラルド', 'back-amber': '琥珀', 'back-star': '星', 'back-sultan': 'スルタン',
         'felt-plum': 'プラム', 'felt-ink': '真夜中', 'felt-copper': '銅', 'felt-teal': 'ティール', 'felt-kilim': 'キリム',
-        'emo-cafe': 'カフェ', 'emo-luck': '幸運', 'emo-cheek': 'お茶目', 'frame-gold': '金の光輪', 'plate-vip': 'ベルベット', 'back-vip': '金襴'
+        'emo-cafe': 'カフェ', 'emo-luck': '幸運', 'emo-cheek': 'お茶目', 'frame-gold': '金の光輪', 'plate-vip': 'ベルベット', 'back-vip': '金襴',
+        'back-s1': 'シーズンのカード裏', 'frame-s1': 'シーズンのフレーム', 'felt-s1': 'シーズンのフェルト', 'emo-s1': 'シーズンのエモート', 'plate-s1': 'シーズンのネームプレート', 'gift-s1': 'シーズンのギフト演出'
       },
       emo: { tea: 'お茶', cezve: 'コーヒーポット', baklava: 'バクラヴァ', lamp: 'ランプ', eye: '邪視', clover: 'クローバー', shoe: '蹄鉄', dice: 'サイコロ', shades: 'クール', flame: '炎', zzz: '眠い', clap: '拍手' }
     },

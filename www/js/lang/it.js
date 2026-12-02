@@ -593,8 +593,9 @@
 
     today: {
       title: 'Oggi', btn: 'Oggi',
-      tab: { missions: 'Missioni', wheel: 'Ruota' },
+      tab: { missions: 'Missioni', wheel: 'Ruota', pass: 'Stagione' },
       spin: 'Un giro gratuito è pronto',
+      pass: 'Ci sono premi di stagione',
       done: v => v.n + ' missioni su 3 completate',
       loading: 'Caricamento.',
       failed: 'Impossibile caricare Oggi. Riprova.'
@@ -653,6 +654,22 @@
       }
     },
 
+    ps: {
+      xp: 'XP di stagione', free: 'Gratis', prem: 'Premium',
+      tier: v => 'Livello ' + v.n,
+      claimAll: 'Ritira tutto', claimed: 'Ritirato', ready: 'Pronto da ritirare', ahead: 'Non ancora raggiunto', locked: 'Solo premium',
+      done: 'Premi ritirati.',
+      window: 'I premi di un mese si possono ritirare fino al 7 del mese successivo.',
+      prev: v => 'Mese scorso: ' + v.n + ' in attesa', now: 'Questo mese',
+      until: v => 'Ritira entro il ' + v.date,
+      pass: 'Pass stagionale premium',
+      line: 'Un mese, per questa stagione. Non si rinnova.',
+      buy: v => 'Acquista a ' + v.price,
+      vip: 'Incluso con il VIP', held: 'Pass premium attivo',
+      failed: 'Impossibile caricare la stagione. Riprova.',
+      title: { 1: 'Habitué', 2: 'Veterano', 3: 'Maestro' }
+    },
+
     shop: {
       title: 'Negozio',
       count: v => pl(v.n, { one: '# gemma', other: '# gemme' }),
@@ -687,6 +704,7 @@
         pay: 'Confermando l’ordine ti obblighi a pagare.',
         now: 'La consegna è immediata. Una volta arrivato, il tuo diritto di recesso dall’acquisto termina.',
         refund: 'I rimborsi sono gestiti dallo store in cui acquisti. Un acquisto rimborsato viene ritirato: le gemme che hai ancora vengono tolte e il VIP termina.',
+        refundPass: 'I rimborsi sono gestiti dallo store in cui acquisti. Un pass rimborsato viene ritirato: i premi premium che non hai ritirato si chiudono, le gemme premium che hai ancora vengono tolte, e gli oggetti e i titoli già ritirati restano.',
         refundChips: 'I rimborsi sono gestiti dallo store. Un rimborso ritira le fiches. Se le hai già giocate, il saldo può scendere sotto zero e non puoi sederti a nessun tavolo finché non è ripianato. Dopo due rimborsi, all’account non si vendono più pacchetti di fiches. Le fiches acquistate nelle ultime 72 ore non si possono usare ai tavoli tra amici.',
         complain: 'Domande o reclami: support@alazy.app. In Turchia puoi rivolgerti anche al comitato di arbitrato dei consumatori.',
         seller: 'Venditore',
@@ -712,7 +730,7 @@
         items: 'Targhetta e dorso carte VIP',
         monthly: (v, t) => t('shop.count', { n: v.n }) + ' ogni mese',
         chips: v => chips(v.n) + ' al mese, in consegne giornaliere. Il giorno che non ritiri è perso.',
-        pass: 'Pass stagionale premium (in arrivo)',
+        pass: 'Pass stagionale premium incluso',
         subscribe: 'Abbonati',
         restore: 'Ripristina acquisti',
         manage: 'Gestisci abbonamento',
@@ -724,12 +742,14 @@
         on: 'Benvenuto tra i VIP.',
         restored: 'I tuoi acquisti sono aggiornati.'
       },
+      sticker: v => 'Sticker ' + v.n,
       item: {
         'frame-brass': 'Anello d\'ottone', 'frame-laurel': 'Corona d\'alloro', 'frame-kilim': 'Bordo kilim', 'frame-moon': 'Luna crescente', 'frame-ember': 'Bagliore di brace', 'frame-royal': 'Oro reale',
         'plate-oak': 'Quercia', 'plate-copper': 'Rame', 'plate-kilim': 'Kilim', 'plate-night': 'Notte', 'plate-gilt': 'Dorato',
         'back-lattice': 'Traliccio', 'back-emerald': 'Smeraldo', 'back-amber': 'Ambra', 'back-star': 'Stella', 'back-sultan': 'Sultano',
         'felt-plum': 'Prugna', 'felt-ink': 'Mezzanotte', 'felt-copper': 'Rame', 'felt-teal': 'Verde acqua', 'felt-kilim': 'Kilim',
-        'emo-cafe': 'Caffè turco', 'emo-luck': 'Buona fortuna', 'emo-cheek': 'Birichino', 'frame-gold': 'Aureola dorata', 'plate-vip': 'Velluto', 'back-vip': 'Broccato'
+        'emo-cafe': 'Caffè turco', 'emo-luck': 'Buona fortuna', 'emo-cheek': 'Birichino', 'frame-gold': 'Aureola dorata', 'plate-vip': 'Velluto', 'back-vip': 'Broccato',
+        'back-s1': 'Dorso carte di stagione', 'frame-s1': 'Cornice di stagione', 'felt-s1': 'Panno di stagione', 'emo-s1': 'Emote di stagione', 'plate-s1': 'Targhetta di stagione', 'gift-s1': 'Animazione regalo di stagione'
       },
       emo: { tea: 'Tè', cezve: 'Caffettiera', baklava: 'Baklava', lamp: 'Lampada', eye: 'Malocchio', clover: 'Quadrifoglio', shoe: 'Ferro di cavallo', dice: 'Dado', shades: 'Cool', flame: 'Fuoco', zzz: 'Sonno', clap: 'Applausi' }
     },

@@ -442,7 +442,7 @@ var Social = (function () {
   }
 
   // the free emotes are named under chat, the bought ones under the shop
-  const emoName = k => t((Chat.EMO.includes(k) ? 'chat.emo.' : 'shop.emo.') + k);
+  const emoName = k => (/^st[0-9]+$/.test(k) ? t('shop.sticker', { n: k.slice(2) }) : t((Chat.EMO.includes(k) ? 'chat.emo.' : 'shop.emo.') + k));
 
   S.chat = () => {
     const body = node('div', 'form tray');

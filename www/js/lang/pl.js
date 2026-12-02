@@ -594,8 +594,9 @@
 
     today: {
       title: 'Dziś', btn: 'Dziś',
-      tab: { missions: 'Misje', wheel: 'Koło' },
+      tab: { missions: 'Misje', wheel: 'Koło', pass: 'Sezon' },
       spin: 'Darmowy obrót czeka',
+      pass: 'Czekają nagrody sezonu',
       done: v => 'Ukończone misje: ' + v.n + ' z 3',
       loading: 'Wczytywanie.',
       failed: 'Nie udało się wczytać ekranu Dziś. Spróbuj ponownie.'
@@ -654,6 +655,22 @@
       }
     },
 
+    ps: {
+      xp: 'XP sezonu', free: 'Darmowa', prem: 'Premium',
+      tier: v => 'Stopień ' + v.n,
+      claimAll: 'Odbierz wszystko', claimed: 'Odebrano', ready: 'Do odebrania', ahead: 'Jeszcze nie osiągnięto', locked: 'Tylko premium',
+      done: 'Nagrody odebrane.',
+      window: 'Nagrody z danego miesiąca można odbierać do 7. dnia następnego miesiąca.',
+      prev: v => 'Zeszły miesiąc: czeka ' + v.n, now: 'Ten miesiąc',
+      until: v => 'Odbierz do ' + v.date,
+      pass: 'Karnet sezonowy premium',
+      line: 'Jeden miesiąc, na ten sezon. Nie odnawia się.',
+      buy: v => 'Kup za ' + v.price,
+      vip: 'W cenie VIP-a', held: 'Karnet premium aktywny',
+      failed: 'Nie udało się wczytać ścieżki sezonu. Spróbuj ponownie.',
+      title: { 1: 'Stały bywalec', 2: 'Weteran', 3: 'Mistrz' }
+    },
+
     shop: {
       title: 'Sklep',
       count: v => pl(v.n, { one: '# klejnot', few: '# klejnoty', many: '# klejnotów', other: '# klejnotu' }),
@@ -688,6 +705,7 @@
         pay: 'Potwierdzając zamówienie, zobowiązujesz się do zapłaty.',
         now: 'Dostawa następuje od razu. Gdy zakup dotrze, wygasa twoje prawo do odstąpienia od umowy.',
         refund: 'Zwrotami zajmuje się sklep, w którym kupujesz. Zwrócony zakup jest cofany: klejnoty, które jeszcze masz, zostaną odebrane, a VIP się skończy.',
+        refundPass: 'Zwrotami zajmuje się sklep, w którym kupujesz. Zwrócony karnet jest cofany: nieodebrane nagrody premium zostają zamknięte, klejnoty premium, które jeszcze masz, zostaną odebrane, a odebrane przedmioty i tytuły zostają.',
         refundChips: 'Zwrotami zajmuje się sklep. Zwrot odbiera żetony. Jeśli zostały już rozegrane, saldo może spaść poniżej zera i nie usiądziesz przy żadnym stole, dopóki go nie wyrównasz. Po dwóch zwrotach konto nie może już kupować pakietów żetonów. Żetonów kupionych w ciągu ostatnich 72 godzin nie można używać przy stołach ze znajomymi.',
         complain: 'Pytania i reklamacje: support@alazy.app. W Turcji możesz też zwrócić się do komisji arbitrażowej ds. konsumentów.',
         seller: 'Sprzedawca',
@@ -713,7 +731,7 @@
         items: 'Tabliczka VIP i rewers kart',
         monthly: (v, t) => t('shop.count', { n: v.n }) + ' co miesiąc',
         chips: v => chips(v.n) + ' miesięcznie, w codziennych porcjach. Dzień, którego nie odbierzesz, przepada.',
-        pass: 'Karnet sezonowy premium (wkrótce)',
+        pass: 'Karnet sezonowy premium w zestawie',
         subscribe: 'Subskrybuj',
         restore: 'Przywróć zakupy',
         manage: 'Zarządzaj subskrypcją',
@@ -725,12 +743,14 @@
         on: 'Witamy w VIP.',
         restored: 'Twoje zakupy są aktualne.'
       },
+      sticker: v => 'Naklejka ' + v.n,
       item: {
         'frame-brass': 'Mosiężny pierścień', 'frame-laurel': 'Wieniec laurowy', 'frame-kilim': 'Obramowanie kilim', 'frame-moon': 'Półksiężyc', 'frame-ember': 'Żar', 'frame-royal': 'Królewskie złoto',
         'plate-oak': 'Dąb', 'plate-copper': 'Miedź', 'plate-kilim': 'Kilim', 'plate-night': 'Noc', 'plate-gilt': 'Złocenie',
         'back-lattice': 'Kratka', 'back-emerald': 'Szmaragd', 'back-amber': 'Bursztyn', 'back-star': 'Gwiazda', 'back-sultan': 'Sułtan',
         'felt-plum': 'Śliwka', 'felt-ink': 'Północ', 'felt-copper': 'Miedź', 'felt-teal': 'Morski', 'felt-kilim': 'Kilim',
-        'emo-cafe': 'Kawiarnia', 'emo-luck': 'Powodzenia', 'emo-cheek': 'Filuterny', 'frame-gold': 'Złota aureola', 'plate-vip': 'Aksamit', 'back-vip': 'Brokat'
+        'emo-cafe': 'Kawiarnia', 'emo-luck': 'Powodzenia', 'emo-cheek': 'Filuterny', 'frame-gold': 'Złota aureola', 'plate-vip': 'Aksamit', 'back-vip': 'Brokat',
+        'back-s1': 'Rewers kart sezonu', 'frame-s1': 'Ramka sezonu', 'felt-s1': 'Sukno sezonu', 'emo-s1': 'Emotki sezonu', 'plate-s1': 'Tabliczka sezonu', 'gift-s1': 'Animacja prezentu sezonu'
       },
       emo: { tea: 'Herbata', cezve: 'Dzbanek', baklava: 'Baklawa', lamp: 'Lampa', eye: 'Złe oko', clover: 'Koniczyna', shoe: 'Podkowa', dice: 'Kostka', shades: 'Cool', flame: 'Ogień', zzz: 'Śpiący', clap: 'Brawa' }
     },

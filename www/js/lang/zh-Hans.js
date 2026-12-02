@@ -592,8 +592,9 @@
 
     today: {
       title: '今天', btn: '今天',
-      tab: { missions: '任务', wheel: '转盘' },
+      tab: { missions: '任务', wheel: '转盘', pass: '赛季' },
       spin: '有一次免费转动',
+      pass: '有赛季奖励可领',
       done: v => '已完成 ' + v.n + '/3 个任务',
       loading: '加载中。',
       failed: '无法加载“今天”。请重试。'
@@ -652,6 +653,22 @@
       }
     },
 
+    ps: {
+      xp: '赛季经验', free: '免费', prem: '高级',
+      tier: v => '第 ' + v.n + ' 级',
+      claimAll: '全部领取', claimed: '已领取', ready: '可领取', ahead: '尚未达到', locked: '仅限高级',
+      done: '奖励已领取。',
+      window: '每月的奖励可领取到下个月 7 日。',
+      prev: v => '上个月：' + v.n + ' 个待领取', now: '本月',
+      until: v => '请在 ' + v.date + ' 前领取',
+      pass: '高级赛季通行证',
+      line: '仅限本赛季一个月，不会自动续期。',
+      buy: v => '以 ' + v.price + ' 购买',
+      vip: 'VIP 已包含', held: '高级通行证已生效',
+      failed: '无法加载赛季奖励。请重试。',
+      title: { 1: '常客', 2: '老手', 3: '大师' }
+    },
+
     shop: {
       title: '商店',
       count: v => pl(v.n, { other: '#钻石' }),
@@ -686,6 +703,7 @@
         pay: '确认订单即表示你有付款的义务。',
         now: '商品立即送达。送达后，你撤销这笔购买的权利即告终止。',
         refund: '退款由你购买所用的商店办理。已退款的购买会被撤销：你仍持有的钻石会被收回，VIP 也随之结束。',
+        refundPass: '退款由你购买所用的商店办理。已退款的通行证会被撤销：尚未领取的高级奖励将关闭，你仍持有的高级钻石会被收回，已领取的物品和称号则保留。',
         refundChips: '退款由商店办理。退款会收回金币。如果金币已经玩掉，你的余额可能降到零以下，在还清之前不能坐上任何牌桌。退款两次后，该账号不再出售金币包。最近 72 小时内购买的金币不能用于好友牌桌。',
         complain: '疑问或投诉请联系 support@alazy.app。在土耳其，你还可以向消费者仲裁委员会申诉。',
         seller: '卖方',
@@ -711,7 +729,7 @@
         items: 'VIP 专属名牌和牌背',
         monthly: (v, t) => '每月' + t('shop.count', { n: v.n }),
         chips: v => '每月' + chips(v.n) + '，按天发放。当天没领就作废。',
-        pass: '高级赛季通行证（即将推出）',
+        pass: '含高级赛季通行证',
         subscribe: '订阅',
         restore: '恢复购买',
         manage: '管理订阅',
@@ -723,12 +741,14 @@
         on: '欢迎加入 VIP。',
         restored: '你的购买已是最新。'
       },
+      sticker: v => '贴纸 ' + v.n,
       item: {
         'frame-brass': '黄铜环', 'frame-laurel': '月桂冠', 'frame-kilim': '基里姆边框', 'frame-moon': '弯月', 'frame-ember': '余烬', 'frame-royal': '皇家金',
         'plate-oak': '橡木', 'plate-copper': '铜色', 'plate-kilim': '基里姆', 'plate-night': '夜色', 'plate-gilt': '鎏金',
         'back-lattice': '格纹', 'back-emerald': '祖母绿', 'back-amber': '琥珀', 'back-star': '星辰', 'back-sultan': '苏丹',
         'felt-plum': '李紫', 'felt-ink': '午夜', 'felt-copper': '铜色', 'felt-teal': '青绿', 'felt-kilim': '基里姆',
-        'emo-cafe': '咖啡馆', 'emo-luck': '好运', 'emo-cheek': '调皮', 'frame-gold': '金色光环', 'plate-vip': '天鹅绒', 'back-vip': '织锦'
+        'emo-cafe': '咖啡馆', 'emo-luck': '好运', 'emo-cheek': '调皮', 'frame-gold': '金色光环', 'plate-vip': '天鹅绒', 'back-vip': '织锦',
+        'back-s1': '赛季牌背', 'frame-s1': '赛季头像框', 'felt-s1': '赛季桌布', 'emo-s1': '赛季表情', 'plate-s1': '赛季名牌', 'gift-s1': '赛季礼物动画'
       },
       emo: { tea: '茶', cezve: '咖啡壶', baklava: '果仁蜜饼', lamp: '神灯', eye: '蓝眼睛', clover: '三叶草', shoe: '马蹄铁', dice: '骰子', shades: '酷', flame: '火焰', zzz: '困了', clap: '鼓掌' }
     },

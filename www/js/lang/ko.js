@@ -593,8 +593,9 @@
 
     today: {
       title: '오늘', btn: '오늘',
-      tab: { missions: '미션', wheel: '휠' },
+      tab: { missions: '미션', wheel: '휠', pass: '시즌' },
       spin: '무료 스핀이 준비됐어요',
+      pass: '받을 시즌 보상이 있어요',
       done: v => '미션 3개 중 ' + v.n + '개 완료',
       loading: '불러오는 중이에요.',
       failed: '오늘 화면을 불러오지 못했어요. 다시 시도해 주세요.'
@@ -653,6 +654,22 @@
       }
     },
 
+    ps: {
+      xp: '시즌 XP', free: '무료', prem: '프리미엄',
+      tier: v => v.n + '단계',
+      claimAll: '모두 받기', claimed: '받음', ready: '받을 수 있어요', ahead: '아직 도달하지 못했어요', locked: '프리미엄 전용',
+      done: '보상을 받았어요.',
+      window: '한 달의 보상은 다음 달 7일까지 받을 수 있어요.',
+      prev: v => '지난달: ' + v.n + '개 대기 중', now: '이번 달',
+      until: v => v.date + '까지 받기',
+      pass: '프리미엄 시즌 패스',
+      line: '이번 시즌 한 달 동안 쓸 수 있어요. 자동으로 갱신되지 않아요.',
+      buy: v => v.price + '에 구매',
+      vip: 'VIP에 포함', held: '프리미엄 패스 사용 중',
+      failed: '시즌 보상을 불러오지 못했어요. 다시 시도해 주세요.',
+      title: { 1: '단골', 2: '베테랑', 3: '마스터' }
+    },
+
     shop: {
       title: '상점',
       count: v => pl(v.n, { other: '토큰 #개' }),
@@ -687,6 +704,7 @@
         pay: '주문을 확정하면 결제할 의무가 생겨요.',
         now: '구매한 상품은 바로 전달돼요. 전달되고 나면 구매를 철회할 권리가 끝나요.',
         refund: '환불은 구매한 스토어에서 처리해요. 환불된 구매는 취소되어, 아직 남아 있는 토큰은 회수되고 VIP는 종료돼요.',
+        refundPass: '환불은 구매한 스토어에서 처리해요. 환불된 패스는 취소되어, 아직 받지 않은 프리미엄 보상은 닫히고 남아 있는 프리미엄 토큰은 회수돼요. 이미 받은 아이템과 칭호는 그대로 남아요.',
         refundChips: '환불은 스토어에서 처리해요. 환불하면 칩이 회수돼요. 이미 칩을 썼다면 잔액이 0 아래로 내려갈 수 있고, 갚을 때까지 어떤 테이블에도 앉을 수 없어요. 환불이 두 번 있으면 그 계정에는 더 이상 칩 패키지를 판매하지 않아요. 최근 72시간 안에 산 칩은 친구 테이블에서 쓸 수 없어요.',
         complain: '문의와 불만은 support@alazy.app으로 보내 주세요. 튀르키예에서는 소비자 중재위원회에도 신청할 수 있어요.',
         seller: '판매자',
@@ -712,7 +730,7 @@
         items: 'VIP 이름판과 카드 뒷면',
         monthly: (v, t) => '매달 ' + t('shop.count', { n: v.n }),
         chips: v => '매달 ' + chips(v.n) + '를 하루씩 나눠 받아요. 받지 않은 날의 몫은 사라져요.',
-        pass: '프리미엄 시즌 패스 (곧 출시)',
+        pass: '프리미엄 시즌 패스 포함',
         subscribe: '구독하기',
         restore: '구매 복원',
         manage: '구독 관리',
@@ -724,12 +742,14 @@
         on: 'VIP가 된 걸 환영해요.',
         restored: '구매 내역이 최신이에요.'
       },
+      sticker: v => '스티커 ' + v.n,
       item: {
         'frame-brass': '놋쇠 고리', 'frame-laurel': '월계관', 'frame-kilim': '킬림 테두리', 'frame-moon': '초승달', 'frame-ember': '불씨', 'frame-royal': '로열 골드',
         'plate-oak': '참나무', 'plate-copper': '구리', 'plate-kilim': '킬림', 'plate-night': '밤', 'plate-gilt': '금박',
         'back-lattice': '격자', 'back-emerald': '에메랄드', 'back-amber': '호박색', 'back-star': '별', 'back-sultan': '술탄',
         'felt-plum': '자두', 'felt-ink': '한밤', 'felt-copper': '구리', 'felt-teal': '청록', 'felt-kilim': '킬림',
-        'emo-cafe': '찻집', 'emo-luck': '행운', 'emo-cheek': '장난꾸러기', 'frame-gold': '황금 후광', 'plate-vip': '벨벳', 'back-vip': '비단 문양'
+        'emo-cafe': '찻집', 'emo-luck': '행운', 'emo-cheek': '장난꾸러기', 'frame-gold': '황금 후광', 'plate-vip': '벨벳', 'back-vip': '비단 문양',
+        'back-s1': '시즌 카드 뒷면', 'frame-s1': '시즌 프레임', 'felt-s1': '시즌 펠트', 'emo-s1': '시즌 이모트', 'plate-s1': '시즌 이름표', 'gift-s1': '시즌 선물 애니메이션'
       },
       emo: { tea: '차', cezve: '체즈베', baklava: '바클라바', lamp: '램프', eye: '악마의 눈', clover: '클로버', shoe: '말굽', dice: '주사위', shades: '쿨', flame: '불꽃', zzz: '졸림', clap: '박수' }
     },

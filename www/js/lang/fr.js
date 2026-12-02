@@ -593,8 +593,9 @@
 
     today: {
       title: 'Aujourd’hui', btn: 'Aujourd’hui',
-      tab: { missions: 'Missions', wheel: 'Roue' },
+      tab: { missions: 'Missions', wheel: 'Roue', pass: 'Saison' },
       spin: 'Un tour gratuit est prêt',
+      pass: 'Des récompenses de saison t’attendent',
       done: v => v.n + ' missions sur 3 terminées',
       loading: 'Chargement.',
       failed: 'Impossible de charger Aujourd’hui. Réessaie.'
@@ -653,6 +654,22 @@
       }
     },
 
+    ps: {
+      xp: 'XP de saison', free: 'Gratuit', prem: 'Premium',
+      tier: v => 'Palier ' + v.n,
+      claimAll: 'Tout récupérer', claimed: 'Récupéré', ready: 'À récupérer', ahead: 'Pas encore atteint', locked: 'Premium seulement',
+      done: 'Récompenses récupérées.',
+      window: 'Les récompenses d’un mois peuvent être récupérées jusqu’au 7 du mois suivant.',
+      prev: v => 'Mois dernier : ' + v.n + ' en attente', now: 'Ce mois-ci',
+      until: v => 'À récupérer avant le ' + v.date,
+      pass: 'Pass de saison premium',
+      line: 'Un mois, pour cette saison. Il ne se renouvelle pas.',
+      buy: v => 'Acheter pour ' + v.price,
+      vip: 'Inclus avec le VIP', held: 'Pass premium actif',
+      failed: 'Impossible de charger la saison. Réessaie.',
+      title: { 1: 'Habitué', 2: 'Vétéran', 3: 'Maître' }
+    },
+
     shop: {
       title: 'Boutique',
       count: v => pl(v.n, { one: '# gemme', many: '# de gemmes', other: '# gemmes' }),
@@ -687,6 +704,7 @@
         pay: 'En confirmant la commande, tu t’engages à payer.',
         now: 'La livraison est immédiate. Une fois livré, ton droit de rétractation prend fin.',
         refund: 'Les remboursements sont gérés par la boutique où tu achètes. Un achat remboursé est repris : les gemmes qu’il te reste sont retirées et le VIP prend fin.',
+        refundPass: 'Les remboursements sont gérés par la boutique où tu achètes. Un pass remboursé est repris : les récompenses premium que tu n’as pas récupérées se ferment, les gemmes premium qu’il te reste sont retirées, et les objets et titres déjà récupérés restent.',
         refundChips: 'Les remboursements sont gérés par la boutique. Un remboursement reprend les jetons. Si tu les as déjà joués, ton solde peut passer sous zéro et tu ne peux t’asseoir à aucune table tant qu’il n’est pas remboursé. Après deux remboursements, le compte ne se voit plus vendre de packs de jetons. Les jetons achetés dans les dernières 72 heures ne peuvent pas servir aux tables d’amis.',
         complain: 'Questions ou réclamations : support@alazy.app. En Turquie, tu peux aussi saisir la commission d’arbitrage des consommateurs.',
         seller: 'Vendeur',
@@ -712,7 +730,7 @@
         items: 'Plaque VIP et dos de cartes VIP',
         monthly: (v, t) => t('shop.count', { n: v.n }) + ' chaque mois',
         chips: v => chips(v.n) + ' par mois, versés chaque jour. Un jour que tu ne prends pas est perdu.',
-        pass: 'Pass de saison premium (bientôt)',
+        pass: 'Pass de saison premium inclus',
         subscribe: 'S’abonner',
         restore: 'Restaurer les achats',
         manage: 'Gérer l’abonnement',
@@ -724,12 +742,14 @@
         on: 'Bienvenue chez les VIP.',
         restored: 'Tes achats sont à jour.'
       },
+      sticker: v => 'Sticker ' + v.n,
       item: {
         'frame-brass': 'Anneau en laiton', 'frame-laurel': 'Couronne de laurier', 'frame-kilim': 'Bordure kilim', 'frame-moon': 'Croissant de lune', 'frame-ember': 'Lueur de braise', 'frame-royal': 'Or royal',
         'plate-oak': 'Chêne', 'plate-copper': 'Cuivre', 'plate-kilim': 'Kilim', 'plate-night': 'Nuit', 'plate-gilt': 'Doré',
         'back-lattice': 'Treillis', 'back-emerald': 'Émeraude', 'back-amber': 'Ambre', 'back-star': 'Étoile', 'back-sultan': 'Sultan',
         'felt-plum': 'Prune', 'felt-ink': 'Minuit', 'felt-copper': 'Cuivre', 'felt-teal': 'Sarcelle', 'felt-kilim': 'Kilim',
-        'emo-cafe': 'Café', 'emo-luck': 'Bonne chance', 'emo-cheek': 'Coquin', 'frame-gold': 'Halo doré', 'plate-vip': 'Velours', 'back-vip': 'Brocart'
+        'emo-cafe': 'Café', 'emo-luck': 'Bonne chance', 'emo-cheek': 'Coquin', 'frame-gold': 'Halo doré', 'plate-vip': 'Velours', 'back-vip': 'Brocart',
+        'back-s1': 'Dos de carte de saison', 'frame-s1': 'Cadre de saison', 'felt-s1': 'Tapis de saison', 'emo-s1': 'Émotes de saison', 'plate-s1': 'Plaque de saison', 'gift-s1': 'Animation de cadeau de saison'
       },
       emo: { tea: 'Thé', cezve: 'Cafetière', baklava: 'Baklava', lamp: 'Lampe', eye: 'Mauvais œil', clover: 'Trèfle', shoe: 'Fer à cheval', dice: 'Dé', shades: 'Cool', flame: 'Feu', zzz: 'Sommeil', clap: 'Bravo' }
     },

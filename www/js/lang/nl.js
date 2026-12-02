@@ -594,8 +594,9 @@
 
     today: {
       title: 'Vandaag', btn: 'Vandaag',
-      tab: { missions: 'Missies', wheel: 'Rad' },
+      tab: { missions: 'Missies', wheel: 'Rad', pass: 'Seizoen' },
       spin: 'Een gratis draai staat klaar',
+      pass: 'Seizoensbeloningen wachten',
       done: v => v.n + ' van 3 missies gedaan',
       loading: 'Laden.',
       failed: 'Vandaag kon niet laden. Probeer het opnieuw.'
@@ -654,6 +655,22 @@
       }
     },
 
+    ps: {
+      xp: 'Seizoens-XP', free: 'Gratis', prem: 'Premium',
+      tier: v => 'Trap ' + v.n,
+      claimAll: 'Alles ophalen', claimed: 'Opgehaald', ready: 'Klaar om op te halen', ahead: 'Nog niet bereikt', locked: 'Alleen premium',
+      done: 'Beloningen opgehaald.',
+      window: 'De beloningen van een maand kun je ophalen tot de 7e van de volgende maand.',
+      prev: v => 'Vorige maand: ' + v.n + ' wachten', now: 'Deze maand',
+      until: v => 'Ophalen tot ' + v.date,
+      pass: 'Premium-seizoenspas',
+      line: 'Eén maand, voor dit seizoen. Hij wordt niet verlengd.',
+      buy: v => 'Kopen voor ' + v.price,
+      vip: 'Inbegrepen bij VIP', held: 'Premium-pas actief',
+      failed: 'Het seizoenspad kon niet laden. Probeer het opnieuw.',
+      title: { 1: 'Vaste klant', 2: 'Veteraan', 3: 'Meester' }
+    },
+
     shop: {
       title: 'Winkel',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),
@@ -688,6 +705,7 @@
         pay: 'Door de bestelling te bevestigen verplicht je je tot betaling.',
         now: 'Levering is direct. Zodra het binnen is, vervalt je herroepingsrecht voor de aankoop.',
         refund: 'Terugbetalingen worden afgehandeld door de winkel waar je koopt. Een terugbetaalde aankoop wordt teruggedraaid: tokens die je nog hebt worden weggehaald en VIP eindigt.',
+        refundPass: 'Terugbetalingen worden afgehandeld door de winkel waar je koopt. Een terugbetaalde pas wordt teruggedraaid: premiumbeloningen die je niet hebt opgehaald vervallen, premiumtokens die je nog hebt worden weggehaald, en items en titels die je al had opgehaald blijven.',
         refundChips: 'Terugbetalingen worden door de winkel afgehandeld. Een terugbetaling haalt de fiches terug. Heb je ze al gespeeld, dan kan je saldo onder nul komen en kun je aan geen enkele tafel zitten tot het is aangezuiverd. Na twee terugbetalingen worden aan het account geen fichepakketten meer verkocht. Fiches die in de afgelopen 72 uur zijn gekocht, kun je niet gebruiken aan vriendentafels.',
         complain: 'Vragen of klachten: support@alazy.app. In Turkije kun je je ook wenden tot het consumentenarbitragecomité.',
         seller: 'Verkoper',
@@ -713,7 +731,7 @@
         items: 'VIP-naamplaat en kaartrug',
         monthly: (v, t) => t('shop.count', { n: v.n }) + ' elke maand',
         chips: v => chips(v.n) + ' per maand, in dagelijkse porties. Een dag die je niet ophaalt, vervalt.',
-        pass: 'Premium-seizoenspas (binnenkort)',
+        pass: 'Premium-seizoenspas inbegrepen',
         subscribe: 'Abonneren',
         restore: 'Aankopen herstellen',
         manage: 'Abonnement beheren',
@@ -725,12 +743,14 @@
         on: 'Welkom bij VIP.',
         restored: 'Je aankopen zijn up-to-date.'
       },
+      sticker: v => 'Sticker ' + v.n,
       item: {
         'frame-brass': 'Messingring', 'frame-laurel': 'Lauwerkrans', 'frame-kilim': 'Kilimrand', 'frame-moon': 'Maansikkel', 'frame-ember': 'Gloeiende kolen', 'frame-royal': 'Koningsgoud',
         'plate-oak': 'Eiken', 'plate-copper': 'Koper', 'plate-kilim': 'Kilim', 'plate-night': 'Nacht', 'plate-gilt': 'Verguld',
         'back-lattice': 'Latwerk', 'back-emerald': 'Smaragd', 'back-amber': 'Amber', 'back-star': 'Ster', 'back-sultan': 'Sultan',
         'felt-plum': 'Pruim', 'felt-ink': 'Middernacht', 'felt-copper': 'Koper', 'felt-teal': 'Blauwgroen', 'felt-kilim': 'Kilim',
-        'emo-cafe': 'Koffiehuis', 'emo-luck': 'Veel geluk', 'emo-cheek': 'Brutaal', 'frame-gold': 'Gouden halo', 'plate-vip': 'Fluweel', 'back-vip': 'Brokaat'
+        'emo-cafe': 'Koffiehuis', 'emo-luck': 'Veel geluk', 'emo-cheek': 'Brutaal', 'frame-gold': 'Gouden halo', 'plate-vip': 'Fluweel', 'back-vip': 'Brokaat',
+        'back-s1': 'Seizoenskaartrug', 'frame-s1': 'Seizoensframe', 'felt-s1': 'Seizoensvilt', 'emo-s1': 'Seizoensemotes', 'plate-s1': 'Seizoensnaamplaatje', 'gift-s1': 'Seizoenscadeau-animatie'
       },
       emo: { tea: 'Thee', cezve: 'Koffiepot', baklava: 'Baklava', lamp: 'Lamp', eye: 'Boze oog', clover: 'Klaver', shoe: 'Hoefijzer', dice: 'Dobbelsteen', shades: 'Cool', flame: 'Vuur', zzz: 'Slaperig', clap: 'Applaus' }
     },

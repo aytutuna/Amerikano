@@ -584,8 +584,9 @@ var I18n = (function () {
 
     today: {
       title: 'Today', btn: 'Today',
-      tab: { missions: 'Missions', wheel: 'Wheel' },
+      tab: { missions: 'Missions', wheel: 'Wheel', pass: 'Season' },
       spin: 'A free spin is ready',
+      pass: 'Season rewards are waiting',
       done: v => v.n + ' of 3 missions done',
       loading: 'Loading.',
       failed: 'Today could not be loaded. Try again.'
@@ -644,6 +645,22 @@ var I18n = (function () {
       }
     },
 
+    ps: {
+      xp: 'Season XP', free: 'Free', prem: 'Premium',
+      tier: v => 'Tier ' + v.n,
+      claimAll: 'Claim all', claimed: 'Claimed', ready: 'Ready to claim', ahead: 'Not reached yet', locked: 'Premium only',
+      done: 'Rewards claimed.',
+      window: 'A month\'s rewards can be claimed until the 7th of the next month.',
+      prev: v => 'Last month: ' + v.n + ' waiting', now: 'This month',
+      until: v => 'Claim until ' + v.date,
+      pass: 'Premium season pass',
+      line: 'One month, for this season. It does not renew.',
+      buy: v => 'Buy for ' + v.price,
+      vip: 'Included with VIP', held: 'Premium pass active',
+      failed: 'The season track could not be loaded. Try again.',
+      title: { 1: 'Regular', 2: 'Veteran', 3: 'Master' }
+    },
+
     shop: {
       title: 'Shop',
       count: v => pl(v.n, { one: '# token', other: '# tokens' }),
@@ -678,6 +695,7 @@ var I18n = (function () {
         pay: 'Confirming the order obliges you to pay.',
         now: 'It is delivered at once. Once it has arrived, your right to withdraw from the purchase ends.',
         refund: 'Refunds are handled by the store you buy from. A refunded purchase is taken back: tokens you still hold are removed and VIP ends.',
+        refundPass: 'Refunds are handled by the store you buy from. A refunded pass is taken back: premium rewards you have not claimed close, premium tokens you still hold are removed, and items and titles you claimed stay.',
         refundChips: 'Refunds are handled by the store. A refund takes the chips back. If you have already played them, your balance can drop below zero and you cannot sit at any table until it is repaid. After two refunds, chip packs are no longer sold to the account. Chips bought in the last 72 hours cannot be used at friend tables.',
         complain: 'Questions or complaints: support@alazy.app. In Turkey you can also apply to the consumer arbitration committee.',
         seller: 'Seller',
@@ -703,7 +721,7 @@ var I18n = (function () {
         items: 'VIP name plate and card back',
         monthly: (v, t) => t('shop.count', { n: v.n }) + ' every month',
         chips: v => chips(v.n) + ' a month, in daily drops. A day you do not collect is lost.',
-        pass: 'Premium season pass (coming soon)',
+        pass: 'Premium season pass included',
         subscribe: 'Subscribe',
         restore: 'Restore purchases',
         manage: 'Manage subscription',
@@ -715,12 +733,14 @@ var I18n = (function () {
         on: 'Welcome to VIP.',
         restored: 'Your purchases are up to date.'
       },
+      sticker: v => 'Sticker ' + v.n,
       item: {
         'frame-brass': 'Brass ring', 'frame-laurel': 'Laurel wreath', 'frame-kilim': 'Kilim border', 'frame-moon': 'Crescent moon', 'frame-ember': 'Ember glow', 'frame-royal': 'Royal gold',
         'plate-oak': 'Oak', 'plate-copper': 'Copper', 'plate-kilim': 'Kilim', 'plate-night': 'Night', 'plate-gilt': 'Gilded',
         'back-lattice': 'Lattice', 'back-emerald': 'Emerald', 'back-amber': 'Amber', 'back-star': 'Star', 'back-sultan': 'Sultan',
         'felt-plum': 'Plum', 'felt-ink': 'Midnight', 'felt-copper': 'Copper', 'felt-teal': 'Teal', 'felt-kilim': 'Kilim',
-        'emo-cafe': 'Coffeehouse', 'emo-luck': 'Good luck', 'emo-cheek': 'Cheeky', 'frame-gold': 'Golden halo', 'plate-vip': 'Velvet', 'back-vip': 'Brocade'
+        'emo-cafe': 'Coffeehouse', 'emo-luck': 'Good luck', 'emo-cheek': 'Cheeky', 'frame-gold': 'Golden halo', 'plate-vip': 'Velvet', 'back-vip': 'Brocade',
+        'back-s1': 'Season card back', 'frame-s1': 'Season frame', 'felt-s1': 'Season felt', 'emo-s1': 'Season emotes', 'plate-s1': 'Season name plate', 'gift-s1': 'Season gift animation'
       },
       emo: { tea: 'Tea', cezve: 'Coffee pot', baklava: 'Baklava', lamp: 'Lamp', eye: 'Evil eye', clover: 'Clover', shoe: 'Horseshoe', dice: 'Dice', shades: 'Cool', flame: 'Fire', zzz: 'Sleepy', clap: 'Applause' }
     },
@@ -1400,8 +1420,9 @@ var I18n = (function () {
 
     today: {
       title: 'Bugün', btn: 'Bugün',
-      tab: { missions: 'Görevler', wheel: 'Çark' },
+      tab: { missions: 'Görevler', wheel: 'Çark', pass: 'Sezon' },
       spin: 'Ücretsiz çevirme hakkın hazır',
+      pass: 'Sezon ödülleri seni bekliyor',
       done: v => '3 görevden ' + v.n + ' tanesi tamam',
       loading: 'Yükleniyor.',
       failed: 'Bugün yüklenemedi. Tekrar dene.'
@@ -1460,6 +1481,22 @@ var I18n = (function () {
       }
     },
 
+    ps: {
+      xp: 'Sezon XP', free: 'Ücretsiz', prem: 'Premium',
+      tier: v => v.n + '. kademe',
+      claimAll: 'Hepsini al', claimed: 'Alındı', ready: 'Alınmaya hazır', ahead: 'Henüz ulaşılmadı', locked: 'Yalnızca premium',
+      done: 'Ödüller alındı.',
+      window: 'Bir ayın ödülleri, sonraki ayın 7\'sine kadar alınabilir.',
+      prev: v => 'Geçen ay: ' + v.n + ' bekliyor', now: 'Bu ay',
+      until: v => v.date + ' tarihine kadar al',
+      pass: 'Premium sezon kartı',
+      line: 'Bir ay, bu sezon için. Yenilenmez.',
+      buy: v => v.price + ' karşılığında al',
+      vip: 'VIP ile dahil', held: 'Premium kart etkin',
+      failed: 'Sezon yolu yüklenemedi. Tekrar dene.',
+      title: { 1: 'Müdavim', 2: 'Kıdemli', 3: 'Usta' }
+    },
+
     shop: {
       title: 'Mağaza',
       count: v => pl(v.n, { other: '# jeton' }),
@@ -1494,6 +1531,7 @@ var I18n = (function () {
         pay: 'Siparişi onaylamak, ödeme yükümlülüğü doğurur.',
         now: 'Hemen teslim edilir. Teslim edildikten sonra cayma hakkın sona erer.',
         refund: 'İadeleri satın aldığın mağaza yapar. İade edilen alım geri alınır: elinde kalan jetonlar silinir ve VIP sona erer.',
+        refundPass: 'İadeleri satın aldığın mağaza yapar. İade edilen kart geri alınır: henüz almadığın premium ödüller kapanır, elinde kalan premium jetonlar silinir; aldığın eşyalar ve unvanlar sende kalır.',
         refundChips: 'İadeleri mağaza yapar. İade, çipleri geri alır. Çipleri oynadıysan bakiyen sıfırın altına inebilir ve borç ödenene kadar hiçbir masaya oturamazsın. İki iadeden sonra hesaba çip paketi satılmaz. Son 72 saatte alınan çipler arkadaş masalarında kullanılamaz.',
         complain: 'Soru ve şikâyetler için: support@alazy.app. Türkiye’de ayrıca Tüketici Hakem Heyeti’ne başvurabilirsin.',
         seller: 'Satıcı',
@@ -1519,7 +1557,7 @@ var I18n = (function () {
         items: 'VIP isim levhası ve kart arkası',
         monthly: (v, t) => t('shop.count', { n: v.n }) + ' her ay',
         chips: v => 'Ayda ' + v.n + ' çip, günlük paylar hâlinde. Almadığın gün boşa gider.',
-        pass: 'Premium sezon kartı (yakında)',
+        pass: 'Premium sezon kartı dahil',
         subscribe: 'Abone ol',
         restore: 'Satın alımları geri yükle',
         manage: 'Aboneliği yönet',
@@ -1531,12 +1569,14 @@ var I18n = (function () {
         on: 'VIP’e hoş geldin.',
         restored: 'Satın alımların güncel.'
       },
+      sticker: v => 'Çıkartma ' + v.n,
       item: {
         'frame-brass': 'Pirinç halka', 'frame-laurel': 'Defne çelengi', 'frame-kilim': 'Kilim kenar', 'frame-moon': 'Hilal', 'frame-ember': 'Kor', 'frame-royal': 'Sultan altını',
         'plate-oak': 'Meşe', 'plate-copper': 'Bakır', 'plate-kilim': 'Kilim', 'plate-night': 'Gece', 'plate-gilt': 'Yaldız',
         'back-lattice': 'Kafes', 'back-emerald': 'Zümrüt', 'back-amber': 'Kehribar', 'back-star': 'Yıldız', 'back-sultan': 'Sultan',
         'felt-plum': 'Erik', 'felt-ink': 'Gece mavisi', 'felt-copper': 'Bakır', 'felt-teal': 'Petrol', 'felt-kilim': 'Kilim',
-        'emo-cafe': 'Kahvehane', 'emo-luck': 'Şans', 'emo-cheek': 'Cilveli', 'frame-gold': 'Altın hale', 'plate-vip': 'Kadife', 'back-vip': 'Brokar'
+        'emo-cafe': 'Kahvehane', 'emo-luck': 'Şans', 'emo-cheek': 'Cilveli', 'frame-gold': 'Altın hale', 'plate-vip': 'Kadife', 'back-vip': 'Brokar',
+        'back-s1': 'Sezon kart arkası', 'frame-s1': 'Sezon çerçevesi', 'felt-s1': 'Sezon çuhası', 'emo-s1': 'Sezon ifadeleri', 'plate-s1': 'Sezon isim plakası', 'gift-s1': 'Sezon hediye animasyonu'
       },
       emo: { tea: 'Çay', cezve: 'Cezve', baklava: 'Baklava', lamp: 'Lamba', eye: 'Nazar', clover: 'Yonca', shoe: 'Nal', dice: 'Zar', shades: 'Havalı', flame: 'Ateş', zzz: 'Uykulu', clap: 'Alkış' }
     },
