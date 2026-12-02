@@ -124,7 +124,7 @@ var Table = (function () {
     const e = Cards.node('div', 'seat');
     e.setAttribute('role', 'group');
     e.dataset.p = i;
-    e.innerHTML = '<span class="hf" aria-hidden="true"><i class="fc"></i><i class="fc"></i></span><span class="av" aria-hidden="true"><svg class="rg" viewBox="0 0 68 68"><circle class="rt" cx="34" cy="34" r="32.5"/><circle class="rf" cx="34" cy="34" r="32.5" transform="rotate(-90 34 34)"/></svg><span class="pf"></span><i class="cnt"></i><em class="lv"></em><b class="vipb" hidden>VIP</b></span><span class="si" aria-hidden="true"><span class="nm"></span><span class="sb"><span class="sc"></span><span class="bk"></span></span><span class="tw"></span></span><button class="tap" type="button"></button>';
+    e.innerHTML = '<span class="hf" aria-hidden="true"><i class="fc"></i><i class="fc"></i></span><span class="av" aria-hidden="true"><svg class="rg" viewBox="0 0 68 68"><circle class="rt" cx="34" cy="34" r="32.5"/><circle class="rf" cx="34" cy="34" r="32.5" transform="rotate(-90 34 34)"/></svg><span class="pf"></span><i class="aw"></i><i class="cnt"></i><em class="lv"></em><b class="vipb" hidden>VIP</b></span><span class="si" aria-hidden="true"><span class="nm"></span><span class="sb"><span class="sc"></span><span class="bk"></span></span><span class="tw"></span></span><button class="tap" type="button"></button>';
     e.querySelector('.av').appendChild(Cards.icon('i-check', 'ok'));
     e.querySelector('.bk').appendChild(Cards.icon('i-chip', 'chip'));
     e.querySelector('.bk').appendChild(document.createTextNode(''));
@@ -186,7 +186,8 @@ var Table = (function () {
       tap.hidden = !App.online();
       tap.setAttribute('aria-label', t('pc.title') + ': ' + p.name);
       e.classList.toggle('away', !!p.away);
-      e.querySelector('.tw').textContent = p.away ? t('away') : i && !App.online() ? t('start.botTag') : '';
+      e.querySelector('.aw').textContent = p.away ? t('away') : '';
+      e.querySelector('.tw').textContent = !p.away && i && !App.online() ? t('start.botTag') : '';
       e.setAttribute('aria-label', t('seat', { name: p.name, n: p.hand.length, turn: turn, opened: p.opened, score: p.score, away: p.away }));
     }
     for (const [i, e] of seatEls) {
@@ -324,12 +325,15 @@ var Table = (function () {
     const status = $('status');
     status.textContent = v.status;
     const bar = $('idle').hidden ? status : $('idle');
+    $('stage').style.setProperty('--ith', !$('idle').hidden && $('idle').offsetHeight ? $('idle').offsetHeight + 16 * Stage.u + 'px' : '0px');
     game.style.setProperty('--sth', bar.textContent && bar.offsetHeight ? bar.offsetHeight + 6 * Stage.u + 'px' : '0px');
     // the melds start below the lowest plate at the top, which grows with a long name
     const top = game.getBoundingClientRect().top;
     let low = 0;
     for (const si of game.querySelectorAll('.seat[data-at=t] .si, .seat[data-at=tl] .si, .seat[data-at=tr] .si')) low = Math.max(low, si.getBoundingClientRect().bottom - top);
     game.style.setProperty('--stt', low ? low + 4 * Stage.u + 'px' : '0px');
+    // the empty-table note takes the box's layout while it shows, so it goes before anything is measured
+    $('nomelds').textContent = st.melds.length ? '' : t('noMelds');
     const avail = mlist.clientWidth - 16;
     const mw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mw')) || 36;
     const cap = Math.max(30, Math.round(mw * .75));

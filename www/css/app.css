@@ -166,8 +166,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .bk { display: inline-flex; align-items: center; gap: calc(4 * var(--u)); }
 .tw { font-weight: 700; font-size: calc(14 * var(--r)); color: var(--madder); }
 .seat.away .sb { grid-column: 1 / -1; }
-/* the away tag lies over the picture so the plate keeps its height */
-.seat.away .tw { position: absolute; top: calc(46 * var(--u)); left: 50%; transform: translateX(-50%); z-index: 5; padding: calc(1 * var(--u)) calc(8 * var(--u)); border-radius: calc(9 * var(--u)); background: #3a2412; color: var(--cream); white-space: nowrap; }
+/* the away tag lies over the foot of the picture, under the level badge, so the plate keeps its height */
+.aw { position: absolute; left: 50%; bottom: calc(2 * var(--u)); z-index: 2; transform: translateX(-50%); padding: calc(1 * var(--u)) calc(8 * var(--u)); border-radius: calc(9 * var(--u)); background: #3a2412; color: var(--cream); font: 700 calc(14 * var(--r))/1.2 'Alegreya Sans', sans-serif; font-style: normal; white-space: nowrap; }
+.aw:empty { display: none; }
 .tw:empty, .sc:empty { display: none; }
 .si:has(.tw:empty) .sb { grid-column: 1 / -1; }
 #mine .si { width: auto; }
@@ -202,7 +203,8 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .plus .ic { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
 #nomelds { padding: 0 calc(6 * var(--u)); text-align: center; font-weight: 700; font-size: calc(16.5 * var(--r)); color: rgba(217, 232, 221, .75); }
 #nomelds:empty { display: none; }
-#melds:has(#nomelds:not(:empty)) { display: grid; place-items: center; mask-image: none; }
+#melds:has(#nomelds:not(:empty)) { display: flex; flex-direction: column; justify-content: center; align-items: center; mask-image: none; }
+#melds:has(#nomelds:not(:empty)) #mlist { display: none; }
 
 #piles { position: absolute; z-index: 3; left: calc(146 * var(--u)); top: calc(124 * var(--u)); display: flex; gap: calc(14 * var(--u)); }
 .pile { position: relative; flex: none; width: var(--pw); height: calc(var(--pw) * 1.3833); padding: 0; background: none; border: 0; border-radius: calc(5 * var(--u)); }
@@ -292,7 +294,7 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .sw.tasks .hint { position: absolute; top: calc(14 * var(--u)); right: calc(22 * var(--u)); max-width: 50%; margin: 0; text-align: end; }
 .sw.tasks .sh-title { font-size: calc(19.5 * var(--r)); }
 .sw.tasks .sh-body { margin-bottom: 0; }
-.sw.claim .sheet { inset: auto calc(256 * var(--u)) calc(140 * var(--u)) auto; width: calc(290 * var(--u)); height: auto; max-height: calc(210 * var(--u)); overflow-y: auto; margin: 0; padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); display: grid; grid-template-columns: minmax(0, 1fr) calc(84 * var(--u)); column-gap: calc(12 * var(--u)); align-content: center; }
+.sw.claim .sheet { inset: auto calc(256 * var(--u)) calc(140 * var(--u) + var(--ith, 0px)) auto; width: calc(290 * var(--u)); height: auto; max-height: min(calc(210 * var(--u)), calc(100% - 150 * var(--u) - var(--ith, 0px))); overflow-y: auto; margin: 0; padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); display: grid; grid-template-columns: minmax(0, 1fr) calc(84 * var(--u)); column-gap: calc(12 * var(--u)); align-content: center; }
 .sw.claim .sh-head { grid-area: 1 / 1; padding: calc(2 * var(--u)) 0 calc(2 * var(--u)); margin-bottom: calc(2 * var(--u)); border: 0; }
 .sw.claim .sh-title { font-size: calc(17.5 * var(--r)); line-height: 1.15; }
 .sw.claim .sh-body { grid-area: 2 / 1; margin-bottom: calc(6 * var(--u)); }

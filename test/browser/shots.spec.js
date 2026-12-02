@@ -218,7 +218,7 @@ for (const scale of [1, 1.2, 1.3]) {
 
 // what is wrong with the table on screen: parts that overlap, plates and bubbles that leave the stage
 function tableProblems(o) {
-  const box = e => { const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; };
+  const box = e => { const r = e && e.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
   const meet = (a, b) => a && b && a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5;
   const u = Stage.u;
   const stage = box(document.getElementById('stage'));
@@ -268,20 +268,31 @@ function tableProblems(o) {
     if (si.scrollWidth > si.clientWidth + 1) out.push('plate content wider than the plate: ' + name);
     for (const other of seats) if (other !== seat && meet(r, box(other.querySelector('.av')))) out.push('plate over another picture: ' + name);
     for (const c of si.querySelectorAll('*')) {
-      // the away tag lies over the picture on purpose, and has its own check below
-      if (c.classList.contains('tw') && seat.classList.contains('away')) continue;
       const q = box(c);
       if (q && (!inside(q) || q.right > r.right + 1 || q.left < r.left - 1)) out.push('plate content outside: ' + name + ' > ' + c.className);
     }
-    const tag = box(seat.querySelector('.tw'));
+    const tag = box(seat.querySelector('.aw'));
     if (tag && !inside(tag)) out.push('tag outside the stage: ' + name);
+    // the level badge stays on top of the away tag
+    const lv = seat.querySelector('.lv');
+    if (tag && box(lv)) {
+      const l = box(lv);
+      const hit = document.elementFromPoint(l.left + l.width / 2, l.top + l.height / 2);
+      if (hit !== lv) out.push('level badge under ' + (hit ? hit.className : 'nothing') + ': ' + name);
+    }
+  }
+  const claim = box(document.querySelector('.sw.claim .sheet'));
+  if (idle && claim) {
+    if (meet(idle, claim)) out.push('away note under the claim sheet');
+    if (claim.top < stage.top - .5) out.push('claim sheet above the stage');
   }
   if (idle) {
     for (const seat of seats) if (meet(idle, box(seat.querySelector('.av')))) out.push('away note over a picture');
     if (meet(idle, box(document.getElementById('tinfo')))) out.push('away note over the task box');
     if (!inside(idle)) out.push('away note outside the stage');
   }
-  for (const b of document.querySelectorAll('.bub')) {
+  // the claim sheet's own layer takes the hit test, so bubbles are judged without it
+  for (const b of o && o.noBubbles ? [] : document.querySelectorAll('.bub')) {
     const r = box(b);
     if (!r) continue;
     if (!inside(r)) out.push('bubble outside the stage');
@@ -317,6 +328,8 @@ const spots = [
   { name: '4 seats, three players opened', n: 4, openers: [1, 2, 3], row: true },
   { name: '5 seats, three opened, top-left seat away', n: 5, away: [0, 2], openers: [1, 3, 4], row: true },
   { name: '4 seats, German, top seat away, away note', n: 4, lang: 'de', away: [2], openers: [1, 3], idle: true, tight: true },
+  { name: '4 seats, Indonesian, own seat away', n: 4, lang: 'id', away: [0, 3] },
+  { name: '4 seats, away note under a claim sheet', n: 4, idle: true, claim: true },
 ];
 const stages = [
   { name: 'iPhone 17', scale: 1 },
@@ -339,7 +352,7 @@ for (const st of stages) {
       await page.locator('.sheet .tk').first().click();
       await expect(page.locator('.sw')).toHaveCount(0);
       await expect(page.locator('#status')).not.toBeEmpty();
-      await page.evaluate(({ away, openers, n, idle }) => {
+      await page.evaluate(({ away, openers, n, idle, claim }) => {
         const st = App.state();
         for (const i of away || []) st.players[i].away = true;
         let k = 0;
@@ -362,11 +375,16 @@ for (const st of stages) {
           document.getElementById('idle').firstChild.textContent = 'You were away for a while. Tap to come back.';
           window.dispatchEvent(new Event('resize'));
         }
-      }, { away: sp.away, openers: sp.openers, n: sp.n, idle: sp.idle });
+        if (claim) {
+          const body = document.createElement('div');
+          body.textContent = 'Take the card or pass.';
+          Sheet.open({ kind: 'claim', modal: false, dismiss: false, title: 'Take the card?', body: body, actions: [{ label: 'Take', kind: 'primary', fn: () => {} }, { label: 'Pass', kind: 'plain', fn: () => {} }] });
+        }
+      }, { away: sp.away, openers: sp.openers, n: sp.n, idle: sp.idle, claim: sp.claim });
       await expect(page.locator('.bub')).toBeVisible();
       await page.waitForTimeout(300);
       // the 30u meld row is asked for at text 1; at 1.3 on the short stage the status leaves no room for it
-      expect(await page.evaluate(tableProblems, { row: !!sp.row && st.scale === 1 })).toEqual([]);
+      expect(await page.evaluate(tableProblems, { row: !!sp.row && st.scale === 1, noBubbles: !!sp.claim })).toEqual([]);
     });
   }
 }
@@ -420,4 +438,41 @@ test('melds of two opened players stay readable on an iPhone 17 and at 844 x 390
   await page.evaluate(() => { const id = App.state().players[0].hand[0].id; App.tapCard(id); App.tapCard(id); });
   await page.waitForTimeout(300);
   expect(await page.evaluate(tableProblems, { row: true })).toEqual([]);
+});
+
+test('the first meld laid on an empty table runs left to right inside the box', async ({ page }) => {
+  await iphone17(page, 1);
+  await page.evaluate(() => App.newMatch({ players: 4, games: 4, level: 'relaxed' }));
+  await expect(page.locator('#hand .rc').first()).toBeVisible();
+  await page.locator('.sheet .tk').first().click();
+  await expect(page.locator('.sw')).toHaveCount(0);
+  await expect(page.locator('#nomelds')).not.toBeEmpty();
+  // a bot lays its first meld: the box has shown the empty-table note until this render
+  await page.evaluate(() => {
+    const st = App.state();
+    st.players[1].opened = true;
+    st.melds.push({ id: st.mid++, t: 'set', cards: [0, 1, 2, 3].map(i => Game.CARDS[i]), owner: 1 });
+    App.tapCard(st.players[0].hand[0].id);
+    App.tapCard(st.players[0].hand[0].id);
+  });
+  const look = () => page.evaluate(() => {
+    const box = document.getElementById('melds').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('.meld .mc')].map(c => c.getBoundingClientRect());
+    return {
+      ordered: cards.every((c, i) => !i || c.left > cards[i - 1].left),
+      inside: cards.every(c => c.left >= box.left - 1 && c.right <= box.right + 1),
+      step: parseFloat(getComputedStyle(document.querySelector('.meld')).getPropertyValue('--st')),
+      count: cards.length,
+    };
+  });
+  await page.waitForTimeout(300);
+  for (const when of ['after the first render', 'after a re-layout']) {
+    const m = await look();
+    expect(m.count, when).toBe(4);
+    expect(m.step, 'step ' + when).toBeGreaterThan(0);
+    expect(m.ordered, 'left to right ' + when).toBe(true);
+    expect(m.inside, 'inside the box ' + when).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await page.waitForTimeout(200);
+  }
 });
