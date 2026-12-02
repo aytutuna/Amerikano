@@ -1,5 +1,7 @@
 import Catalog from '../../www/js/catalog.js';
+import { seasonKey } from './rewards.js';
 import { agesOf, adultOf } from './age.js';
+import { hasPass, seatStmt, seatsBack, seatsReturn } from './pass.js';
 import { verify, denied, placed, player, grantTokens, credit, takeBack, worn, isVip, rcBase, signedIn, json, fail } from './account.js';
 
 const DAY = 86400000;
@@ -101,9 +103,7 @@ async function view(env, id) {
   });
 }
 
-// The season pass is not offered while the admin setting is 0; a pass runs to the end of its month, and VIP holds it through its paid months.
-export const hasPass = (p, now = Date.now()) => p.pass_until > now || isVip(p, now);
-
+// The season pass is not offered while the admin setting is 0
 async function passView(env, p) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'pass'").first();
   return { offer: !!row && row.value === '1', until: p.pass_until > Date.now() ? p.pass_until : 0, held: hasPass(p) };
@@ -135,6 +135,9 @@ async function buy(db, p, request) {
   const item = Catalog.item((await body(request)).item);
   if (!item) return fail('item');
   if (item.vip) return fail('vip', 403);
+  // the pass's items are only claimed, and an item with no price would cost nothing
+  if (item.pass) return fail('pass', 403);
+  if (!(item.price > 0)) return fail('item');
   if (await owns(db, p.id, item.id)) return fail('owned', 409);
   if (!await grantTokens(db, p.id, -item.price, 'buy', 'buy:' + p.id + ':' + item.id)) return fail('broke', 409);
   await db.prepare('INSERT OR IGNORE INTO owned (player, item, at) VALUES (?, ?, ?)').bind(p.id, item.id, Date.now()).run();
@@ -244,7 +247,7 @@ async function take(env, id, product, tx, o) {
   const row = rowStmt(db, id, product, tx, tokens, until, o);
   const post = [db.prepare('UPDATE purchases SET country = ?1 WHERE tx = ?2 AND country IS NULL AND ?1 IS NOT NULL').bind(countryOf(o.country), tx)];
   if (vip) post.push(db.prepare('UPDATE players SET vip_until = MAX(vip_until, ?1) WHERE id = ?2 AND ?1 > 0 AND EXISTS (SELECT 1 FROM purchases WHERE tx = ?3 AND player = ?2 AND refunded = 0)').bind(until, id, tx));
-  if (pass) post.push(db.prepare('UPDATE players SET pass_until = MAX(coalesce(pass_until, 0), ?1) WHERE id = ?2 AND EXISTS (SELECT 1 FROM purchases WHERE tx = ?3 AND player = ?2 AND refunded = 0)').bind(until, id, tx));
+  if (pass) post.push(db.prepare('UPDATE players SET pass_until = MAX(coalesce(pass_until, 0), ?1) WHERE id = ?2 AND EXISTS (SELECT 1 FROM purchases WHERE tx = ?3 AND player = ?2 AND refunded = 0)').bind(until, id, tx), seatStmt(db, id, seasonKey(until - 1), tx));
   const given = tokens > 0 && await db.prepare('SELECT 1 FROM token_log WHERE ref = ?').bind('rc:' + tx).first();
   if (tokens > 0 && !given) await grantTokens(db, id, tokens, 'purchase', 'rc:' + tx, undefined, { env: envOf(o.env), pre: [row], guard: 'EXISTS (SELECT 1 FROM purchases WHERE tx = ? AND player = ? AND refunded = 0)', args: [tx, id], post: post });
   else await db.batch([row, ...post]);
@@ -304,6 +307,7 @@ async function refund(db, tx, id, product, until) {
 
 // A refunded pass ends the pass it gave, unless another pass bought in the same month still stands
 async function passBack(db, r) {
+  await seatsBack(db, r, 'buy', r.until - 1, r.until);
   await db.prepare('UPDATE players SET pass_until = NULL WHERE id = ?1 AND pass_until = ?2 AND NOT EXISTS (SELECT 1 FROM purchases WHERE player = ?1 AND product = ?3 AND refunded = 0 AND until = ?2 AND tx <> ?4)').bind(r.player, r.until, Catalog.PASS, r.tx).run();
 }
 
@@ -373,6 +377,8 @@ async function vipBack(db, r) {
   const sub = r.orig || r.tx;
   const prev = await db.prepare('SELECT max(until) AS u FROM purchases WHERE product = ?1 AND coalesce(orig, tx) = ?2 AND tx <> ?3 AND until < ?4').bind(Catalog.VIP, sub, r.tx, r.until).first();
   const { results } = await db.prepare("SELECT d.player, coalesce(sum(l.delta), 0) AS total FROM vip_drops d JOIN chip_log l ON l.player = d.player AND l.ref = 'vip:' || d.day WHERE d.sub = ?1 AND d.day * ?4 >= ?2 AND d.day * ?4 < ?3 GROUP BY d.player").bind(sub, prev && prev.u || 0, r.until, DAY).all();
+  // the premium right of the months this one covered goes with it
+  await seatsBack(db, r, 'vip', prev && prev.u || r.at, r.until);
   for (const t of results) {
     if (!(t.total > 0)) continue;
     await takeBack(db, t.player, t.total, vipRef(r), {
@@ -418,6 +424,7 @@ async function reverse(env, tx) {
   if (r.product === Catalog.VIP && r.until > Date.now()) await extend(db, r.player, r.until);
   if (r.product === Catalog.PASS && r.until > Date.now()) await db.prepare('UPDATE players SET pass_until = MAX(coalesce(pass_until, 0), ?1) WHERE id = ?2').bind(r.until, r.player).run();
   await db.prepare('UPDATE purchases SET refunded = 0, cycles = cycles + 1 WHERE tx = ? AND refunded = 1').bind(tx).run();
+  if (r.product === Catalog.PASS) await seatsReturn(db, r);
 }
 
 // A chip refund that was reversed: the pack counts again, the chips come back (the debt is repaid first) and the refund is not counted.

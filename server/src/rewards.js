@@ -1,5 +1,6 @@
 import { setting } from './admin.js';
 import { signedIn, fail, json, credit, creditStmts, grantTokens, verify, denied, player } from './account.js';
+import { hasPass, passView, passClaim, passWaiting } from './pass.js';
 import { achCheck, achFriends, achievements, ACH_FRIEND_MATCHES } from './ach.js';
 
 const DAY = 86400000;
@@ -100,6 +101,8 @@ export async function progress(db, ev, again) {
       stmts.push(
         db.prepare('INSERT INTO pass_xp (player, season, xp) SELECT ?1, ?2, ?3 WHERE ' + open.replace('?', '?4') + ' ON CONFLICT (player, season) DO UPDATE SET xp = xp + ?3').bind(p.id, c.season, ev.xp, ref),
         db.prepare('UPDATE league_member SET xp = xp + ?, matches = matches + 1, last_at = ? WHERE week = ? AND who = ? AND ' + open).bind(ev.xp, now, c.week, p.id, ref));
+      // a player who holds the pass or VIP has the month's premium right from the first match counted in it
+      if (hasPass(p, now)) stmts.push(db.prepare('INSERT OR IGNORE INTO pass_seat (player, season, src) SELECT ?, ?, ? WHERE ' + open).bind(p.id, c.season, p.pass_until > now ? 'buy' : 'vip', ref));
     }
   }
   stmts.push(db.prepare('INSERT OR IGNORE INTO ev_done (ref, at) VALUES (?, ?)').bind(ref, now));
@@ -217,7 +220,7 @@ export async function dots(db, p) {
   const paid = (await setting(db, 'missions')) !== '0'
     ? (await db.prepare('SELECT slot FROM mission WHERE player = ? AND day = ? AND paid = 1').bind(p.id, c.day).all()).results.map(r => [r.slot, PAY[r.slot]])
     : [];
-  return { spin: spin, done: done, day: c.day, paid: paid };
+  return { spin: spin, done: done, day: c.day, paid: paid, pass: await passWaiting(db, p, c) };
 }
 
 async function today(db, p) {
@@ -236,7 +239,7 @@ async function today(db, p) {
     chips: now.chips, tokens: now.tokens, signed: signed, day: c.day,
     missions: { on: on, rows: rows.map(r => Object.assign(r, { chips: PAY[r.slot], xp: signed ? PASS_XP : 0 })) },
     wheel: { on: (await setting(db, 'wheel')) !== '0', free: !(await wheelRow(db, p.id, c.day, 'free')), odds: SLICES },
-    pass: { season: Math.abs(c.season), xp: xp ? xp.xp : 0 }
+    pass: { season: Math.abs(c.season), xp: xp ? xp.xp : 0, waiting: await passWaiting(db, p, c) }
   });
 }
 
@@ -246,6 +249,8 @@ export async function rewards(request, env) {
   if (!p) return denied(env.DB, request);
   if (path === '/api/today' && request.method === 'GET') return today(env.DB, p);
   if (path === '/api/achievements' && request.method === 'GET') return achievements(request, env);
+  if (path === '/api/pass' && request.method === 'GET') return passView(env.DB, p, await clock(env.DB, p), Number(new URL(request.url).searchParams.get('season')));
+  if (path === '/api/pass/claim' && request.method === 'POST') return passClaim(env, p, request, await clock(env.DB, p));
   if (path === '/api/wheel' && request.method === 'GET') return wheelView(env.DB, p);
   if (path === '/api/wheel/spin' && request.method === 'POST') return spin(env, p, request);
   return fail('none', 404);
