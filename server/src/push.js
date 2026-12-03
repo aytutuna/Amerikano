@@ -6,6 +6,7 @@ import { rollup } from './stats.js';
 import { setting } from './admin.js';
 import { digest } from './mail.js';
 import { weekOf, oldSeason } from './rewards.js';
+import { leagueClose, PRIZE } from './league.js';
 import { dayTotals } from './flow.js';
 import { notHeld, pairs } from './friend.js';
 import more from './text.js';
@@ -45,7 +46,9 @@ export const TEXT = {
     accept: v => ['New friend', Names.text(v.seed, 'en') + ' accepted your friend request.'],
     dm: v => ['New message', Names.text(v.seed, 'en') + ' sent you a message.'],
     daily: v => ['Daily bonus', 'Your daily bonus of ' + v.n.toLocaleString('en') + ' chips is ready.'],
-    week: v => ['Weekly leaderboard', 'You won ' + v.won.toLocaleString('en') + ' chips last week and finished #' + v.rank + '.']
+    week: v => ['Weekly leaderboard', 'You won ' + v.won.toLocaleString('en') + ' chips last week and finished #' + v.rank + '.'],
+    league: v => ['Weekly league', 'You finished #' + v.rank + ' of ' + v.size + ' in ' + ['Bronze', 'Silver', 'Gold', 'Diamond'][v.tier] + ' league.'],
+    leaguePrize: v => ['Weekly league', 'You finished #' + v.rank + ' of ' + v.size + ' in ' + ['Bronze', 'Silver', 'Gold', 'Diamond'][v.tier] + ' league and won ' + v.prize.toLocaleString('en') + ' chips.']
   },
   tr: {
     invite: v => ['Masa daveti', Names.text(v.seed, 'tr') + ' seni bir masaya davet etti.'],
@@ -53,7 +56,9 @@ export const TEXT = {
     accept: v => ['Yeni arkadaş', Names.text(v.seed, 'tr') + ' arkadaşlık isteğini kabul etti.'],
     dm: v => ['Yeni mesaj', Names.text(v.seed, 'tr') + ' sana bir mesaj gönderdi.'],
     daily: v => ['Günlük bonus', v.n.toLocaleString('tr') + ' çiplik günlük bonusun hazır.'],
-    week: v => ['Haftalık sıralama', 'Geçen hafta ' + v.won.toLocaleString('tr') + ' çip kazandın ve sıralamada ' + v.rank + '. oldun.']
+    week: v => ['Haftalık sıralama', 'Geçen hafta ' + v.won.toLocaleString('tr') + ' çip kazandın ve sıralamada ' + v.rank + '. oldun.'],
+    league: v => ['Haftalık lig', ['Bronz', 'Gümüş', 'Altın', 'Elmas'][v.tier] + ' ligde ' + v.size + ' oyuncu arasında ' + v.rank + '. oldun.'],
+    leaguePrize: v => ['Haftalık lig', ['Bronz', 'Gümüş', 'Altın', 'Elmas'][v.tier] + ' ligde ' + v.size + ' oyuncu arasında ' + v.rank + '. oldun ve ' + v.prize.toLocaleString('tr') + ' çip kazandın.']
   }
 };
 Object.assign(TEXT, more);
@@ -67,7 +72,7 @@ async function sign(alg, key, head, claims) {
 }
 
 // a cron run hands its budget to the senders through env; a push sent for a request has none
-const spend = env => { if (env.bud) env.bud.left--; };
+export const spend = env => { if (env.bud) env.bud.left--; };
 
 const drop = (env, token) => {
   spend(env);
@@ -189,9 +194,10 @@ function asleep(now, tz) {
 export async function send(env, ds, k, v) {
   const spec = KIND[k];
   const tap = spec.tap(v);
+  const key = v.league ? (v.prize ? 'leaguePrize' : 'league') : k;
   const done = await Promise.all(ds.map(async d => {
     try {
-      return await (d.kind === 'apns' ? viaApns : viaFcm)(env, d, ((TEXT[d.lang] || {})[k] || TEXT.en[k])(v), tap, spec.ttl);
+      return await (d.kind === 'apns' ? viaApns : viaFcm)(env, d, ((TEXT[d.lang] || {})[key] || TEXT.en[key])(v), tap, spec.ttl);
     } catch (e) {
       return false;
     }
@@ -255,13 +261,18 @@ const fin = (a, w) => 'CASE WHEN ' + a + 'week = ' + w + ' THEN ' + a + 'week_wo
 async function weeklies(env, now) {
   const last = week(now) - 1;
   const z = zone(now, 10, 5) + ' AND (' + Math.floor(now) + ' - tz * 60000) / ' + DAY + ' % 7 = 4 AND (' + Math.floor(now) + ' - 4 * ' + DAY + ') / ' + 7 * DAY + ' = (' + Math.floor(now) + ' - tz * 60000 - 4 * ' + DAY + ') / ' + 7 * DAY;
+  // a closed league result of that week: the group of a real league in which the player was ranked
+  const lg = '(SELECT m.group_id FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = players.id AND m.week = ?1 AND g.closed = 1 AND g.test = 0 AND m.matches >= 5)';
+  const ahead = '(SELECT count(*) + 1 FROM league_member m JOIN league_member o ON o.group_id = m.group_id WHERE m.who = players.id AND m.week = ?1 AND o.matches >= 5 AND (o.xp > m.xp OR (o.xp = m.xp AND (o.last_at < m.last_at OR (o.last_at = m.last_at AND o.who < m.who)))) AND ' + notHeld('o.who') + ' AND o.who NOT IN (SELECT id FROM players WHERE banned = 1))';
   const sql = 'UPDATE players SET week_sent = ?1 WHERE id IN (SELECT id FROM players WHERE id IN (SELECT player FROM devices WHERE ' + z +
-    ') AND push_on = 1 AND push_week = 1 AND week_sent < ?1 AND ' + fin('', '?1') + ' > 0 AND ' + notHeld('id') + ' ORDER BY week_sent LIMIT ?2) RETURNING id, ' + fin('', '?1') +
+    ') AND push_on = 1 AND push_week = 1 AND week_sent < ?1 AND (' + fin('', '?1') + ' > 0 OR ' + lg + ' IS NOT NULL) AND ' + notHeld('id') + ' ORDER BY week_sent LIMIT ?2) RETURNING id, ' + fin('', '?1') +
     ' AS won, (SELECT count(*) FROM players q WHERE q.week = ?1 AND q.week_won > ' + fin('players.', '?1') + ' AND ' + notHeld('q.id') +
     ') + (SELECT count(*) FROM players q WHERE q.prev_week = ?1 AND q.prev_won > ' + fin('players.', '?1') + ' AND ' + notHeld('q.id') +
     ') + (SELECT count(*) FROM personas q WHERE q.week = ?1 AND q.week_won > ' + fin('players.', '?1') +
-    ') + (SELECT count(*) FROM personas q WHERE q.prev_week = ?1 AND q.prev_won > ' + fin('players.', '?1') + ') + 1 AS place';
-  await serve(env, 'week', 'week_sent', n => env.DB.prepare(sql).bind(last, n), z, p => ({ won: p.won, rank: p.place }));
+    ') + (SELECT count(*) FROM personas q WHERE q.prev_week = ?1 AND q.prev_won > ' + fin('players.', '?1') + ') + 1 AS place, ' +
+    lg + ' AS lg, (SELECT tier FROM league_group WHERE id = ' + lg + ') AS ltier, (SELECT count(*) FROM league_member WHERE group_id = ' + lg + ' AND ' + notHeld('who') + ' AND who NOT IN (SELECT id FROM players WHERE banned = 1)) AS lsize, ' + ahead + ' AS lrank';
+  // the league text when the player has a result in a closed league, the chips text when they do not
+  await serve(env, 'week', 'week_sent', n => env.DB.prepare(sql).bind(last, n), z, p => p.lg ? { league: 1, tier: p.ltier, size: p.lsize, rank: p.lrank, prize: PRIZE[p.ltier][p.lrank - 1] || 0 } : { won: p.won, rank: p.place });
 }
 
 // the hourly jobs run on the first tick of the hour only
@@ -323,7 +334,7 @@ export async function cron(env, now) {
   const keys = !!(env.APNS_KEY && env.APNS_KEY_ID) || !!(env.FCM_KEY && env.FCM_PROJECT);
   // weeklies first, as they only have work on Mondays; one failing job does not stop the others. The daily push is tried on
   // every tick, so a crowd that does not fit one run is served by the next within its window.
-  const jobs = hourly(now) ? [rollup, dayTotals, simulate, decline, pairs, cleanup, digest, ...keys ? [weeklies] : []] : [];
+  const jobs = hourly(now) ? [rollup, dayTotals, simulate, decline, pairs, cleanup, digest, leagueClose, ...keys ? [weeklies] : []] : [];
   if (keys) jobs.push(dailies);
   for (const job of jobs) {
     try {

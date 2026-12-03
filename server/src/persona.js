@@ -134,5 +134,9 @@ export async function payoff(db, id, pay, add) {
 
 // a tournament prize, on top of what the match already added
 export function grant(db, id, n) {
-  return db.prepare('UPDATE personas SET chips = chips + ? WHERE id = ?').bind(n, id).run();
+  return grantStmt(db, id, n).run();
+}
+
+export function grantStmt(db, id, n) {
+  return db.prepare('UPDATE personas SET chips = chips + ? WHERE id = ?').bind(n, id);
 }

@@ -2,6 +2,7 @@ import { setting } from './admin.js';
 import { signedIn, fail, json, credit, creditStmts, grantTokens, verify, denied, player } from './account.js';
 import { hasPass, passView, passClaim, passWaiting } from './pass.js';
 import { achCheck, achFriends, achievements, ACH_FRIEND_MATCHES } from './ach.js';
+import { joinLeague, leagueView } from './league.js';
 
 const DAY = 86400000;
 
@@ -88,6 +89,14 @@ export async function progress(db, ev, again) {
   if (missions) await ensureMissions(db, p, c.day);
   const open = 'NOT EXISTS (SELECT 1 FROM ev_done WHERE ref = ?)';
   const mission = (key, n) => n > 0 && db.prepare('UPDATE mission SET have = MIN(have + ?, need) WHERE player = ? AND day = ? AND key = ? AND ' + open).bind(n, p.id, c.day, key, ref);
+  // in its own step, so a failed join can never undo the counts below or hold up the payout
+  if (signed && !ev.cup && (await setting(db, 'leagues')) !== '0') {
+    try {
+      await joinLeague(db, p, c, now);
+    } catch (e) {
+      console.error('league join', p.id, e);
+    }
+  }
   const stmts = [];
   if (ev.cup) {
     if (missions) stmts.push(mission('final', 1));
@@ -251,6 +260,7 @@ export async function rewards(request, env) {
   if (path === '/api/achievements' && request.method === 'GET') return achievements(request, env);
   if (path === '/api/pass' && request.method === 'GET') return passView(env.DB, p, await clock(env.DB, p), Number(new URL(request.url).searchParams.get('season')));
   if (path === '/api/pass/claim' && request.method === 'POST') return passClaim(env, p, request, await clock(env.DB, p));
+  if (path === '/api/league' && request.method === 'GET') return leagueView(env, p, await clock(env.DB, p));
   if (path === '/api/wheel' && request.method === 'GET') return wheelView(env.DB, p);
   if (path === '/api/wheel/spin' && request.method === 'POST') return spin(env, p, request);
   return fail('none', 404);

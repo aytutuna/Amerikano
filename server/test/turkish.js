@@ -76,7 +76,7 @@ const SHOP = {
 
 (async () => {
   const { TEXT } = await import(pathToFileURL(path.join(root, 'server/src/push.js')).href);
-  const v = { seed: 7, n: 1300, won: 5000, rank: 3 };
+  const v = { seed: 7, n: 1300, won: 5000, rank: 3, tier: 1, size: 30, prize: 3000 };
   for (const [lang, t] of Object.entries(TEXT)) {
     const spaced = !/^(ar|hi|ja|ko|zh)/.test(lang);
     const re = SHOP[lang] && new RegExp((spaced ? '(?<!\\p{L})' : '') + '(?:' + SHOP[lang] + ')', 'iu');

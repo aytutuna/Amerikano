@@ -3,6 +3,7 @@ import { verify, denied, who, worn, isVip, json, fail, levelAt, signedIn } from 
 import { setting } from './admin.js';
 import { notHeld, onHold } from './friend.js';
 import { achCheck } from './ach.js';
+import { personaXp } from './league.js';
 import Catalog from '../../www/js/catalog.js';
 
 const DAY = 86400000;
@@ -20,7 +21,12 @@ export function won(db, id, n) {
 
 // a computer player's week, the same turnover as a player's: chips won and xp earned at public tables and in tournaments
 export function personaWeek(db, id, n, xp) {
-  return db.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, week_won = CASE WHEN week = ?1 THEN week_won + ?2 ELSE ?2 END, week_xp = CASE WHEN week = ?1 THEN week_xp + ?3 ELSE ?3 END, week = ?1 WHERE id = ?4').bind(week(), n, xp, id).run();
+  const w = week();
+  // the xp goes first: it reads the week the persona was last in, which the second statement then moves on
+  return db.batch([
+    ...xp ? personaXp(db, id, xp, w, Date.now()) : [],
+    db.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, week_won = CASE WHEN week = ?1 THEN week_won + ?2 ELSE ?2 END, week = ?1 WHERE id = ?3').bind(w, n, id)
+  ]);
 }
 
 // how a stands to b: block (a blocked b), blocked (b blocked a), friend, sent (a asked), got (b asked), none; a guest on either side has no friends
@@ -185,7 +191,7 @@ export async function simulate(env, now) {
   if (!results.length) return;
   // the games, wins, profile xp and the week's xp move together, so a card never shows more matches than its xp pays for; a match
   // pays as a real one does (40, 30 more for a win, 5 for each first finish), so every total stays a multiple of 5 and no board shows a fixed step. A persona that was taken for a table meanwhile is skipped.
-  const stmts = results.map(q => {
+  const stmts = results.flatMap(q => {
     const games = Math.floor(rate.xp * q.factor / Catalog.matchXp() + Math.random());
     // 40 is 10 xp for each of the 4 games a table plays (room.js); a match has one winner and the 4 first finishes are shared by the seats
     let wins = 0;
@@ -196,12 +202,13 @@ export async function simulate(env, now) {
       for (let f = 0; f < 4; f++) if (Math.random() < 0.25) gain += 5;
     }
     gain += wins * 30;
-    return env.DB.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, ' +
-      'week_won = CASE WHEN week = ?1 THEN week_won ELSE 0 END + ?2, week_xp = CASE WHEN week = ?1 THEN week_xp ELSE 0 END + ?3, ' +
+    // the week's xp goes first, as in personaWeek
+    return [...personaXp(env.DB, q.id, gain, w, now, now - 3 * 3600000), env.DB.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, ' +
+      'week_won = CASE WHEN week = ?1 THEN week_won ELSE 0 END + ?2, ' +
       'games = games + ?4, wins = wins + ?5, xp = xp + ?3, level = max(level, ?6), week = ?1 WHERE id = ?7 AND (busy IS NULL OR busy_at < ?8)')
-      .bind(w, Math.floor(rate.won * q.factor * jitter()), gain, games, wins, levelAt(q.xp + gain), q.id, now - 3 * 3600000);
+      .bind(w, Math.floor(rate.won * q.factor * jitter()), gain, games, wins, levelAt(q.xp + gain), q.id, now - 3 * 3600000)];
   });
-  for (let i = 0; i < stmts.length; i += 200) await env.DB.batch(stmts.slice(i, i + 200));
+  for (let i = 0; i < stmts.length; i += 198) await env.DB.batch(stmts.slice(i, i + 198));
 }
 
 // the requests to computer players whose time has come are dropped, as a person declining would
