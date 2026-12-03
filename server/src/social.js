@@ -25,7 +25,7 @@ export function personaWeek(db, id, n, xp) {
   // the xp goes first: it reads the week the persona was last in, which the second statement then moves on
   return db.batch([
     ...xp ? personaXp(db, id, xp, w, Date.now()) : [],
-    db.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, week_won = CASE WHEN week = ?1 THEN week_won + ?2 ELSE ?2 END, week = ?1 WHERE id = ?3').bind(w, n, id)
+    db.prepare('UPDATE personas SET prev_week = CASE WHEN week = ?1 THEN prev_week ELSE week END, prev_won = CASE WHEN week = ?1 THEN prev_won ELSE week_won END, week_won = CASE WHEN week = ?1 THEN week_won + ?2 ELSE ?2 END, week_xp = CASE WHEN week = ?1 THEN week_xp ELSE ?4 END, week = ?1 WHERE id = ?3').bind(w, n, id, xp)
   ]);
 }
 
