@@ -808,10 +808,32 @@
       tab: 'Classifica',
       week: 'Questa settimana',
       all: 'Di sempre',
+      league: 'Lega',
       note: 'Fiches vinte questa settimana. Si azzera ogni lunedì.',
       none: 'Nessuno ha vinto fiches questa settimana.',
       you: 'Tu',
       level: v => 'Livello ' + v.n
+    },
+
+    lg: {
+      guest: 'Accedi per entrare nella lega settimanale. Le tue partite contano già.',
+      off: 'Le leghe sono in pausa per ora.',
+      none: 'Gioca una partita per entrare nella lega di questa settimana.',
+      tier: ['Bronzo', 'Argento', 'Oro', 'Diamante'],
+      title: v => 'Lega ' + v.tier,
+      week: v => 'Settimana ' + v.n,
+      ends: v => 'Termina tra ' + v.d + ' g ' + v.h + ' h',
+      rank: v => 'La tua posizione: ' + v.n,
+      need: v => 'Partite ancora necessarie questa settimana per entrare in classifica: ' + v.n,
+      prizes: v => 'Le posizioni da 1 a 3 vincono ' + v.a + ', ' + v.b + ' e ' + v.c + ' fiches.',
+      up: v => 'I primi ' + v.k + ' salgono di lega.',
+      down: v => 'Gli ultimi ' + v.k + ' scendono di lega.',
+      min: v => 'Servono ' + v.n + ' partite nella settimana per entrare in classifica.',
+      last: v => 'Settimana scorsa: posizione ' + v.rank + ' su ' + v.size + ' nella lega ' + v.tier + '.',
+      lastNone: v => 'La settimana scorsa non eri in classifica nella lega ' + v.tier + '.',
+      lastPrize: v => 'Hai vinto ' + v.n + ' fiches.',
+      moved: ['Salita di lega.', 'Discesa di lega.', 'Lega invariata.'],
+      top: 'I primi tre della settimana scorsa'
     },
 
     how: {

@@ -808,10 +808,32 @@
       tab: 'Clasificación',
       week: 'Esta semana',
       all: 'Histórica',
+      league: 'Liga',
       note: 'Fichas ganadas esta semana. Se reinicia cada lunes.',
       none: 'Nadie ha ganado fichas esta semana.',
       you: 'Tú',
       level: v => 'Nivel ' + v.n
+    },
+
+    lg: {
+      guest: 'Inicia sesión para entrar a la liga semanal. Tus partidas ya cuentan.',
+      off: 'Las ligas están en pausa por ahora.',
+      none: 'Juega una partida para entrar a la liga de esta semana.',
+      tier: ['Bronce', 'Plata', 'Oro', 'Diamante'],
+      title: v => 'Liga ' + v.tier,
+      week: v => 'Semana ' + v.n,
+      ends: v => 'Termina en ' + v.d + ' d ' + v.h + ' h',
+      rank: v => 'Tu lugar: ' + v.n,
+      need: v => 'Partidas que aún necesitas esta semana para clasificar: ' + v.n,
+      prizes: v => 'Los lugares 1 a 3 ganan ' + v.a + ', ' + v.b + ' y ' + v.c + ' fichas.',
+      up: v => 'Los primeros ' + v.k + ' suben de liga.',
+      down: v => 'Los últimos ' + v.k + ' bajan de liga.',
+      min: v => 'Necesitas ' + v.n + ' partidas en la semana para clasificar.',
+      last: v => 'Semana pasada: lugar ' + v.rank + ' de ' + v.size + ' en la liga ' + v.tier + '.',
+      lastNone: v => 'La semana pasada no clasificaste en la liga ' + v.tier + '.',
+      lastPrize: v => 'Ganaste ' + v.n + ' fichas.',
+      moved: ['Subiste de liga.', 'Bajaste de liga.', 'Te quedaste en tu liga.'],
+      top: 'Los tres primeros de la semana pasada'
     },
 
     how: {

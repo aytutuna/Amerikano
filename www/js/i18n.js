@@ -799,10 +799,32 @@ var I18n = (function () {
       tab: 'Leaderboard',
       week: 'This week',
       all: 'All time',
+      league: 'League',
       note: 'Chips won this week. Resets every Monday.',
       none: 'Nobody has won chips this week yet.',
       you: 'You',
       level: v => 'Level ' + v.n
+    },
+
+    lg: {
+      guest: 'Sign in to join the weekly league. Your matches already count.',
+      off: 'Leagues are paused for now.',
+      none: "Play a match to join this week's league.",
+      tier: ['Bronze', 'Silver', 'Gold', 'Diamond'],
+      title: v => v.tier + ' league',
+      week: v => 'Week ' + v.n,
+      ends: v => 'Ends in ' + v.d + ' d ' + v.h + ' h',
+      rank: v => 'Your place: ' + v.n,
+      need: v => 'Matches still needed this week to be ranked: ' + v.n,
+      prizes: v => 'Places 1 to 3 win ' + v.a + ', ' + v.b + ' and ' + v.c + ' chips.',
+      up: v => 'The top ' + v.k + ' move up a league.',
+      down: v => 'The bottom ' + v.k + ' move down a league.',
+      min: v => 'You need ' + v.n + ' matches in the week to be ranked.',
+      last: v => 'Last week: #' + v.rank + ' of ' + v.size + ' in ' + v.tier + ' league.',
+      lastNone: v => 'Last week you were not ranked in ' + v.tier + ' league.',
+      lastPrize: v => 'You won ' + v.n + ' chips.',
+      moved: ['You moved up a league.', 'You moved down a league.', 'You stayed in your league.'],
+      top: 'Top three last week'
     },
 
     how: {
@@ -1636,10 +1658,32 @@ var I18n = (function () {
       tab: 'Sıralama',
       week: 'Bu hafta',
       all: 'Tüm zamanlar',
+      league: 'Lig',
       note: 'Bu hafta kazanılan çip. Her pazartesi sıfırlanır.',
       none: 'Bu hafta henüz kimse çip kazanmadı.',
       you: 'Sen',
       level: v => v.n + '. seviye'
+    },
+
+    lg: {
+      guest: 'Haftalık lige katılmak için giriş yap. Maçların şimdiden sayılıyor.',
+      off: 'Ligler şimdilik durduruldu.',
+      none: 'Bu haftaki lige katılmak için bir maç oyna.',
+      tier: ['Bronz', 'Gümüş', 'Altın', 'Elmas'],
+      title: v => v.tier + ' lig',
+      week: v => v.n + '. hafta',
+      ends: v => v.d + ' g ' + v.h + ' sa sonra biter',
+      rank: v => 'Yerin: ' + v.n,
+      need: v => 'Sıralamaya girmek için bu hafta gereken maç sayısı: ' + v.n,
+      prizes: v => '1. ile 3. yer sırasıyla ' + v.a + ', ' + v.b + ' ve ' + v.c + ' çip kazanır.',
+      up: v => 'İlk ' + v.k + ' kişi bir üst lige çıkar.',
+      down: v => 'Son ' + v.k + ' kişi bir alt lige düşer.',
+      min: v => 'Sıralamaya girmek için haftada ' + v.n + ' maç oynaman gerekir.',
+      last: v => 'Geçen hafta ' + v.tier + ' ligde ' + v.size + ' kişi arasında ' + v.rank + '. oldun.',
+      lastNone: v => 'Geçen hafta ' + v.tier + ' ligde sıralamaya giremedin.',
+      lastPrize: v => v.n + ' çip kazandın.',
+      moved: ['Bir üst lige çıktın.', 'Bir alt lige düştün.', 'Ligin aynı kaldı.'],
+      top: 'Geçen haftanın ilk üçü'
     },
 
     how: {

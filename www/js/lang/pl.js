@@ -809,10 +809,32 @@
       tab: 'Ranking',
       week: 'W tym tygodniu',
       all: 'Wszech czasów',
+      league: 'Liga',
       note: 'Żetony wygrane w tym tygodniu. Ranking zeruje się w każdy poniedziałek.',
       none: 'W tym tygodniu nikt jeszcze nie wygrał żetonów.',
       you: 'Ty',
       level: v => 'Poziom ' + v.n
+    },
+
+    lg: {
+      guest: 'Zaloguj się, aby dołączyć do ligi tygodnia. Twoje partie już się liczą.',
+      off: 'Ligi są na razie wstrzymane.',
+      none: 'Zagraj partię, aby dołączyć do tegotygodniowej ligi.',
+      tier: ['brązowa', 'srebrna', 'złota', 'diamentowa'],
+      title: v => 'Liga ' + v.tier,
+      week: v => 'Tydzień ' + v.n,
+      ends: v => 'Kończy się za ' + v.d + ' d ' + v.h + ' godz.',
+      rank: v => 'Twoje miejsce: ' + v.n,
+      need: v => 'Partie, których brakuje w tym tygodniu do rankingu: ' + v.n,
+      prizes: v => 'Miejsca 1–3 wygrywają ' + v.a + ', ' + v.b + ' i ' + v.c + ' żetonów.',
+      up: v => 'Pierwsze ' + v.k + ' miejsc awansuje do wyższej ligi.',
+      down: v => 'Ostatnie ' + v.k + ' miejsc spada do niższej ligi.',
+      min: v => 'Aby trafić do rankingu, trzeba zagrać ' + v.n + ' partii w tygodniu.',
+      last: v => 'Zeszły tydzień: miejsce ' + v.rank + ' z ' + v.size + ' (liga ' + v.tier + ').',
+      lastNone: v => 'Zeszły tydzień: bez miejsca w rankingu (liga ' + v.tier + ').',
+      lastPrize: v => 'Wygrane żetony: ' + v.n + '.',
+      moved: ['Awans do wyższej ligi.', 'Spadek do niższej ligi.', 'Zostajesz w swojej lidze.'],
+      top: 'Pierwsza trójka z zeszłego tygodnia'
     },
 
     how: {

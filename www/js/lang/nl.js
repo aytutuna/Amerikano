@@ -809,10 +809,32 @@
       tab: 'Ranglijst',
       week: 'Deze week',
       all: 'Aller tijden',
+      league: 'Competitie',
       note: 'Fiches gewonnen deze week. Elke maandag opnieuw.',
       none: 'Niemand heeft deze week fiches gewonnen.',
       you: 'Jij',
       level: v => 'Level ' + v.n
+    },
+
+    lg: {
+      guest: 'Log in om mee te doen met de weekcompetitie. Je partijen tellen al mee.',
+      off: 'De competities zijn voorlopig gepauzeerd.',
+      none: 'Speel een partij om deze week mee te doen met de competitie.',
+      tier: ['Brons', 'Zilver', 'Goud', 'Diamant'],
+      title: v => v.tier + 'competitie',
+      week: v => 'Week ' + v.n,
+      ends: v => 'Eindigt over ' + v.d + ' d ' + v.h + ' u',
+      rank: v => 'Jouw plek: ' + v.n,
+      need: v => 'Partijen die je deze week nog nodig hebt om mee te tellen: ' + v.n,
+      prizes: v => 'Plek 1 tot 3 winnen ' + v.a + ', ' + v.b + ' en ' + v.c + ' fiches.',
+      up: v => 'De eerste ' + v.k + ' gaan een competitie omhoog.',
+      down: v => 'De laatste ' + v.k + ' gaan een competitie omlaag.',
+      min: v => 'Je hebt ' + v.n + ' partijen in de week nodig om mee te tellen.',
+      last: v => 'Vorige week: plek ' + v.rank + ' van ' + v.size + ' in de ' + v.tier + 'competitie.',
+      lastNone: v => 'Vorige week telde je niet mee in de ' + v.tier + 'competitie.',
+      lastPrize: v => 'Je won ' + v.n + ' fiches.',
+      moved: ['Je bent een competitie omhoog gegaan.', 'Je bent een competitie omlaag gegaan.', 'Je blijft in dezelfde competitie.'],
+      top: 'De top drie van vorige week'
     },
 
     how: {

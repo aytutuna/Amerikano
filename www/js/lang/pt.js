@@ -808,10 +808,32 @@
       tab: 'Ranking',
       week: 'Esta semana',
       all: 'Geral',
+      league: 'Liga',
       note: 'Fichas ganhas nesta semana. Zera toda segunda-feira.',
       none: 'Ninguém ganhou fichas esta semana.',
       you: 'Você',
       level: v => 'Nível ' + v.n
+    },
+
+    lg: {
+      guest: 'Entre na sua conta para participar da liga semanal. Suas partidas já contam.',
+      off: 'As ligas estão pausadas por enquanto.',
+      none: 'Jogue uma partida para entrar na liga desta semana.',
+      tier: ['Bronze', 'Prata', 'Ouro', 'Diamante'],
+      title: v => 'Liga ' + v.tier,
+      week: v => 'Semana ' + v.n,
+      ends: v => 'Termina em ' + v.d + ' d ' + v.h + ' h',
+      rank: v => 'Sua posição: ' + v.n,
+      need: v => 'Partidas que ainda faltam nesta semana para entrar no ranking: ' + v.n,
+      prizes: v => 'Do 1º ao 3º lugar ganham ' + v.a + ', ' + v.b + ' e ' + v.c + ' fichas.',
+      up: v => 'Os ' + v.k + ' primeiros sobem de liga.',
+      down: v => 'Os ' + v.k + ' últimos descem de liga.',
+      min: v => 'São necessárias ' + v.n + ' partidas na semana para entrar no ranking.',
+      last: v => 'Semana passada: ' + v.rank + 'º lugar de ' + v.size + ' na liga ' + v.tier + '.',
+      lastNone: v => 'Na semana passada você ficou fora do ranking da liga ' + v.tier + '.',
+      lastPrize: v => 'Você ganhou ' + v.n + ' fichas.',
+      moved: ['Você subiu de liga.', 'Você desceu de liga.', 'Você continua na mesma liga.'],
+      top: 'Os três primeiros da semana passada'
     },
 
     how: {

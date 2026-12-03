@@ -807,10 +807,32 @@
       tab: 'Rangliste',
       week: 'Diese Woche',
       all: 'Gesamt',
+      league: 'Liga',
       note: 'In dieser Woche gewonnene Chips. Wird jeden Montag zurückgesetzt.',
       none: 'Diese Woche hat noch niemand Chips gewonnen.',
       you: 'Du',
       level: v => 'Level ' + v.n
+    },
+
+    lg: {
+      guest: 'Melde dich an, um an der Wochenliga teilzunehmen. Deine Partien zählen schon.',
+      off: 'Die Ligen sind vorerst pausiert.',
+      none: 'Spiele eine Partie, um in dieser Woche in die Liga einzusteigen.',
+      tier: ['Bronze', 'Silber', 'Gold', 'Diamant'],
+      title: v => v.tier + '-Liga',
+      week: v => 'Woche ' + v.n,
+      ends: v => 'Endet in ' + v.d + ' T ' + v.h + ' Std.',
+      rank: v => 'Dein Platz: ' + v.n,
+      need: v => 'Noch nötige Partien in dieser Woche, um gewertet zu werden: ' + v.n,
+      prizes: v => 'Platz 1 bis 3 gewinnen ' + v.a + ', ' + v.b + ' und ' + v.c + ' Chips.',
+      up: v => 'Die ersten ' + v.k + ' steigen in die nächste Liga auf.',
+      down: v => 'Die letzten ' + v.k + ' steigen in die untere Liga ab.',
+      min: v => 'Für die Wertung brauchst du ' + v.n + ' Partien pro Woche.',
+      last: v => 'Letzte Woche: Platz ' + v.rank + ' von ' + v.size + ' in der ' + v.tier + '-Liga.',
+      lastNone: v => 'Letzte Woche wurdest du in der ' + v.tier + '-Liga nicht gewertet.',
+      lastPrize: v => 'Du hast ' + v.n + ' Chips gewonnen.',
+      moved: ['Du bist aufgestiegen.', 'Du bist abgestiegen.', 'Du bleibst in deiner Liga.'],
+      top: 'Die ersten drei der letzten Woche'
     },
 
     how: {

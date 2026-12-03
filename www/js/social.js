@@ -3,6 +3,7 @@ var Social = (function () {
   const FRESH = 20000;
   let book = { friends: [], incoming: [], outgoing: [], blocked: [] };
   let board = null;
+  let league = null;
   let mode = 'week';
   let late = null;
   let fade = 0;
@@ -46,6 +47,7 @@ var Social = (function () {
   S.reset = () => {
     book = { friends: [], incoming: [], outgoing: [], blocked: [] };
     board = null;
+    league = null;
     late = null;
   };
 
@@ -198,14 +200,78 @@ var Social = (function () {
 
   S.top = () => {
     if (board && Date.now() - board.at < FRESH) return Promise.resolve(board);
+    league = null;
     return Account.call('GET', '/api/top').then(d => (board = Object.assign(d, { at: Date.now() })));
   };
+
+  const heard = () => (league ? Promise.resolve(league) : Account.call('GET', '/api/league').then(d => (league = d)));
+
+  // this week's group: the tier, the rows with the first three tinted by their prize, a line above the six that go down and under the six that go up
+  function group(box, d) {
+    const head = node('div', 'lgh');
+    head.appendChild(Cards.icon('i-lg' + d.tier, 'lgi'));
+    const tx = node('span', 'tx');
+    tx.appendChild(node('b', '', t('lg.title', { tier: t('lg.tier')[d.tier] })));
+    const days = Math.floor(d.left / 86400000);
+    tx.appendChild(node('small', '', t('lg.week', { n: d.week }) + ' · ' + t('lg.ends', { d: days, h: Math.max(0, Math.floor((d.left - days * 86400000) / 3600000)) })));
+    tx.appendChild(node('small', '', d.rank ? t('lg.rank', { n: d.rank }) : t('lg.need', { n: Math.max(0, d.min - d.matches) })));
+    head.appendChild(tx);
+    box.appendChild(head);
+    const ol = node('ol', 'ranks lgl');
+    const ranked = d.rows.filter(r => r.rank).length;
+    d.rows.forEach(r => {
+      const place = r.rank && r.rank <= 3 ? ' p' + r.rank : '';
+      const cut = r.rank && d.cuts.up && r.rank === d.cuts.up ? ' cutd' : r.rank && d.cuts.down && r.rank === ranked - d.cuts.down + 1 ? ' cutu' : '';
+      const li = node('li', 'lb' + (r.you ? ' you' : '') + place + cut);
+      const b = node('button', 'pick');
+      b.type = 'button';
+      b.appendChild(node('span', 'no', r.rank || '-'));
+      b.appendChild(Avatar.sized(face(r), 40));
+      const nm = node('span', 'tx');
+      const line = node('b', '', r.you ? t('top.you') : who(r.seed));
+      if (r.badge) {
+        const bd = Cards.icon('i-badge', 'bdg');
+        bd.setAttribute('role', 'img');
+        bd.setAttribute('aria-label', t('lg.top'));
+        line.appendChild(bd);
+      }
+      nm.appendChild(line);
+      nm.appendChild(node('small', '', t('top.level', { n: r.level }) + ' · ' + fmt(r.xp) + ' XP'));
+      b.appendChild(nm);
+      if (place && d.prizes) b.appendChild(chipLine(d.prizes[r.rank - 1]));
+      if (!r.you) b.addEventListener('click', () => S.profile(r.id, { id: r.id, seed: r.seed, avatar: r.avatar, level: r.level }));
+      li.appendChild(b);
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
+  }
+
+  // the league view of the leaderboard
+  function leagueView(box, again) {
+    if (!league) return heard().then(again, () => {});
+    const d = league;
+    if (!d.signed) return box.appendChild(node('p', 'note', t('lg.guest')));
+    if (!d.on) return box.appendChild(node('p', 'note', t('lg.off')));
+    if (d.rows) group(box, d);
+    else box.appendChild(node('p', 'note', t('lg.none')));
+    const f = fmt;
+    box.appendChild(node('p', 'note', t('lg.prizes', { a: f(d.prizes[0]), b: f(d.prizes[1]), c: f(d.prizes[2]) })));
+    if (d.k && d.tier < 3) box.appendChild(node('p', 'note', t('lg.up', { k: d.k })));
+    if (d.k && d.tier > 0) box.appendChild(node('p', 'note', t('lg.down', { k: d.k })));
+    box.appendChild(node('p', 'note', t('lg.min', { n: d.min })));
+    const l = d.last;
+    if (l) {
+      const tier = t('lg.tier')[l.tier];
+      const say = l.rank ? t('lg.last', { rank: l.rank, size: l.size, tier: tier }) + (l.prize ? ' ' + t('lg.lastPrize', { n: f(l.prize) }) : '') + ' ' + t('lg.moved')[['up', 'down', 'stay'].indexOf(l.move)] : t('lg.lastNone', { tier: tier });
+      box.appendChild(node('p', 'note', say));
+    }
+  }
 
   // the leaderboard from the last fetch, with a switch between this week and all time
   S.leaders = (box, again) => {
     const modes = node('div', 'tabs sub');
     modes.setAttribute('role', 'tablist');
-    for (const k of ['week', 'all']) {
+    for (const k of ['week', 'all', 'league']) {
       const b = node('button', 'tab', t('top.' + k));
       b.type = 'button';
       b.setAttribute('role', 'tab');
@@ -214,6 +280,7 @@ var Social = (function () {
       modes.appendChild(b);
     }
     box.appendChild(modes);
+    if (mode === 'league') return leagueView(box, again);
     box.appendChild(node('p', 'note', t('top.note')));
     if (!board) return;
     const week = mode === 'week';

@@ -808,10 +808,32 @@
       tab: 'Classement',
       week: 'Cette semaine',
       all: 'Général',
+      league: 'Ligue',
       note: 'Jetons gagnés cette semaine. Remise à zéro chaque lundi.',
       none: 'Personne n’a gagné de jetons cette semaine.',
       you: 'Toi',
       level: v => 'Niveau ' + v.n
+    },
+
+    lg: {
+      guest: 'Connecte-toi pour entrer dans la ligue de la semaine. Tes parties comptent déjà.',
+      off: 'Les ligues sont en pause pour le moment.',
+      none: 'Joue une partie pour entrer dans la ligue de cette semaine.',
+      tier: ['Bronze', 'Argent', 'Or', 'Diamant'],
+      title: v => 'Ligue ' + v.tier,
+      week: v => 'Semaine ' + v.n,
+      ends: v => 'Se termine dans ' + v.d + ' j ' + v.h + ' h',
+      rank: v => 'Ta place : ' + v.n,
+      need: v => 'Parties encore nécessaires cette semaine pour être classé : ' + v.n,
+      prizes: v => 'Les places 1 à 3 gagnent ' + v.a + ', ' + v.b + ' et ' + v.c + ' jetons.',
+      up: v => 'Les ' + v.k + ' premiers montent d’une ligue.',
+      down: v => 'Les ' + v.k + ' derniers descendent d’une ligue.',
+      min: v => 'Il faut ' + v.n + ' parties dans la semaine pour être classé.',
+      last: v => 'Semaine dernière : place ' + v.rank + ' sur ' + v.size + ' en ligue ' + v.tier + '.',
+      lastNone: v => 'La semaine dernière, tu n’as pas été classé en ligue ' + v.tier + '.',
+      lastPrize: v => 'Tu as gagné ' + v.n + ' jetons.',
+      moved: ['Tu es monté d’une ligue.', 'Tu es descendu d’une ligue.', 'Tu restes dans ta ligue.'],
+      top: 'Podium de la semaine dernière'
     },
 
     how: {

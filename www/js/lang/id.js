@@ -805,10 +805,32 @@
       tab: 'Peringkat',
       week: 'Minggu ini',
       all: 'Sepanjang masa',
+      league: 'Liga',
       note: 'Chip yang dimenangkan minggu ini. Diulang setiap hari Senin.',
       none: 'Belum ada yang memenangkan chip minggu ini.',
       you: 'Kamu',
       level: v => 'Level ' + v.n
+    },
+
+    lg: {
+      guest: 'Masuk untuk ikut liga mingguan. Ronde-mu sudah terhitung.',
+      off: 'Liga dijeda untuk sementara.',
+      none: 'Mainkan satu ronde untuk masuk ke liga minggu ini.',
+      tier: ['Perunggu', 'Perak', 'Emas', 'Berlian'],
+      title: v => 'Liga ' + v.tier,
+      week: v => 'Minggu ' + v.n,
+      ends: v => 'Berakhir dalam ' + v.d + ' hr ' + v.h + ' jam',
+      rank: v => 'Peringkatmu: ' + v.n,
+      need: v => 'Ronde yang masih dibutuhkan minggu ini agar masuk peringkat: ' + v.n,
+      prizes: v => 'Peringkat 1 sampai 3 mendapat ' + v.a + ', ' + v.b + ' dan ' + v.c + ' chip.',
+      up: v => v.k + ' teratas naik ke liga di atasnya.',
+      down: v => v.k + ' terbawah turun ke liga di bawahnya.',
+      min: v => 'Kamu butuh ' + v.n + ' ronde dalam seminggu agar masuk peringkat.',
+      last: v => 'Minggu lalu: peringkat ' + v.rank + ' dari ' + v.size + ' di liga ' + v.tier + '.',
+      lastNone: v => 'Minggu lalu kamu tidak masuk peringkat di liga ' + v.tier + '.',
+      lastPrize: v => 'Kamu mendapat ' + v.n + ' chip.',
+      moved: ['Kamu naik liga.', 'Kamu turun liga.', 'Kamu tetap di ligamu.'],
+      top: 'Tiga besar minggu lalu'
     },
 
     how: {
