@@ -102,7 +102,7 @@ export async function progress(db, ev, again) {
         db.prepare('INSERT INTO pass_xp (player, season, xp) SELECT ?1, ?2, ?3 WHERE ' + open.replace('?', '?4') + ' ON CONFLICT (player, season) DO UPDATE SET xp = xp + ?3').bind(p.id, c.season, ev.xp, ref),
         db.prepare('UPDATE league_member SET xp = xp + ?, matches = matches + 1, last_at = ? WHERE week = ? AND who = ? AND ' + open).bind(ev.xp, now, c.week, p.id, ref));
       // a player who holds the pass or VIP has the month's premium right from the first match counted in it
-      if (hasPass(p, now)) stmts.push(db.prepare('INSERT OR IGNORE INTO pass_seat (player, season, src) SELECT ?, ?, ? WHERE ' + open).bind(p.id, c.season, p.pass_until > now ? 'buy' : 'vip', ref));
+      if (hasPass(p, now)) stmts.push(db.prepare('INSERT OR IGNORE INTO pass_seat (player, season, src) SELECT ?1, ?2, ?3 WHERE ' + open.replace('?', '?4') + ' AND EXISTS (SELECT 1 FROM players WHERE id = ?1 AND (pass_until > ?5 OR vip_until > ?5))').bind(p.id, c.season, p.pass_until > now ? 'buy' : 'vip', ref, now));
     }
   }
   stmts.push(db.prepare('INSERT OR IGNORE INTO ev_done (ref, at) VALUES (?, ?)').bind(ref, now));

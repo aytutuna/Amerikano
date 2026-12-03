@@ -8910,7 +8910,8 @@ async function pass4Sec() {
   for (const item of ['back-s1', 'gift-s1', 'stk-1', 'emo-s1']) assert.deepStrictEqual([(await call('POST', '/api/shop/buy', shopper, { item: item })).status, row(shopper).tokens], [403, 5000]);
   assert.strictEqual((await call('POST', '/api/shop/buy', shopper, { item: 'back-s1' })).body.error, 'pass');
   assert.strictEqual((await call('POST', '/api/shop/buy', shopper, { item: 'frame-brass' })).status, 200);
-  assert.strictEqual(sql("SELECT count(*) AS n FROM personas WHERE wear LIKE '%-s1%'")[0].n, 0, 'no computer player wears a season item');
+  const { look } = await import('../src/persona.js');
+  assert.deepStrictEqual(look({ wear: JSON.stringify({ back: 'back-s1', frame: 'frame-s1', plate: 'plate-s1', felt: 'frame-brass' }) }).wear, { felt: 'frame-brass' }, 'a season item in a persona row is left off the seat');
   console.log('pass4: a pass item cannot be bought');
 
   // a refund of the pass: the seat goes, the unclaimed premium closes, the premium tokens still held come back and the items stay
@@ -8965,6 +8966,93 @@ async function pass4Sec() {
   assert.deepStrictEqual([seats(both), (await claim(both, 'prem', 12)).status], [[{ season: season(), src: 'buy' }], 200]);
   console.log('pass4: a season another purchase holds keeps its seat');
 
+  // a refunded VIP month that is reversed gives back the seats and premium tokens it took, and a second refund takes them again
+  const rv = await made();
+  await vipMonth(rv, 'p4-rv');
+  sql("UPDATE purchases SET at = " + (Date.now() - 40 * DAY) + " WHERE tx = 'p4-rv'");
+  const old40 = stamp(Date.now() - 40 * DAY);
+  xpTo(rv, 16500);
+  assert.strictEqual((await claim(rv, 'prem', 6)).status, 200);
+  sql('INSERT INTO pass_seat (player, season, src) VALUES (' + who(rv) + ', ' + old40 + ", 'vip')");
+  const heldRv = row(rv).tokens;
+  const premTok = sql("SELECT coalesce(sum(delta), 0) AS n FROM token_log WHERE reason = 'pass' AND ref LIKE 'pass:%:prem:%' AND player = " + who(rv))[0].n;
+  assert(premTok > 0);
+  const seatsRv = () => seats(rv).map(s => s.season).sort();
+  const wasRv = seatsRv();
+  assert(wasRv.includes(season()) && wasRv.includes(old40));
+  await vipBack(rv, 'p4-rv');
+  assert.deepStrictEqual([seatsRv(), row(rv).tokens < heldRv - premTok + 1], [[], true], 'the refund takes every seat and the premium tokens');
+  await hook(event('REFUND_REVERSED', rv, VIP, 'p4-rv', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([seatsRv(), row(rv).tokens], [wasRv, heldRv], 'the reversal gives the seats and the premium tokens back');
+  const second = await claim(rv, 'prem', 12);
+  assert.strictEqual(second.status, 200, 'the premium tiers are open again');
+  await vipBack(rv, 'p4-rv');
+  assert.deepStrictEqual(seatsRv(), [], 'a second refund takes the seats again');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM token_log WHERE ref LIKE 'pass-refund:%:p4-rv%' AND player = " + who(rv))[0].n, 2, 'with a ref of its own');
+  assert(row(rv).tokens <= heldRv - premTok, 'and takes the premium tokens again');
+  const shutRv = await claim(rv, 'prem', 18);
+  assert.deepStrictEqual([shutRv.status, shutRv.body.error], [403, 'premium']);
+  console.log('pass4: a reversed VIP refund gives back the seats and the premium tokens, and a second refund takes them again');
+
+  // the same for the pass: refund, reversal, refund again
+  const pr = await made();
+  await passBuy(pr, 'p4-pr');
+  xpTo(pr, 16500);
+  for (const t of [4, 6, 8, 12]) await claim(pr, 'prem', t);
+  assert.strictEqual(row(pr).tokens, 40);
+  await passBack(pr, 'p4-pr');
+  assert.deepStrictEqual([row(pr).tokens, seats(pr)], [0, []]);
+  await hook(event('REFUND_REVERSED', pr, PASS, 'p4-pr', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(pr).tokens, seats(pr)], [40, [{ season: season(), src: 'buy' }]]);
+  await passBack(pr, 'p4-pr');
+  assert.deepStrictEqual([row(pr).tokens, seats(pr)], [0, []], 'a second refund takes the tokens again');
+  await hook(event('REFUND_REVERSED', pr, PASS, 'p4-pr', { environment: 'PRODUCTION' }));
+  assert.deepStrictEqual([row(pr).tokens, seats(pr)], [40, [{ season: season(), src: 'buy' }]], 'and a second reversal gives them back');
+  console.log('pass4: a pass refunded, reversed and refunded again takes and returns the premium tokens each time');
+
+  // a pass refunded after the VIP month that covered the same season has lapsed keeps the right
+  const pv = await made();
+  await passBuy(pv, 'p4-pv1');
+  await vipMonth(pv, 'p4-pv2');
+  xpTo(pv, 16500);
+  assert.strictEqual((await claim(pv, 'prem', 6)).status, 200);
+  assert.deepStrictEqual(seats(pv), [{ season: season(), src: 'buy' }]);
+  sql('UPDATE players SET vip_until = 0 WHERE id = ' + who(pv));
+  const heldPv = row(pv).tokens;
+  await passBack(pv, 'p4-pv1');
+  assert.deepStrictEqual([seats(pv), row(pv).tokens], [[{ season: season(), src: 'vip' }], heldPv], 'the paid VIP month holds the season, so the tokens stay');
+  assert.strictEqual((await claim(pv, 'prem', 12)).status, 200);
+  console.log('pass4: a pass refund leaves the season to a VIP month that was paid for it');
+
+  // a restored VIP month: the refund reaches the account that lost it too
+  const ra = await made();
+  const rb = await made();
+  await vipMonth(ra, 'p4-ra', { original_transaction_id: 'o-p4-ra' });
+  xpTo(ra, 16500);
+  assert.strictEqual((await claim(ra, 'prem', 6)).status, 200);
+  await vipMonth(rb, 'p4-ra', { original_transaction_id: 'o-p4-ra' });
+  xpTo(rb, 16500);
+  assert.strictEqual((await claim(rb, 'prem', 6)).status, 200);
+  assert.deepStrictEqual([seats(ra).length, seats(rb).length], [1, 1]);
+  await vipBack(rb, 'p4-ra');
+  assert.deepStrictEqual([seats(ra), seats(rb)], [[], []], 'both accounts lose the seat');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM token_log WHERE ref LIKE 'pass-refund:%' AND player IN (" + who(ra) + ', ' + who(rb) + ')')[0].n, 2);
+  const lost = await claim(ra, 'prem', 12);
+  assert.deepStrictEqual([lost.status, lost.body.error], [403, 'premium']);
+  console.log('pass4: a refunded VIP month takes the premium right from the account a restore moved it away from');
+
+  // a refund that meets claims in flight leaves no seat and no premium tokens behind
+  for (let i = 0; i < 3; i++) {
+    const rc = await made();
+    await passBuy(rc, 'p4-rc' + i);
+    xpTo(rc, 16500);
+    await Promise.all([passBack(rc, 'p4-rc' + i), claim(rc, 'prem', 6), claim(rc, 'prem', 12), claim(rc, 'prem', 18), all(rc)]);
+    assert.deepStrictEqual([seats(rc), row(rc).pass_until], [[], null], 'round ' + i + ': no seat');
+    const premium = sql("SELECT coalesce(sum(delta), 0) AS n FROM token_log WHERE player = " + who(rc) + " AND (ref LIKE 'pass:%:prem:%' OR ref LIKE 'pass-refund:%')")[0].n;
+    assert.strictEqual(premium, 0, 'round ' + i + ': the premium tokens are all taken back');
+  }
+  console.log('pass4: a refund that meets claims in flight leaves no seat and no premium tokens');
+
   // the days a month's rewards stay open, with the test account's clock on the 3rd, 7th and 8th of next month
   sql("UPDATE settings SET value = '1' WHERE key = 'rewardtest'");
   const now = new Date();
@@ -9001,6 +9089,17 @@ async function pass4Sec() {
   assert.strictEqual((await all(t)).status, 200);
   assert.deepStrictEqual([row(t).chips - w1, claimed(t, -later).length], [8000, FREE_CELLS + PREM_CELLS], 'VIP holds the new month, so both tracks');
   assert(sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'pass' AND ref LIKE 'pass:-%' AND player = " + who(t))[0].n >= 13, 'refs of a test account are negative');
+  // a pass bought on the 3rd of the new month gives that month's seat, not last month's; a seat for last month opens its premium tiers
+  const nb = await made();
+  sql('UPDATE players SET dshift = ' + onDay(1, 3) + ' WHERE id = ' + who(nb));
+  xpTo(nb, 16500, -cur);
+  xpTo(nb, 16500, -next);
+  sql('INSERT INTO pass_seat (player, season, src) VALUES (' + who(nb) + ', ' + -next + ", 'buy')");
+  const lastMonth = await claim(nb, 'prem', 6, { season: cur });
+  assert.deepStrictEqual([lastMonth.status, lastMonth.body.error], [403, 'premium'], 'a seat for the new month does not open last month');
+  assert.strictEqual((await claim(nb, 'prem', 6)).status, 200);
+  sql('INSERT INTO pass_seat (player, season, src) VALUES (' + who(nb) + ', ' + -cur + ", 'buy')");
+  assert.strictEqual((await claim(nb, 'prem', 6, { season: cur })).status, 200, 'a seat for last month opens it inside the window');
   sql("UPDATE settings SET value = '0' WHERE key = 'rewardtest'");
   // without the setting the shift does nothing
   assert.strictEqual((await view(t)).body.season, season());

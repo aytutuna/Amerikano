@@ -307,8 +307,9 @@ async function refund(db, tx, id, product, until) {
 
 // A refunded pass ends the pass it gave, unless another pass bought in the same month still stands
 async function passBack(db, r) {
-  await seatsBack(db, r, 'buy', r.until - 1, r.until);
+  // the right ends before the seat goes, so a match or claim that was already running cannot write the seat back
   await db.prepare('UPDATE players SET pass_until = NULL WHERE id = ?1 AND pass_until = ?2 AND NOT EXISTS (SELECT 1 FROM purchases WHERE player = ?1 AND product = ?3 AND refunded = 0 AND until = ?2 AND tx <> ?4)').bind(r.player, r.until, Catalog.PASS, r.tx).run();
+  await seatsBack(db, r, 'buy', r.until - 1, r.until);
 }
 
 // What a refund of a chip pack does, together in one batch so a repeated event counts once: the purchase turns refunded, the whole pack
@@ -377,7 +378,8 @@ async function vipBack(db, r) {
   const sub = r.orig || r.tx;
   const prev = await db.prepare('SELECT max(until) AS u FROM purchases WHERE product = ?1 AND coalesce(orig, tx) = ?2 AND tx <> ?3 AND until < ?4').bind(Catalog.VIP, sub, r.tx, r.until).first();
   const { results } = await db.prepare("SELECT d.player, coalesce(sum(l.delta), 0) AS total FROM vip_drops d JOIN chip_log l ON l.player = d.player AND l.ref = 'vip:' || d.day WHERE d.sub = ?1 AND d.day * ?4 >= ?2 AND d.day * ?4 < ?3 GROUP BY d.player").bind(sub, prev && prev.u || 0, r.until, DAY).all();
-  // the premium right of the months this one covered goes with it
+  // the premium right of the months this one covered goes with it, after VIP itself has ended
+  await endNow(db, r.player, r.tx, r.until);
   await seatsBack(db, r, 'vip', prev && prev.u || r.at, r.until);
   for (const t of results) {
     if (!(t.total > 0)) continue;
@@ -420,11 +422,11 @@ async function reverse(env, tx) {
   // the purchase stays refunded until everything is paid back, so a store retry after a failure finds it; each step runs once by its ref
   const took = await db.prepare('SELECT player, delta FROM token_log WHERE ref = ?').bind(cyc('refund', tx, r.cycles)).first();
   if (took) await grantTokens(db, took.player, -took.delta, 'reversed', cyc('reversed', tx, r.cycles));
+  if (r.product === Catalog.VIP || r.product === Catalog.PASS) await seatsReturn(db, r);
   if (r.product === Catalog.VIP) await vipUndo(db, r);
   if (r.product === Catalog.VIP && r.until > Date.now()) await extend(db, r.player, r.until);
   if (r.product === Catalog.PASS && r.until > Date.now()) await db.prepare('UPDATE players SET pass_until = MAX(coalesce(pass_until, 0), ?1) WHERE id = ?2').bind(r.until, r.player).run();
   await db.prepare('UPDATE purchases SET refunded = 0, cycles = cycles + 1 WHERE tx = ? AND refunded = 1').bind(tx).run();
-  if (r.product === Catalog.PASS) await seatsReturn(db, r);
 }
 
 // A chip refund that was reversed: the pack counts again, the chips come back (the debt is repaid first) and the refund is not counted.
