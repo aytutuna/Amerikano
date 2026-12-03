@@ -15,7 +15,8 @@ export const PRIZE = [[2000, 1500, 1000], [4000, 3000, 2000], [8000, 6000, 4000]
 
 // Ranked members in order, and who moves. Ties on xp go to whoever reached it first. Moves are k places each way, 6 once 12 are
 // ranked and half of them below that. A computer row has no tier to move to, so its place passes to the next human in line, and
-// a human promoted that way is not also relegated.
+// a human promoted that way is not also relegated. A passed place stops at the middle of the list: with mostly computer rows it
+// would otherwise reach the last humans for promotion and the best ones for relegation.
 export function standings(rows, tier) {
   const ranked = rows.filter(r => r.matches >= MIN).sort((a, b) => b.xp - a.xp || a.last_at - b.last_at || (a.who < b.who ? -1 : 1));
   ranked.forEach((r, i) => { r.rank = i + 1; });
@@ -29,7 +30,7 @@ export function standings(rows, tier) {
       if (ranked[i].fake) pass++;
       else up.add(ranked[i].who);
     }
-    for (let i = k; i < n && pass; i++) {
+    for (let i = k; i < Math.ceil(n / 2) && pass; i++) {
       if (!ranked[i].fake) {
         up.add(ranked[i].who);
         pass--;
@@ -42,7 +43,7 @@ export function standings(rows, tier) {
       if (ranked[i].fake || up.has(ranked[i].who)) pass++;
       else down.add(ranked[i].who);
     }
-    for (let i = n - k - 1; i >= 0 && pass; i--) {
+    for (let i = n - k - 1; i >= Math.floor(n / 2) && pass; i--) {
       if (!ranked[i].fake && !up.has(ranked[i].who) && !down.has(ranked[i].who)) {
         down.add(ranked[i].who);
         pass--;
@@ -77,27 +78,31 @@ async function slotsFor(db, now) {
 
 // A new group with its computer rows. Made with no room for people (cap 0) until the rows are in, so a crash between the two
 // steps leaves a group nobody joins.
-async function makeGroup(db, week, tier, test, now) {
+export async function makeGroup(db, week, tier, test, now) {
   const slots = await slotsFor(db, now);
   const g = await db.prepare('INSERT INTO league_group (week, tier, cap, test) VALUES (?, ?, 0, ?) RETURNING id').bind(week, tier, test).first();
   if (!slots) {
     await db.prepare('UPDATE league_group SET cap = ? WHERE id = ?').bind(SIZE, g.id).run();
     return g.id;
   }
-  // who is already in a group that week is not offered again; the xp is the persona's own week so far
-  const live = await db.prepare('SELECT id, CASE WHEN week = ?1 THEN week_xp ELSE 0 END AS xp FROM personas WHERE busy_at >= ?2 AND id NOT IN (SELECT who FROM league_member WHERE week = ?3) ORDER BY random() LIMIT ?4')
-    .bind(test ? 0 : week, now - 14 * DAY, week, slots).all();
+  // who is already in a group that week is not offered again
+  const live = await db.prepare('SELECT id FROM personas WHERE busy_at >= ?1 AND id NOT IN (SELECT who FROM league_member WHERE week = ?2) ORDER BY random() LIMIT ?3')
+    .bind(now - 14 * DAY, week, slots).all();
   const per = Catalog.matchXp();
   const row = r => {
     // a test group is for the gate and the real week may not have started: its computer rows get a fixed xp
-    const xp = test ? 300 + Math.floor(Math.random() * 1401) : r.xp;
-    return db.prepare('INSERT OR IGNORE INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (?, ?, ?, 1, ?, ?, ?)').bind(g.id, week, r.id, xp, Math.floor(xp / per), now);
+    if (test) {
+      const xp = 300 + Math.floor(Math.random() * 1401);
+      return db.prepare('INSERT OR IGNORE INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (?, ?, ?, 1, ?, ?, ?)').bind(g.id, week, r.id, xp, Math.floor(xp / per), now);
+    }
+    // the persona's xp is read in the same statement, so a gain landing meanwhile is in the row or moves it afterwards
+    return db.prepare('INSERT OR IGNORE INTO league_member (group_id, week, who, fake, xp, matches, last_at) SELECT ?1, ?2, id, 1, x, CAST(x / ?3 AS INTEGER), ?4 FROM (SELECT id, CASE WHEN week = ?2 THEN week_xp ELSE 0 END AS x FROM personas WHERE id = ?5)').bind(g.id, week, per, now, r.id);
   };
   await db.batch([...live.results.map(row), db.prepare('UPDATE league_group SET cap = ?1 - (SELECT count(*) FROM league_member WHERE group_id = ?2) WHERE id = ?2').bind(SIZE, g.id)]);
   return g.id;
 }
 
-function enter(db, group, week, id) {
+export function enter(db, group, week, id) {
   return [
     db.prepare('INSERT OR IGNORE INTO league_member (group_id, week, who, fake, xp, matches, last_at) SELECT ?1, ?2, ?3, 0, 0, 0, 0 WHERE (SELECT humans FROM league_group WHERE id = ?1) < (SELECT cap FROM league_group WHERE id = ?1) AND (SELECT closed FROM league_group WHERE id = ?1) = 0').bind(group, week, id),
     db.prepare('UPDATE league_group SET humans = humans + 1 WHERE id = ? AND changes() > 0').bind(group)
@@ -110,6 +115,11 @@ export async function joinLeague(db, p, c, now = Date.now()) {
   const test = c.shift ? 1 : 0;
   const mine = () => db.prepare('SELECT 1 FROM league_member WHERE week = ? AND who = ?').bind(c.week, p.id).first();
   if (await mine()) return;
+  // the tier moves when the earlier week's group closes, which the hourly run may not have reached yet
+  if (!test) {
+    const old = await db.prepare('SELECT g.id, g.week, g.tier FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = ? AND g.test = 0 AND g.closed = 0 AND g.week > 0 AND g.week < ?').bind(p.id, c.week).all();
+    for (const g of old.results) await closeGroup(db, g);
+  }
   const t = await db.prepare('SELECT tier FROM league_player WHERE player = ?').bind(p.id).first();
   const tier = t ? t.tier : 0;
   const open = await db.prepare('SELECT id FROM league_group WHERE week = ? AND tier = ? AND closed = 0 AND test = ? AND humans < cap ORDER BY id LIMIT 3').bind(c.week, tier, test).all();
@@ -131,8 +141,7 @@ export function personaXp(db, id, gain, w, now, idle) {
 
 // Pays and closes one group in a single batch: the prizes, the badges, the humans' new tiers and the mark go together or not at all.
 // The credit's own ref also keeps a prize from being paid twice if a run is repeated.
-export async function closeGroup(env, g, budget) {
-  const db = env.DB;
+export async function closeGroup(db, g, budget) {
   const rows = await groupRows(db, g.id, 0);
   if (budget) budget();
   const st = standings(rows, g.tier);
@@ -151,6 +160,8 @@ export async function closeGroup(env, g, budget) {
     if (!r.fake) {
       const to = st.up.has(r.who) ? g.tier + 1 : st.down.has(r.who) ? g.tier - 1 : g.tier;
       stmts.push(db.prepare('INSERT INTO league_player (player, tier, last_week) VALUES (?1, ?2, ?3) ON CONFLICT (player) DO UPDATE SET tier = ?2, last_week = ?3').bind(r.who, to, g.week));
+      // what the screen and the weekly push say about this week is read back from here, not worked out again
+      stmts.push(db.prepare('UPDATE league_member SET rank = ?1, size = ?2, move = ?3 WHERE group_id = ?4 AND who = ?5').bind(r.rank, rows.length, to - g.tier, g.id, r.who));
     }
   });
   stmts.push(db.prepare('UPDATE league_group SET closed = 1 WHERE id = ?').bind(g.id));
@@ -170,22 +181,26 @@ export async function leagueClose(env, now) {
     if (env.bud && env.bud.left < 3) return;
     spend(env);
     spend(env);
-    await closeGroup(env, g, () => spend(env));
+    await closeGroup(db, g, () => spend(env));
   }
+}
+
+// the week's number in the year, by the Monday it starts on (ISO 8601: the week holding the year's first Thursday is week 1)
+export function isoWeek(w) {
+  const thu = new Date((Math.abs(w) * 7 + 4 + 3) * DAY);
+  const jan1 = Date.UTC(thu.getUTCFullYear(), 0, 1);
+  return Math.floor((thu.getTime() - jan1) / DAY / 7) + 1;
 }
 
 const lastOf = (c, shift) => (shift ? c.week + 1 : c.week - 1);
 
-// what last week was for this player, worked out again from the closed group
+// what last week was for this player, as the close recorded it
 async function lastWeek(db, p, c) {
   const week = lastOf(c, c.shift);
-  const m = await db.prepare('SELECT g.id, g.tier FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.week = ? AND m.who = ? AND g.closed = 1').bind(week, p.id).first();
+  const m = await db.prepare('SELECT g.tier, m.rank, m.size, m.move FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.week = ? AND m.who = ? AND g.closed = 1').bind(week, p.id).first();
   if (!m) return null;
-  const rows = await groupRows(db, m.id, 0);
-  const st = standings(rows, m.tier);
-  const me = st.ranked.find(r => r.who === p.id);
-  if (!me) return { week: Math.abs(week), tier: m.tier, rank: null };
-  return { week: Math.abs(week), tier: m.tier, rank: me.rank, size: rows.length, prize: PRIZE[m.tier][me.rank - 1] || 0, move: st.up.has(p.id) ? 'up' : st.down.has(p.id) ? 'down' : 'stay' };
+  if (m.rank === null) return { week: isoWeek(week), tier: m.tier, rank: null };
+  return { week: isoWeek(week), tier: m.tier, rank: m.rank, size: m.size, prize: PRIZE[m.tier][m.rank - 1] || 0, move: ['down', 'stay', 'up'][m.move + 1] };
 }
 
 // GET /api/league: my group this week, or what is needed to be in one, and how last week ended
@@ -194,7 +209,7 @@ export async function leagueView(env, p, c) {
   const on = (await setting(db, 'leagues')) !== '0';
   if (!signedIn(p)) return json({ signed: false, on: on });
   const t = await db.prepare('SELECT tier FROM league_player WHERE player = ?').bind(p.id).first();
-  const out = { signed: true, on: on, week: Math.abs(c.week), tier: t ? t.tier : 0, left: (Math.abs(c.week) * 7 + 11) * DAY - (Date.now() + c.shift * DAY), min: MIN, last: await lastWeek(db, p, c) };
+  const out = { signed: true, on: on, week: isoWeek(c.week), tier: t ? t.tier : 0, left: (Math.abs(c.week) * 7 + 11) * DAY - (Date.now() + c.shift * DAY), min: MIN, last: await lastWeek(db, p, c) };
   const m = await db.prepare('SELECT g.id, g.tier FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.week = ? AND m.who = ?').bind(c.week, p.id).first();
   out.prizes = PRIZE[m ? m.tier : out.tier];
   if (!m) return json(out);

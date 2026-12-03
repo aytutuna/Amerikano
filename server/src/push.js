@@ -261,16 +261,16 @@ const fin = (a, w) => 'CASE WHEN ' + a + 'week = ' + w + ' THEN ' + a + 'week_wo
 async function weeklies(env, now) {
   const last = week(now) - 1;
   const z = zone(now, 10, 5) + ' AND (' + Math.floor(now) + ' - tz * 60000) / ' + DAY + ' % 7 = 4 AND (' + Math.floor(now) + ' - 4 * ' + DAY + ') / ' + 7 * DAY + ' = (' + Math.floor(now) + ' - tz * 60000 - 4 * ' + DAY + ') / ' + 7 * DAY;
-  // a closed league result of that week: the group of a real league in which the player was ranked
-  const lg = '(SELECT m.group_id FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = players.id AND m.week = ?1 AND g.closed = 1 AND g.test = 0 AND m.matches >= 5)';
-  const ahead = '(SELECT count(*) + 1 FROM league_member m JOIN league_member o ON o.group_id = m.group_id WHERE m.who = players.id AND m.week = ?1 AND o.matches >= 5 AND (o.xp > m.xp OR (o.xp = m.xp AND (o.last_at < m.last_at OR (o.last_at = m.last_at AND o.who < m.who)))) AND ' + notHeld('o.who') + ' AND o.who NOT IN (SELECT id FROM players WHERE banned = 1))';
+  // the result the close recorded for the player, in a real league that is closed; a person left out of the ranking has none
+  const res = col => '(SELECT m.' + col + ' FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = players.id AND m.week = ?1 AND g.closed = 1 AND g.test = 0 AND m.rank IS NOT NULL)';
+  const lg = res('group_id');
   const sql = 'UPDATE players SET week_sent = ?1 WHERE id IN (SELECT id FROM players WHERE id IN (SELECT player FROM devices WHERE ' + z +
     ') AND push_on = 1 AND push_week = 1 AND week_sent < ?1 AND (' + fin('', '?1') + ' > 0 OR ' + lg + ' IS NOT NULL) AND ' + notHeld('id') + ' ORDER BY week_sent LIMIT ?2) RETURNING id, ' + fin('', '?1') +
     ' AS won, (SELECT count(*) FROM players q WHERE q.week = ?1 AND q.week_won > ' + fin('players.', '?1') + ' AND ' + notHeld('q.id') +
     ') + (SELECT count(*) FROM players q WHERE q.prev_week = ?1 AND q.prev_won > ' + fin('players.', '?1') + ' AND ' + notHeld('q.id') +
     ') + (SELECT count(*) FROM personas q WHERE q.week = ?1 AND q.week_won > ' + fin('players.', '?1') +
     ') + (SELECT count(*) FROM personas q WHERE q.prev_week = ?1 AND q.prev_won > ' + fin('players.', '?1') + ') + 1 AS place, ' +
-    lg + ' AS lg, (SELECT tier FROM league_group WHERE id = ' + lg + ') AS ltier, (SELECT count(*) FROM league_member WHERE group_id = ' + lg + ' AND ' + notHeld('who') + ' AND who NOT IN (SELECT id FROM players WHERE banned = 1)) AS lsize, ' + ahead + ' AS lrank';
+    lg + ' AS lg, (SELECT tier FROM league_group WHERE id = ' + lg + ') AS ltier, ' + res('size') + ' AS lsize, ' + res('rank') + ' AS lrank';
   // the league text when the player has a result in a closed league, the chips text when they do not
   await serve(env, 'week', 'week_sent', n => env.DB.prepare(sql).bind(last, n), z, p => p.lg ? { league: 1, tier: p.ltier, size: p.lsize, rank: p.lrank, prize: PRIZE[p.ltier][p.lrank - 1] || 0 } : { won: p.won, rank: p.place });
 }
