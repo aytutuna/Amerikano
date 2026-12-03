@@ -9977,6 +9977,304 @@ async function missionPaySec() {
   for (const x of [a, g, p, s, y]) if (!raw.has(x.id)) accounted(x);
 }
 
+// ---- weekly leagues: groups, computer rows, joins, the weekly close and the push text ----
+
+// the 24 computer players a group can take, all of them able to sit at a table and none other in use
+function leaguePool() {
+  personaPool();
+  const stamp = Date.now() - 3600000;
+  sql('UPDATE personas SET busy_at = 0 WHERE created <> 1');
+  sql('UPDATE personas SET busy_at = ' + stamp + ' WHERE created = 1');
+  sql('UPDATE personas SET chips = 0, busy_at = 0 WHERE id IN (SELECT id FROM personas WHERE created = 1 ORDER BY id LIMIT 6)');
+}
+
+async function leagueSec() {
+  const { standings, PRIZE } = await import('../src/league.js');
+  const setting = (k, v) => sql("UPDATE settings SET value = '" + v + "' WHERE key = '" + k + "'");
+  const w = WEEK();
+  const hour = () => Math.floor(Date.now() / 3600000) * 3600000 + 60000;
+  const R = (id, xp, matches, fake, at) => ({ who: id, xp: xp, matches: matches === undefined ? 6 : matches, fake: fake ? 1 : 0, last_at: at || 0 });
+  const ids = (set, rows) => rows.filter(r => set.has(r.who)).map(r => r.rank).sort((a, b) => a - b);
+  const field = n => Array.from({ length: n }, (_, i) => R('h' + (i + 1), (n - i) * 100));
+
+  // who moves: 6 each way from 12 ranked, half of them below that
+  for (const [n, k] of [[30, 6], [27, 6], [12, 6], [11, 5], [2, 1], [1, 0]]) {
+    const s = standings(field(n), 1);
+    assert.strictEqual(s.k, k, n + ' ranked');
+    assert.deepStrictEqual(ids(s.up, s.ranked), Array.from({ length: k }, (_, i) => i + 1), n + ' up');
+    assert.deepStrictEqual(ids(s.down, s.ranked), Array.from({ length: k }, (_, i) => n - k + i + 1), n + ' down');
+  }
+  assert.strictEqual(standings(field(30), 0).down.size, 0, 'Bronze has no relegation');
+  assert.strictEqual(standings(field(30), 3).up.size, 0, 'Diamond has no promotion');
+  const few = field(10).concat([R('x1', 9999, 4), R('x2', 9998, 0)]);
+  const fs = standings(few, 1);
+  assert.deepStrictEqual([fs.ranked.length, fs.up.has('x1'), fs.down.has('x2'), fs.up.size, fs.down.size], [10, false, false, 5, 5], 'with fewer than 5 matches a member is not ranked and does not move');
+  assert.deepStrictEqual(standings([R('b', 500, 6, 0, 20), R('c', 500, 6, 0, 10), R('a', 500, 6, 0, 10)], 1).ranked.map(r => r.who), ['a', 'c', 'b'], 'ties go to whoever reached it first, then to the id');
+  // computer rows in the top and bottom six pass their places on to the next humans
+  const mixed = Array.from({ length: 16 }, (_, i) => R('h' + (i + 1), (16 - i) * 100, 6, [1, 4, 14].includes(i + 1)));
+  const ms = standings(mixed, 1);
+  assert.deepStrictEqual([...ms.up].sort(), ['h2', 'h3', 'h5', 'h6', 'h7', 'h8'], 'a computer row in the top six hands its place down');
+  assert.deepStrictEqual([...ms.down].sort(), ['h10', 'h11', 'h12', 'h13', 'h15', 'h16'], 'and one in the bottom six hands its place up');
+  assert([...ms.up].every(x => !ms.down.has(x)), 'nobody moves both ways');
+  const tight = Array.from({ length: 12 }, (_, i) => R('t' + (i + 1), (12 - i) * 100, 6, i < 6));
+  const ts = standings(tight, 1);
+  assert.deepStrictEqual([ts.up.size, ts.down.size, [...ts.up].every(x => !ts.down.has(x))], [6, 0, true], 'six computer rows on top: six humans below are promoted and none of them is also sent down');
+  assert.deepStrictEqual(PRIZE, [[2000, 1500, 1000], [4000, 3000, 2000], [8000, 6000, 4000], [15000, 10000, 7500]]);
+  console.log('league: places move 6 each way from 12 ranked, computer rows pass theirs on, ties and unranked members are settled');
+
+  leaguePool();
+  setting('leagues', 1);
+  setting('leaguefake', 24);
+  const inGroup = acc => sql('SELECT m.group_id AS id, m.week, m.xp, m.matches, g.tier, g.test, g.cap, g.humans FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = ' + who(acc));
+  const rowsOf = id => sql('SELECT who, fake, xp, matches FROM league_member WHERE group_id = ' + id);
+  const personaRows = () => sql('SELECT m.who, m.xp, m.matches, p.week_xp FROM league_member m JOIN personas p ON p.id = m.who WHERE m.week = ' + w + ' AND p.week = ' + w);
+  const same = why => personaRows().forEach(r => assert.deepStrictEqual([r.xp, r.matches], [r.week_xp, Math.floor(r.week_xp / Catalog.matchXp())], why + ' ' + r.who));
+
+  // the first counted match joins a group of this week; the computer rows are there from the start and match their profile cards
+  const a = await member();
+  assert.strictEqual((await call('GET', '/api/league', a)).body.rows, undefined, 'before any match there is no group');
+  await pubMatch(a);
+  let m = inGroup(a);
+  assert.strictEqual(m.length, 1);
+  const A = m[0].id;
+  assert.deepStrictEqual([m[0].week, m[0].tier, m[0].test, m[0].cap, m[0].humans, m[0].matches], [w, 0, 0, 6, 1, 1], 'joined this week at Bronze with room for 6 people');
+  assert.strictEqual(m[0].xp, sql('SELECT xp FROM players WHERE id = ' + who(a))[0].xp, 'the league xp is the match xp');
+  let rows = rowsOf(A);
+  assert.deepStrictEqual([rows.length, rows.filter(r => r.fake).length], [25, 24], 'a person joins a group of 24 computer rows and takes a place');
+  same('a computer row shows what its card shows');
+  const before = Object.fromEntries(sql('SELECT id, week_xp FROM personas').map(r => [r.id, r.week_xp]));
+  await pubMatch(a);
+  m = inGroup(a);
+  assert.deepStrictEqual([m[0].matches, rowsOf(A).length], [2, 25], 'a second match adds to the same row and nobody leaves');
+  const moved = sql('SELECT id, week_xp FROM personas').filter(r => r.week_xp !== before[r.id]);
+  assert(moved.length >= 3, 'the persona seats of the match moved: ' + moved.length);
+  same('a real table result moves the card and the row together');
+  // the hourly run moves them together too
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('simrate', '{\"won\":60,\"xp\":300}')");
+  const hr = hour();
+  const pre = Object.fromEntries(personaRows().map(r => [r.who, r.week_xp]));
+  await tick(hr);
+  sql("DELETE FROM settings WHERE key = 'simrate'");
+  assert(personaRows().filter(r => r.week_xp !== pre[r.who]).length > 5, 'the simulated hour moved the computer rows');
+  same('the simulated hour moves the card and the row together');
+  console.log('league: the first match joins, computer rows never leave and equal their cards after tables and the hourly run');
+
+  // the view
+  const v = (await call('GET', '/api/league', a)).body;
+  assert.deepStrictEqual([v.signed, v.on, v.week, v.tier, v.rows.length, v.matches, v.rank, v.min], [true, true, w, 0, 25, 2, null, 5]);
+  assert.deepStrictEqual([v.rows.filter(r => r.you).length, v.cuts.down, v.prizes], [1, 0, [2000, 1500, 1000]]);
+  assert.deepStrictEqual(Object.keys(v.rows.find(r => r.you)).sort(), Object.keys(v.rows.find(r => !r.you)).sort(), 'a computer row is built like a person row');
+  assert(v.left > 0 && v.left <= 7 * DAY, 'time left ' + v.left);
+  assert.deepStrictEqual((await call('GET', '/api/league', await guest())).body, { signed: false, on: true });
+  setting('leagues', 0);
+  assert.strictEqual((await call('GET', '/api/league', a)).body.on, false);
+  setting('leagues', 1);
+  assert.strictEqual((await call('GET', '/api/league')).status, 401);
+  console.log('league: the view lists the group, a guest sees the sign-in line');
+
+  // a group fills to exactly 30 rows; two joins for the last place leave one in and one in a new group
+  const fillers = [1, 2, 3, 4].map(i => "(" + A + ', ' + w + ", 'fill-" + i + "', 0, 50, 6, 1)");
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES ' + fillers.join(', '));
+  sql('UPDATE league_group SET humans = 5 WHERE id = ' + A);
+  sql('UPDATE league_group SET cap = humans WHERE id <> ' + A);
+  const [b, c] = [await member(), await member()];
+  await Promise.all([pubMatch(b), pubMatch(c)]);
+  const mb = inGroup(b)[0];
+  const mc = inGroup(c)[0];
+  assert.deepStrictEqual([mb.id === A, mc.id === A].sort(), [false, true], 'one took the last place, the other went elsewhere');
+  const full = sql('SELECT id, cap, humans, (SELECT count(*) FROM league_member WHERE group_id = league_group.id) AS n, (SELECT sum(fake) FROM league_member WHERE group_id = league_group.id) AS f FROM league_group WHERE id = ' + A)[0];
+  assert.deepStrictEqual([full.humans, full.n, full.f], [6, 30, 24], 'exactly 30 rows, 24 of them computers');
+  assert(sql('SELECT humans, cap, (SELECT count(*) FROM league_member WHERE group_id = league_group.id) AS n FROM league_group').every(g => g.humans <= g.cap && g.n <= 30), 'no group over its cap or 30 rows');
+  console.log('league: a full group is exactly 30 rows and a race for the last place never overfills it');
+
+  // a failed join leaves the counts alone
+  const d = await member();
+  sql("CREATE TRIGGER nojoin BEFORE INSERT ON league_member WHEN new.who = '" + d.id + "' BEGIN SELECT RAISE(ABORT, 'down'); END");
+  const md = await pubMatch(d);
+  sql('DROP TRIGGER nojoin');
+  assert.deepStrictEqual([inGroup(d).length, sql('SELECT pub_matches FROM players WHERE id = ' + who(d))[0].pub_matches, sql("SELECT count(*) AS n FROM ev_done WHERE ref = 'm:" + md + ':' + d.id + "'")[0].n], [0, 1, 1], 'counted, marked done, no group');
+  console.log('league: a join that fails does not roll back the counts');
+
+  // the switch: no joins while it is off, the counts keep running
+  setting('leagues', 0);
+  const e = await member();
+  await pubMatch(e);
+  setting('leagues', 1);
+  assert.deepStrictEqual([inGroup(e).length, sql('SELECT pub_matches FROM players WHERE id = ' + who(e))[0].pub_matches], [0, 1]);
+  console.log('league: switched off, nobody joins and the counts run');
+
+  // a test account lands in a test group with fixed computer xp; a real player never lands in a test or closed group
+  setting('rewardtest', 1);
+  const s = await member();
+  sql('UPDATE players SET dshift = 3 WHERE id = ' + who(s));
+  await pubMatch(s);
+  const ts1 = inGroup(s)[0];
+  assert.deepStrictEqual([ts1.test, ts1.week < 0], [1, true], 'a shifted account is in a test group of a negative week');
+  const trows = rowsOf(ts1.id).filter(r => r.fake);
+  assert(trows.length > 0 && trows.every(r => r.xp >= 300 && r.xp <= 1700 && r.matches >= 5), 'computer rows of a test group have fixed believable xp');
+  setting('rewardtest', 0);
+  sql('UPDATE league_group SET cap = humans WHERE test = 0');
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + w + ', 0, 6, 0, 0, 1), (' + w + ', 0, 6, 0, 1, 0)');
+  const lowest = sql('SELECT min(id) AS id FROM league_group WHERE week = ' + w + ' AND test = 1')[0].id;
+  const f = await member();
+  await pubMatch(f);
+  const mf = inGroup(f)[0];
+  assert.deepStrictEqual([mf.test, mf.id > lowest + 1, mf.week], [0, true, w], 'a real player is not put in a test group or a closed one');
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + (w - 8) + ', 0, 6, 0, 0, 1)');
+  const oldTest = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  console.log('league: test groups are kept apart');
+
+  // closing: 21 empty groups of an old week, 20 at a time
+  const many = 'WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 20) INSERT INTO league_group (week, tier, cap, humans, closed, test) SELECT ' + (w - 6) + ', 0, 30, 0, 0, 0 FROM n';
+  sql(many);
+  const closedOf = wk => sql('SELECT count(*) AS n FROM league_group WHERE test = 0 AND week = ' + wk + ' AND closed = 1')[0].n;
+  setting('leagues', 0);
+  await tick(hr);
+  assert.strictEqual(closedOf(w - 6), 0, 'nothing closes while the switch is off');
+  setting('leagues', 1);
+  await tick(hr);
+  assert.strictEqual(closedOf(w - 6), 20, 'at most 20 groups in a run');
+  await tick(hr);
+  assert.strictEqual(closedOf(w - 6), 21, 'the rest the next run');
+  assert.strictEqual(sql('SELECT closed FROM league_group WHERE id = ' + oldTest)[0].closed, 0, 'a test group is never closed by the cron');
+  assert.strictEqual(sql('SELECT closed FROM league_group WHERE id = ' + ts1.id)[0].closed, 0);
+  console.log('league: the close takes 20 groups a run, waits while the switch is off, leaves test groups alone');
+
+  // a group of last week with every case: prizes by place for computers and people, held, banned and unranked members, moves and tiers
+  const gw = w - 1;
+  const people = [];
+  for (let i = 0; i < 16; i++) people.push(await member());
+  const [pa, pb, pc] = sql('SELECT id FROM personas WHERE created = 1 ORDER BY id LIMIT 3').map(r => r.id);
+  const bankOf = id => sql("SELECT chips FROM personas WHERE id = '" + id + "'")[0].chips;
+  const banks = [pa, pb, pc].map(bankOf);
+  const spots = { 1: pa, 4: pb, 14: pc };
+  const hum = {};
+  let next = 0;
+  const members = [];
+  for (let rank = 1; rank <= 16; rank++) {
+    const id = spots[rank] || (hum[rank] = people[next++]).id;
+    members.push("(@, " + gw + ", '" + id + "', " + (spots[rank] ? 1 : 0) + ', ' + (17 - rank) * 100 + ', 6, ' + (1000 + rank) + ')');
+  }
+  const [unranked, held, banned] = people.slice(next, next + 3);
+  members.push("(@, " + gw + ", '" + unranked.id + "', 0, 5000, 4, 1)", "(@, " + gw + ", '" + held.id + "', 0, 2000, 9, 1)", "(@, " + gw + ", '" + banned.id + "', 0, 1900, 9, 1)");
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + gw + ', 1, 30, 16, 0, 0)');
+  const G = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES ' + members.join(', ').replace(/@/g, G));
+  sql("INSERT INTO flags (kind, a, b, x, y, at) VALUES ('pair', " + who(held) + ", '" + 'e'.repeat(32) + "', 0, 0, " + Date.now() + ')');
+  sql('UPDATE players SET banned = 1 WHERE id = ' + who(banned));
+  // other weeks first: oldest first and within the run's budget
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + (w - 4) + ', 0, 30, 0, 0, 0), (' + (w - 3) + ', 0, 30, 0, 0, 0), (' + (w - 2) + ', 0, 30, 0, 0, 0)');
+  sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('pushbudget', '7')");
+  await tick(hr);
+  assert.deepStrictEqual([closedOf(w - 4), closedOf(w - 3), closedOf(w - 2), closedOf(gw)], [1, 1, 0, 0], 'a small budget closes the oldest two and stops');
+  sql("DELETE FROM settings WHERE key = 'pushbudget'");
+  const chips0 = Object.fromEntries(people.map(x => [x.id, row(x).chips]));
+  await tick(hr);
+  assert.deepStrictEqual([closedOf(w - 2), closedOf(gw)], [1, 1], 'the next run finishes the rest');
+  const paid = acc => sql("SELECT ref, delta FROM chip_log WHERE reason = 'league' AND player = " + who(acc));
+  assert.deepStrictEqual(paid(hum[2]), [{ ref: 'lg:' + gw + ':' + hum[2].id, delta: 3000 }], 'second place at Silver');
+  assert.deepStrictEqual(paid(hum[3]), [{ ref: 'lg:' + gw + ':' + hum[3].id, delta: 2000 }], 'third place at Silver');
+  assert.deepStrictEqual([row(hum[2]).chips - chips0[hum[2].id], row(hum[3]).chips - chips0[hum[3].id]], [3000, 2000]);
+  assert.deepStrictEqual([pa, pb, pc].map(bankOf).map((x, i) => x - banks[i]), [4000, 0, 0], 'the computer row in first place is paid into its own bank');
+  for (const x of [hum[5], unranked, held, banned]) assert.deepStrictEqual(paid(x), [], 'no prize outside the first three, for the unranked, the held or the banned');
+  assert.deepStrictEqual(sql('SELECT who, tier, place FROM league_badge WHERE week = ' + gw + ' ORDER BY place').map(r => [r.who, r.tier, r.place]), [[pa, 1, 1], [hum[2].id, 1, 2], [hum[3].id, 1, 3]], 'the badge goes to the top three, computer rows included');
+  const tier = acc => (sql('SELECT tier FROM league_player WHERE player = ' + who(acc))[0] || {}).tier;
+  const up = [2, 3, 5, 6, 7, 8].map(r => tier(hum[r]));
+  const down = [10, 11, 12, 13, 15, 16].map(r => tier(hum[r]));
+  assert.deepStrictEqual([up, down, tier(hum[9])], [[2, 2, 2, 2, 2, 2], [0, 0, 0, 0, 0, 0], 1], 'promoted, relegated and kept');
+  assert.deepStrictEqual([unranked, held, banned].map(tier), [undefined, undefined, undefined], 'unranked keeps the tier it had, held and banned are left out');
+  assert.strictEqual(sql('SELECT closed FROM league_group WHERE id = ' + G)[0].closed, 1);
+  const log = sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'league'")[0].n;
+  await tick(hr);
+  assert.deepStrictEqual([sql("SELECT count(*) AS n FROM chip_log WHERE reason = 'league'")[0].n, [pa, pb, pc].map(bankOf).map((x, i) => x - banks[i])], [log, [4000, 0, 0]], 'closing again changes nothing');
+  console.log('league: places 1 to 3 are paid, badges and tiers set, held, banned and unranked members left out, a repeat does nothing');
+
+  // last week as the view tells it
+  const last = async acc => (await call('GET', '/api/league', acc)).body;
+  let lv = await last(hum[2]);
+  assert.deepStrictEqual([lv.last.tier, lv.last.rank, lv.last.size, lv.last.prize, lv.last.move, lv.tier, lv.rows], [1, 2, 17, 3000, 'up', 2, undefined]);
+  assert.deepStrictEqual([(await last(hum[16])).last.move, (await last(hum[9])).last.move, (await last(unranked)).last], ['down', 'stay', { week: gw, tier: 1, rank: null }]);
+  assert.strictEqual((await last(await member())).last, null);
+  console.log('league: last week reads from the closed group');
+
+  // the pass keeps its own rows
+  for (const x of [a, b, c, d, e, s, f, unranked, held, banned, ...people]) if (!raw.has(x.id)) accounted(x);
+  sql('DELETE FROM league_member WHERE week < 0');
+  sql('DELETE FROM league_group WHERE test = 1');
+  sql('DELETE FROM mission WHERE day < 0');
+  sql('DELETE FROM pass_xp WHERE season < 0');
+  sql('DELETE FROM pass_seat WHERE season < 0');
+  sql('UPDATE players SET dshift = 0');
+  setting('leagues', 0);
+  setting('leaguefake', '');
+}
+
+// the weekly push: the league text for a player with a closed result, the chips text for one without
+async function pushTextSec() {
+  const f = fakePush();
+  await f.ready;
+  sql('DELETE FROM devices');
+  sql("UPDATE settings SET value = '1' WHERE key = 'leagues'");
+  let T = Date.UTC(2032, 0, 5);
+  while (new Date(T).getUTCDay() !== 1) T += DAY;
+  const lw = Math.floor((T - 4 * DAY) / (7 * DAY)) - 1;
+  sql('UPDATE players SET week = 0, week_won = 0, prev_week = 0, prev_won = 0 WHERE week >= ' + (lw - 1) + ' OR prev_week >= ' + (lw - 1));
+  const mk = async (acc, kind, lang) => {
+    const t = kind === 'apns' ? hexTok() : fcmTok();
+    await reg(acc, kind, t, lang, 0);
+    acc.tokens = [t];
+  };
+  const [x1, x2, x3, x4, x5, x6] = [await member(), await member(), await member(), await member(), await member(), await member()];
+  await mk(x1, 'apns', 'en');
+  await mk(x2, 'fcm', 'tr');
+  await mk(x3, 'apns', 'en');
+  await mk(x4, 'apns', 'en');
+  await mk(x5, 'apns', 'en');
+  await mk(x6, 'apns', 'en');
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + lw + ', 1, 30, 6, 1, 0)');
+  const G = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  // x1 third with a prize, x2 second with a prize (Turkish), x3 fifth, x4 ranked sixth with chips won too, x5 only 4 matches, x6 chips won and no league
+  const mem = [[x1, 700, 6], [x2, 800, 6], [x3, 500, 6], [x4, 400, 6], [x5, 9000, 4]].map(([acc, xp, n], i) => '(' + G + ', ' + lw + ', ' + who(acc) + ', 0, ' + xp + ', ' + n + ', ' + i + ')');
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES ' + mem.join(', ') + ", (" + G + ', ' + lw + ", '" + 'd'.repeat(32) + "', 1, 900, 6, 0), (" + G + ', ' + lw + ", '" + 'c'.repeat(32) + "', 1, 100, 6, 0)");
+  sql('UPDATE players SET week = ' + lw + ', week_won = 600 WHERE id = ' + who(x4));
+  sql('UPDATE players SET week = ' + lw + ', week_won = 500 WHERE id = ' + who(x6));
+  f.clear();
+  await tick(T + 10 * 3600000 + 5 * 60000);
+  const got = acc => [...f.apns, ...f.fcm].filter(m => acc.tokens.includes(m.token));
+  const body = m => m.body ? m.body.aps.alert : m.message.notification;
+  // 7 rows in the group, ranked 900 (computer), 800, 700, 500, 400 and 100
+  assert.deepStrictEqual(body(got(x1)[0]), { title: 'Weekly league', body: 'You finished #3 of 7 in Silver league and won 2,000 chips.' });
+  assert.deepStrictEqual(body(got(x2)[0]), { title: 'Haftalık lig', body: 'Gümüş ligde 7 oyuncu arasında 2. oldun ve 3.000 çip kazandın.' });
+  assert.strictEqual(body(got(x3)[0]).body, 'You finished #4 of 7 in Silver league.', 'a place without a prize');
+  assert.strictEqual(body(got(x4)[0]).body, 'You finished #5 of 7 in Silver league.', 'the league text wins over the chips text');
+  assert.deepStrictEqual([got(x5).length, got(x6).length], [0, 1], 'unranked, no chips: nothing; chips only: the chips text');
+  assert(/^You won 500 chips last week and finished #\d+\.$/.test(body(got(x6)[0]).body));
+  assert.strictEqual(got(x1)[0].body.t, 'week');
+  const n = f.apns.length + f.fcm.length;
+  await tick(T + 10 * 3600000 + 5 * 60000);
+  assert.strictEqual(f.apns.length + f.fcm.length, n, 'sent once');
+  // a held pair gets no push
+  sql('UPDATE players SET week_sent = 0 WHERE id = ' + who(x3));
+  sql("INSERT INTO flags (kind, a, b, x, y, at) VALUES ('pair', " + who(x3) + ", '" + 'e'.repeat(32) + "', 0, 0, " + Date.now() + ')');
+  await tick(T + 11 * 3600000 + 5 * 60000);
+  assert.strictEqual(got(x3).length, 1, 'a held account is not pushed');
+  sql("DELETE FROM flags WHERE a = " + who(x3));
+  // no text of any kind, in any language, names the shop, the pass, an offer or a price
+  const { TEXT } = await import('../src/push.js');
+  const shop = /shop|store|pack|offer|price|vip|buy|purchase|premium|pass\b|mağaza|paket|teklif|fiyat|satın|boutique|tienda|loja|negozio|winkel|sklep|магазин|متجر|दुकान|toko|ショップ|상점|商店/i;
+  for (const [lang, t] of Object.entries(TEXT)) {
+    for (const k of ['league', 'leaguePrize']) {
+      assert(t[k], lang + ' has ' + k);
+      const text = t[k]({ tier: 2, size: 30, rank: 2, prize: 6000 }).join(' ');
+      assert(!shop.test(text), lang + ' ' + k + ' names the shop: ' + text);
+    }
+  }
+  sql("UPDATE settings SET value = '0' WHERE key = 'leagues'");
+  sql('DELETE FROM devices');
+  f.close();
+  console.log('pushtext: league text with and without a prize, the chips text kept, once, none for a held account');
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -9996,6 +10294,8 @@ process.on('unhandledRejection', e => {
   ({ payout, gainOf, hold, feeFor, maxLoss, barred, cupBarred, strongFor, canStake } = await import('../src/account.js'));
   // the achievements pay chips at the first match of any signed-in account, which the older sections' balances do not expect; the ach and cupRun sections switch them on
   sql("UPDATE settings SET value = '0' WHERE key = 'ach'");
+  // and leagues: a counted public match joins one, which only the league and pushtext sections want
+  sql("UPDATE settings SET value = '0' WHERE key = 'leagues'");
   // the same for missions: one is paid after a counted public match, and which one depends on the player and the day; the missions and missionPay sections switch them on
   sql("UPDATE settings SET value = '0' WHERE key = 'missions'");
   await sec('schema', () => schema());
@@ -10116,6 +10416,8 @@ process.on('unhandledRejection', e => {
   sql("UPDATE settings SET value = '1' WHERE key = 'missions'");
   await sec('missionPay', () => missionPaySec());
   sql("UPDATE settings SET value = '0' WHERE key = 'missions'");
+  await sec('league', () => leagueSec());
+  await sec('pushtext', () => pushTextSec());
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
     const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')
