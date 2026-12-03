@@ -1034,3 +1034,4 @@ html[lang=ja] body { line-break: strict; word-break: auto-phrase; }
 .lgl .lb.you .pick { background: linear-gradient(var(--gold-hi), var(--gold)); }
 .lgl .cutd { padding-bottom: calc(8 * var(--u)); border-bottom: calc(2 * var(--u)) dashed var(--brass); }
 .lgl .cutu { padding-top: calc(8 * var(--u)); border-top: calc(2 * var(--u)) dashed var(--brass); }
+.lgl .no { line-height: 1.3; }
