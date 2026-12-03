@@ -9989,7 +9989,8 @@ function leaguePool() {
 }
 
 async function leagueSec() {
-  const { standings, PRIZE } = await import('../src/league.js');
+  const { standings, PRIZE, isoWeek, makeGroup, enter } = await import('../src/league.js');
+  const { personaWeek } = await import('../src/social.js');
   const setting = (k, v) => sql("UPDATE settings SET value = '" + v + "' WHERE key = '" + k + "'");
   const w = WEEK();
   const hour = () => Math.floor(Date.now() / 3600000) * 3600000 + 60000;
@@ -10016,9 +10017,20 @@ async function leagueSec() {
   assert.deepStrictEqual([...ms.up].sort(), ['h2', 'h3', 'h5', 'h6', 'h7', 'h8'], 'a computer row in the top six hands its place down');
   assert.deepStrictEqual([...ms.down].sort(), ['h10', 'h11', 'h12', 'h13', 'h15', 'h16'], 'and one in the bottom six hands its place up');
   assert([...ms.up].every(x => !ms.down.has(x)), 'nobody moves both ways');
+  // a passed place stops at the middle of the list: six computer rows on top cannot promote the humans at the bottom
   const tight = Array.from({ length: 12 }, (_, i) => R('t' + (i + 1), (12 - i) * 100, 6, i < 6));
   const ts = standings(tight, 1);
-  assert.deepStrictEqual([ts.up.size, ts.down.size, [...ts.up].every(x => !ts.down.has(x))], [6, 0, true], 'six computer rows on top: six humans below are promoted and none of them is also sent down');
+  assert.deepStrictEqual([ts.up.size, ts.down.size], [0, 6], 'six computer rows on top: the humans below are not promoted, the last six go down');
+  // six people among 24 computer rows in a group of 30
+  const sixAt = (first, tierOf) => standings(Array.from({ length: 30 }, (_, i) => R('p' + (i + 1), (30 - i) * 100, 6, i < first || i >= first + 6)), tierOf);
+  const lastSix = sixAt(24, 2);
+  assert.deepStrictEqual([lastSix.up.size, lastSix.down.size, [...lastSix.down].every(x => lastSix.ranked.find(r => r.who === x).rank > 24)], [0, 6, true], 'Gold, people in the last six places: nobody moves up and they all go down');
+  const firstSix = sixAt(0, 3);
+  assert.deepStrictEqual([firstSix.up.size, firstSix.down.size], [0, 0], 'Diamond, people in the first six places: nobody is relegated');
+  const gold = sixAt(0, 2);
+  assert.deepStrictEqual([gold.up.size, gold.down.size], [6, 0], 'Gold, people in the first six places: they go up and none goes down');
+  const bronze = sixAt(24, 0);
+  assert.deepStrictEqual([bronze.up.size, bronze.down.size], [0, 0], 'Bronze, people in the last six places: not promoted');
   assert.deepStrictEqual(PRIZE, [[2000, 1500, 1000], [4000, 3000, 2000], [8000, 6000, 4000], [15000, 10000, 7500]]);
   console.log('league: places move 6 each way from 12 ranked, computer rows pass theirs on, ties and unranked members are settled');
 
@@ -10061,7 +10073,10 @@ async function leagueSec() {
 
   // the view
   const v = (await call('GET', '/api/league', a)).body;
-  assert.deepStrictEqual([v.signed, v.on, v.week, v.tier, v.rows.length, v.matches, v.rank, v.min], [true, true, w, 0, 25, 2, null, 5]);
+  assert.deepStrictEqual([v.signed, v.on, v.week, v.tier, v.rows.length, v.matches, v.rank, v.min], [true, true, isoWeek(w), 0, 25, 2, null, 5]);
+  const wkOf = (y, mo, d) => isoWeek(Math.floor((Date.UTC(y, mo, d) - 4 * DAY) / (7 * DAY)));
+  assert.deepStrictEqual([wkOf(2026, 11, 7), wkOf(2026, 11, 28), wkOf(2027, 0, 4), wkOf(2027, 0, 25)], [50, 53, 1, 4], 'the week of the year, not the weeks since 1970');
+  assert(v.week >= 1 && v.week <= 53, 'week ' + v.week);
   assert.deepStrictEqual([v.rows.filter(r => r.you).length, v.cuts.down, v.prizes], [1, 0, [2000, 1500, 1000]]);
   assert.deepStrictEqual(Object.keys(v.rows.find(r => r.you)).sort(), Object.keys(v.rows.find(r => !r.you)).sort(), 'a computer row is built like a person row');
   assert(v.left > 0 && v.left <= 7 * DAY, 'time left ' + v.left);
@@ -10193,9 +10208,101 @@ async function leagueSec() {
   const last = async acc => (await call('GET', '/api/league', acc)).body;
   let lv = await last(hum[2]);
   assert.deepStrictEqual([lv.last.tier, lv.last.rank, lv.last.size, lv.last.prize, lv.last.move, lv.tier, lv.rows], [1, 2, 17, 3000, 'up', 2, undefined]);
-  assert.deepStrictEqual([(await last(hum[16])).last.move, (await last(hum[9])).last.move, (await last(unranked)).last], ['down', 'stay', { week: gw, tier: 1, rank: null }]);
+  assert.deepStrictEqual([(await last(hum[16])).last.move, (await last(hum[9])).last.move, (await last(unranked)).last], ['down', 'stay', { week: isoWeek(gw), tier: 1, rank: null }]);
   assert.strictEqual((await last(await member())).last, null);
-  console.log('league: last week reads from the closed group');
+  // a flag raised on the second place after the close does not move anyone's recorded result
+  sql("INSERT INTO flags (kind, a, b, x, y, at) VALUES ('pair', " + who(hum[2]) + ", '" + 'e'.repeat(32) + "', 0, 0, " + Date.now() + ')');
+  lv = (await last(hum[3])).last;
+  sql('DELETE FROM flags WHERE a = ' + who(hum[2]));
+  assert.deepStrictEqual([lv.rank, lv.size, lv.prize, lv.move], [3, 17, 2000, 'up'], 'what the close recorded, not the standings of today');
+  console.log('league: last week reads what the close recorded');
+
+  // the source functions run against the same database, each statement written out with its values
+  const lit = v => (typeof v === 'number' ? String(v) : v === null || v === undefined ? 'NULL' : "'" + String(v).replace(/'/g, "''") + "'");
+  const inline = st => { let i = 0; return st.q.replace(/\?(\d*)/g, (m, n) => lit(st.a[n ? n - 1 : i++])); };
+  const d1 = {
+    before: null,
+    prepare: q => ({ bind: (...a) => { const st = { q: q, a: a, run: async () => ({ results: sql(inline(st)) }), first: async () => sql(inline(st))[0] || null, all: async () => ({ results: sql(inline(st)) }) }; return st; } }),
+    batch: async sts => { if (d1.before) d1.before(); return sql(sts.map(inline).join(';\n')); }
+  };
+
+  // a cup prize that carries a computer player into a new week starts its xp from nothing
+  const [stale] = sql('SELECT who AS id FROM league_member WHERE fake = 1 AND week = ' + w + ' ORDER BY who DESC LIMIT 1');
+  sql("UPDATE personas SET week = " + (w - 1) + ", week_xp = 1400, week_won = 900 WHERE id = '" + stale.id + "'");
+  sql("UPDATE league_member SET xp = 0, matches = 0 WHERE who = '" + stale.id + "' AND week = " + w);
+  await personaWeek(d1, stale.id, 500, 0);
+  const sp = sql("SELECT week, week_xp, week_won, prev_won FROM personas WHERE id = '" + stale.id + "'")[0];
+  assert.deepStrictEqual([sp.week, sp.week_xp, sp.week_won, sp.prev_won], [w, 0, 500, 900], 'the new week starts at zero xp');
+  assert.deepStrictEqual(sql("SELECT xp FROM league_member WHERE who = '" + stale.id + "' AND week = " + w).map(r => r.xp), [0], 'and the league row says the same');
+  console.log('league: a prize carrying a computer player into a new week resets its xp');
+
+  // a person whose last week's group is still open joins this week at the tier that group gives
+  const q = await member();
+  const oldW = w - 7;
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + oldW + ', 0, 30, 1, 0, 0)');
+  const OG = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + OG + ', ' + oldW + ', ' + who(q) + ", 0, 900, 6, 1), (" + OG + ', ' + oldW + ", 'oldfake1', 1, 300, 6, 1), (" + OG + ', ' + oldW + ", 'oldfake2', 1, 200, 6, 1), (" + OG + ', ' + oldW + ", 'oldfake3', 1, 100, 6, 1)");
+  sql("INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created) VALUES ('oldfake1', 1, '1,1,1,0', 1, 0, 0, 0, 0, 0, NULL, 0, 0), ('oldfake2', 2, '1,1,1,0', 1, 0, 0, 0, 0, 0, NULL, 0, 0), ('oldfake3', 3, '1,1,1,0', 1, 0, 0, 0, 0, 0, NULL, 0, 0)");
+  await pubMatch(q);
+  const mq = inGroup(q).find(x => x.week === w);
+  assert.deepStrictEqual([mq.week, mq.tier, sql('SELECT closed FROM league_group WHERE id = ' + OG)[0].closed], [w, 1, 1], 'closed first, so this week starts at Silver');
+  assert.strictEqual(sql('SELECT tier FROM league_player WHERE player = ' + who(q))[0].tier, 1);
+  assert.deepStrictEqual(sql('SELECT rank, size, move FROM league_member WHERE who = ' + who(q) + ' AND week = ' + oldW)[0], { rank: 1, size: 4, move: 1 });
+  sql("DELETE FROM personas WHERE id LIKE 'oldfake%'");
+  accounted(q);
+  console.log('league: a join before the earlier week closed lands in the new tier');
+
+  // a computer player's xp is read in the batch that writes its row, so a gain in between is not lost
+  const keep = sql('SELECT id, week, week_xp FROM personas WHERE created = 1');
+  const W3 = w + 51;
+  sql('UPDATE personas SET week = ' + W3 + ', week_xp = 100 WHERE created = 1');
+  d1.before = () => sql('UPDATE personas SET week_xp = 160 WHERE created = 1');
+  const mg = await makeGroup(d1, W3, 0, 0, Date.now());
+  d1.before = null;
+  const mgRows = sql('SELECT m.xp, m.matches, p.week_xp FROM league_member m JOIN personas p ON p.id = m.who WHERE m.group_id = ' + mg);
+  assert(mgRows.length > 10 && mgRows.every(r => r.xp === 160 && r.week_xp === 160 && r.matches === Math.floor(160 / Catalog.matchXp())), 'every row has the persona\'s xp as it was written');
+  sql('DELETE FROM league_member WHERE week = ' + W3);
+  sql('DELETE FROM league_group WHERE week = ' + W3);
+  keep.forEach(r => sql("UPDATE personas SET week = " + r.week + ', week_xp = ' + r.week_xp + " WHERE id = '" + r.id + "'"));
+  console.log('league: a group made while a computer player gains xp still matches its card');
+
+  // the last place: the insert and the count both hold when two joins have read the group as open
+  const W4 = w + 52;
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + W4 + ', 0, 6, 5, 0, 0)');
+  const RG = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES ' + [1, 2, 3, 4, 5].map(i => '(' + RG + ', ' + W4 + ", 'rh" + i + "', 0, 0, 0, 0)").join(', ') + ', ' + Array.from({ length: 24 }, (_, i) => '(' + RG + ', ' + W4 + ", 'rf" + i + "', 1, 0, 0, 0)").join(', '));
+  await d1.batch(enter(d1, RG, W4, 'late1'));
+  await d1.batch(enter(d1, RG, W4, 'late2'));
+  const rg = sql('SELECT humans, cap, (SELECT count(*) FROM league_member WHERE group_id = ' + RG + ') AS n FROM league_group WHERE id = ' + RG)[0];
+  assert.deepStrictEqual([rg.humans, rg.n], [6, 30], 'the second join for the last place changes nothing');
+  sql('DELETE FROM league_member WHERE week = ' + W4);
+  sql('DELETE FROM league_group WHERE week = ' + W4);
+  console.log('league: two joins that both saw the last place never overfill the group');
+
+  // how many computer rows a new group takes: their share of the counted seats of the last 7 days, 20 with no data
+  sql('ALTER TABLE match_seat RENAME TO match_seat_keep');
+  sql('CREATE TABLE match_seat (match TEXT NOT NULL, code TEXT NOT NULL, kind TEXT NOT NULL, stake INTEGER NOT NULL, player TEXT NOT NULL, fake INTEGER NOT NULL DEFAULT 0, seat INTEGER NOT NULL, at INTEGER NOT NULL, net INTEGER, gone INTEGER NOT NULL DEFAULT 0, gone_at INTEGER, PRIMARY KEY (match, player))');
+  try {
+    setting('leaguefake', '');
+    const seats = (m, kind, fakes, at) => [0, 1, 2, 3].map(i => '(' + lit(m) + ", 'c', " + lit(kind) + ', 100, ' + lit(m + i) + ', ' + (i < fakes ? 1 : 0) + ', ' + i + ', ' + at + ')').join(', ');
+    const when = Date.now() - 1000;
+    // a table with two computers, an all-human table, a cup with two, a friend table of computers and a table from last month
+    sql('INSERT INTO match_seat (match, code, kind, stake, player, fake, seat, at) VALUES ' + [seats('s1', 'public', 2, when), seats('s2', 'public', 0, when), seats('s3', 'cup', 2, when), seats('s4', 'friend', 4, when), seats('s5', 'public', 4, when - 8 * DAY)].join(', '));
+    const W5 = w + 53;
+    const g1 = await makeGroup(d1, W5, 0, 0, Date.now());
+    assert.deepStrictEqual(sql('SELECT cap, (SELECT count(*) FROM league_member WHERE group_id = ' + g1 + ' AND fake = 1) AS f FROM league_group WHERE id = ' + g1)[0], { cap: 20, f: 10 }, '4 of 12 counted seats, a third of 30');
+    sql('DELETE FROM match_seat');
+    const W6 = w + 54;
+    const g2 = await makeGroup(d1, W6, 0, 0, Date.now());
+    assert.deepStrictEqual(sql('SELECT cap, (SELECT count(*) FROM league_member WHERE group_id = ' + g2 + ' AND fake = 1) AS f FROM league_group WHERE id = ' + g2)[0], { cap: 10, f: 20 }, 'no data: 20 computer rows');
+    sql('DELETE FROM league_member WHERE week >= ' + W5);
+    sql('DELETE FROM league_group WHERE week >= ' + W5);
+  } finally {
+    sql('DROP TABLE match_seat');
+    sql('ALTER TABLE match_seat_keep RENAME TO match_seat');
+    setting('leaguefake', 24);
+  }
+  console.log('league: the number of computer rows comes from the share of seats');
 
   // the pass keeps its own rows
   for (const x of [a, b, c, d, e, s, f, unranked, held, banned, ...people]) if (!raw.has(x.id)) accounted(x);
@@ -10234,8 +10341,12 @@ async function pushTextSec() {
   sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + lw + ', 1, 30, 6, 1, 0)');
   const G = sql('SELECT max(id) AS id FROM league_group')[0].id;
   // x1 third with a prize, x2 second with a prize (Turkish), x3 fifth, x4 ranked sixth with chips won too, x5 only 4 matches, x6 chips won and no league
-  const mem = [[x1, 700, 6], [x2, 800, 6], [x3, 500, 6], [x4, 400, 6], [x5, 9000, 4]].map(([acc, xp, n], i) => '(' + G + ', ' + lw + ', ' + who(acc) + ', 0, ' + xp + ', ' + n + ', ' + i + ')');
-  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES ' + mem.join(', ') + ", (" + G + ', ' + lw + ", '" + 'd'.repeat(32) + "', 1, 900, 6, 0), (" + G + ', ' + lw + ", '" + 'c'.repeat(32) + "', 1, 100, 6, 0)");
+  const mem = [[x1, 700, 6, 3], [x2, 800, 6, 2], [x3, 500, 6, 4], [x4, 400, 6, 5], [x5, 9000, 4, null]].map(([acc, xp, n, rank], i) => '(' + G + ', ' + lw + ', ' + who(acc) + ', 0, ' + xp + ', ' + n + ', ' + i + ', ' + rank + ', ' + (rank ? 7 : 'NULL') + ')');
+  // x7 was left out of the ranking when the group closed (held then, free now): counting again would push everyone down a place
+  const x7 = await member();
+  mem.push('(' + G + ', ' + lw + ', ' + who(x7) + ', 0, 1000, 6, 9, NULL, NULL)');
+  mem.push('(' + G + ', ' + lw + ", '" + 'd'.repeat(32) + "', 1, 900, 6, 0, NULL, NULL)", '(' + G + ', ' + lw + ", '" + 'c'.repeat(32) + "', 1, 100, 6, 0, NULL, NULL)");
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at, rank, size) VALUES ' + mem.join(', '));
   sql('UPDATE players SET week = ' + lw + ', week_won = 600 WHERE id = ' + who(x4));
   sql('UPDATE players SET week = ' + lw + ', week_won = 500 WHERE id = ' + who(x6));
   f.clear();
