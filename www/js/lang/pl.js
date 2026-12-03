@@ -665,6 +665,7 @@
       until: v => 'Odbierz do ' + v.date,
       pass: 'Karnet sezonowy premium',
       line: 'Jeden miesiąc, na ten sezon. Nie odnawia się.',
+      late: v => 'Karnet kończy się wraz z tym miesiącem, ' + v.date + '.',
       buy: v => 'Kup za ' + v.price,
       vip: 'W cenie VIP-a', held: 'Karnet premium aktywny',
       failed: 'Nie udało się wczytać ścieżki sezonu. Spróbuj ponownie.',

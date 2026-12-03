@@ -664,6 +664,7 @@
       until: v => 'À récupérer avant le ' + v.date,
       pass: 'Pass de saison premium',
       line: 'Un mois, pour cette saison. Il ne se renouvelle pas.',
+      late: v => 'Il se termine avec ce mois, le ' + v.date + '.',
       buy: v => 'Acheter pour ' + v.price,
       vip: 'Inclus avec le VIP', held: 'Pass premium actif',
       failed: 'Impossible de charger la saison. Réessaie.',

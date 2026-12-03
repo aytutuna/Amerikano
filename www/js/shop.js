@@ -260,6 +260,13 @@ var Shop = (function () {
     await Account.refresh();
   }
 
+  // the pass ends with the UTC month: a purchase in its last 7 days says so, with the date
+  function passEnds() {
+    const n = new Date();
+    const last = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 0));
+    return n.getUTCDate() > last.getUTCDate() - 7 ? last.toLocaleDateString(I18n.loc(), { day: 'numeric', month: 'long', timeZone: 'UTC' }) : '';
+  }
+
   // what the buyer is told before any money moves: the price, that confirming pays, immediate delivery, refunds, where to
   // complain and who sells; resolves true only when the buyer confirms
   function confirm(product) {
@@ -268,6 +275,7 @@ var Shop = (function () {
     const name = chips ? t('shop.chipCount', { n: chips }) : id === Catalog.VIP ? t('shop.vip.name') : id === Catalog.PASS ? t('ps.pass') : t('shop.count', { n: Catalog.amount(id) });
     const body = node('div', 'sale');
     for (const k of ['price', 'pay', 'now', chips ? 'refundChips' : id === Catalog.PASS ? 'refundPass' : 'refund', 'complain']) body.appendChild(node('p', '', t('shop.sheet.' + k, { name: name, price: product.priceString })));
+    if (id === Catalog.PASS && passEnds()) body.appendChild(node('p', '', t('ps.late', { date: passEnds() })));
     body.appendChild(node('p', '', t('shop.sheet.seller') + ': ' + SELLER));
     const lk = node('div', 'viplk');
     lk.appendChild(ext(I18n.sales() + '#info', t('shop.sheet.info')));
@@ -516,5 +524,5 @@ var Shop = (function () {
   // the extra emotes the player may use at a table
   const emotes = () => Catalog.ITEMS.filter(i => i.emotes && has(i.id)).flatMap(i => i.emotes);
 
-  return { open: open, start: start, season: season, buyPass: buyPass, collect: collect, chips: () => (state ? Promise.resolve(chipsOn()) : load().then(chipsOn)), vipChips: () => (state ? state.vipChips : null), emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
+  return { open: open, start: start, season: season, buyPass: buyPass, passEnds: passEnds, collect: collect, chips: () => (state ? Promise.resolve(chipsOn()) : load().then(chipsOn)), vipChips: () => (state ? state.vipChips : null), emotes: emotes, load: load, owned: () => (state ? state.owned.length : 0) };
 })();

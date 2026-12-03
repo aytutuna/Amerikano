@@ -665,6 +665,7 @@
       until: v => 'Ophalen tot ' + v.date,
       pass: 'Premium-seizoenspas',
       line: 'Eén maand, voor dit seizoen. Hij wordt niet verlengd.',
+      late: v => 'De pas loopt af met deze maand, op ' + v.date + '.',
       buy: v => 'Kopen voor ' + v.price,
       vip: 'Inbegrepen bij VIP', held: 'Premium-pas actief',
       failed: 'Het seizoenspad kon niet laden. Probeer het opnieuw.',

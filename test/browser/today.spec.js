@@ -192,6 +192,31 @@ test('the pass is offered only while the setting is on, and the sheet comes befo
   }
 });
 
+test('a pass bought in the last 7 days of the month says when it ends, on the card and on the sheet before the purchase', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'));
+  await fakeStore(page);
+  await guest(page);
+  await signedIn(page, 1);
+  place(page, 'CA');
+  sql("UPDATE settings SET value = '1' WHERE key = 'pass'");
+  try {
+    await page.reload();
+    await page.waitForSelector('[data-k=quick]');
+    await page.click('[data-k=today]');
+    await page.click('[data-k=today_pass]');
+    const buy = page.locator('[data-k=ps-buy]');
+    await expect(buy).toBeVisible();
+    await expect(page.locator('.sheet .ps-card')).toContainText('It ends with this month, on December 31.');
+    await buy.click();
+    await expect(page.locator('.sheet:has(.sale)')).toContainText('It ends with this month, on December 31.');
+    // earlier in the month there is nothing to warn about
+    await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
+    expect(await page.evaluate(() => Shop.passEnds())).toBe('');
+  } finally {
+    sql("UPDATE settings SET value = '0' WHERE key = 'pass'");
+  }
+});
+
 test('last month stays open to the 7th, and a test clock puts the account there', async ({ page }) => {
   await guest(page);
   await signedIn(page, 1);

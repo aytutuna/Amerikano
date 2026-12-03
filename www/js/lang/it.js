@@ -664,6 +664,7 @@
       until: v => 'Ritira entro il ' + v.date,
       pass: 'Pass stagionale premium',
       line: 'Un mese, per questa stagione. Non si rinnova.',
+      late: v => 'Termina con questo mese, il ' + v.date + '.',
       buy: v => 'Acquista a ' + v.price,
       vip: 'Incluso con il VIP', held: 'Pass premium attivo',
       failed: 'Impossibile caricare la stagione. Riprova.',

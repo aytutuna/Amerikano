@@ -663,6 +663,7 @@
       until: v => 'Abholen bis ' + v.date,
       pass: 'Premium-Saisonpass',
       line: 'Ein Monat, für diese Saison. Er verlängert sich nicht.',
+      late: v => 'Er endet mit diesem Monat, am ' + v.date + '.',
       buy: v => 'Kaufen für ' + v.price,
       vip: 'Mit VIP enthalten', held: 'Premium-Pass aktiv',
       failed: 'Die Saisonleiste konnte nicht geladen werden. Versuche es erneut.',

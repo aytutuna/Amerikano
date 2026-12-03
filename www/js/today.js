@@ -274,6 +274,7 @@ var Today = (function () {
       if (pass.vip) card.appendChild(node('b', 'ps-on', t('ps.vip')));
       else if (pass.held) card.appendChild(node('b', 'ps-on', t('ps.held')));
       else if (pass.offer && price) {
+        if (Shop.passEnds()) card.appendChild(node('p', 'note', t('ps.late', { date: Shop.passEnds() })));
         const b = node('button', 'btn primary', t('ps.buy', { price: price.priceString }));
         b.type = 'button';
         b.dataset.k = 'ps-buy';

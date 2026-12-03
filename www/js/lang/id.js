@@ -661,6 +661,7 @@
       until: v => 'Ambil sebelum ' + v.date,
       pass: 'Tiket musim premium',
       line: 'Satu bulan, untuk musim ini. Tidak diperpanjang otomatis.',
+      late: v => 'Tiket ini berakhir bersama bulan ini, pada ' + v.date + '.',
       buy: v => 'Beli seharga ' + v.price,
       vip: 'Termasuk di VIP', held: 'Tiket premium aktif',
       failed: 'Jalur musim tidak bisa dimuat. Coba lagi.',
