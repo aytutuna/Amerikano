@@ -351,5 +351,10 @@ for (const lang of ['en', 'tr', 'ar', 'de', 'es', 'fr', 'hi', 'id', 'it', 'ja', 
     await page.locator('[data-k=today_pass]').click();
     await expect(page.locator('[data-k=ps-sign]')).toBeVisible();
     expect(await page.evaluate(cutLabels), 'season').toEqual([]);
+    await page.evaluate(() => Sheet.closeAll());
+    await page.locator('[data-k=tabtop]').dispatchEvent('click');
+    await page.locator('.frs .tabs.sub .tab').nth(2).dispatchEvent('click');
+    await expect(page.locator('.frs .note').first()).toBeVisible();
+    expect(await page.evaluate(cutLabels), 'league').toEqual([]);
   });
 }

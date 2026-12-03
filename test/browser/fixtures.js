@@ -225,4 +225,17 @@ function cutLabels() {
   return out;
 }
 
-module.exports = { test, expect: base.expect, season, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place, iphone17, insets, small, cutLabels, cutOff };
+// A group of this week with the account in it and 14 computer players around it, one unranked: Silver, 15 ranked, so the cut lines show.
+// The account is third from the middle, a computer player holds last week's badge, and every row is a player the server knows.
+function seedLeague(id) {
+  const week = Math.floor((Date.now() - 4 * 86400000) / (7 * 86400000));
+  const g = 1000000 + Math.floor(Math.random() * 1000000);
+  const tag = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');
+  const ids = Array.from({ length: 14 }, (_, i) => 'cc' + tag + String(i).padStart(22, '0'));
+  sql('INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy_at, created) VALUES ' + ids.map((p, i) => "('" + p + "', " + (100 + i) + ", '1,1,1,0', " + (3 + i) + ', 300, 9, 3, 5000, 0, ' + Date.now() + ', 5)').join(', '));
+  sql('INSERT INTO league_group (id, week, tier, cap, humans, closed, test) VALUES (' + g + ', ' + week + ', 1, 16, 1, 0, 0)');
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + g + ', ' + week + ", '" + id + "', 0, 850, 6, 1), " + ids.map((p, i) => '(' + g + ', ' + week + ", '" + p + "', 1, " + (i === 13 ? 90 : 1500 - i * 100) + ', ' + (i === 13 ? 3 : 6) + ', 2)').join(', '));
+  sql("INSERT OR IGNORE INTO league_badge (who, week, tier, place) VALUES ('" + ids[0] + "', " + (week - 1) + ', 1, 1)');
+}
+
+module.exports = { test, expect: base.expect, seedLeague, season, guest, pickBorn, signedIn, fakeStore, confirmSale, sql, place, iphone17, insets, small, cutLabels, cutOff };

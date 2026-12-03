@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { test, expect, season, guest, fakeStore, sql, place, iphone17, small, cutLabels, cutOff } = require('./fixtures');
+const { test, expect, season, guest, fakeStore, sql, place, iphone17, small, cutLabels, cutOff, seedLeague } = require('./fixtures');
 
 const out = path.join(__dirname, 'out');
 
@@ -86,6 +86,13 @@ for (const v of variants) {
     await shot('today-season');
     await page.evaluate(() => Sheet.closeAll());
     await expect(page.locator('.sw')).toHaveCount(0);
+    // the league view of the leaderboard, with a full group
+    seedLeague(id);
+    await page.locator('[data-k=tabtop]').dispatchEvent('click');
+    await page.locator('.frs .tabs.sub .tab').nth(2).dispatchEvent('click');
+    await expect(page.locator('.lgl li')).toHaveCount(15);
+    await shot('league');
+    await page.locator('[data-k=tabrooms]').dispatchEvent('click');
     await page.locator('[data-k=tokens]').dispatchEvent('click');
     const first = page.locator('.sheet .itile').first();
     await expect(first.locator('.btn.primary')).toBeEnabled();
@@ -155,6 +162,12 @@ for (const scale of [1, 1.2, 1.3]) {
     await check('today season');
     await page.evaluate(() => Sheet.closeAll());
     await expect(page.locator('.sw')).toHaveCount(0);
+    seedLeague(id);
+    await page.locator('[data-k=tabtop]').click();
+    await page.locator('.frs .tabs.sub .tab').nth(2).click();
+    await expect(page.locator('.lgl li')).toHaveCount(15);
+    await check('league');
+    await page.locator('[data-k=tabrooms]').click();
     await page.locator('[data-k=tokens]').dispatchEvent('click');
     // the Chips tab with every pack drawn and buyable, not the Tokens tab or a half-drawn shop
     await expect(page.locator('.sheet .shop .tab').first()).toHaveAttribute('aria-selected', 'true');
@@ -174,7 +187,7 @@ for (const scale of [1, 1.2, 1.3]) {
     await page.locator('.sheet .tk').first().click();
     await expect(page.locator('.sw')).toHaveCount(0);
     await check('table');
-    expect(seen, 'text under 12px').toEqual({ lobby: [], profile: [], settings: [], 'lobby, signed in': [], 'today missions': [], 'today wheel': [], 'today season': [], 'shop chips': [], 'task picker': [], table: [] });
+    expect(seen, 'text under 12px').toEqual({ lobby: [], profile: [], settings: [], 'lobby, signed in': [], 'today missions': [], 'today wheel': [], 'today season': [], league: [], 'shop chips': [], 'task picker': [], table: [] });
   });
 }
 
