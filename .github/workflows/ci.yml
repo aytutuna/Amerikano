@@ -28,6 +28,7 @@ jobs:
         working-directory: server
         env:
           AMK_WRANGLER_LOG: ${{ runner.temp }}/wrangler.log
+          WATCHDOG_MIN: 140
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
