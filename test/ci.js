@@ -33,6 +33,8 @@ const run = name => new Promise(res => {
   const log = path.join(dir, name + '.log');
   const out = fs.openSync(log, 'w');
   const env = Object.assign({}, process.env, { AMK_WRANGLER_LOG: path.join(dir, name + '-wrangler.log') });
+  // the browser servers get port blocks of their own, apart from the server copies' 30000 to 30999
+  if (name === 'chromium' || name === 'webkit') env.AMK_PORT_BASE = name === 'chromium' ? '31000' : '31050';
   const next = i => {
     if (i === jobs[name].length) return done(0);
     const [cmd, cwd] = jobs[name][i];

@@ -15,13 +15,17 @@ const wrangler = path.join(server, 'node_modules/wrangler/bin/wrangler.js');
 const adminKey = crypto.randomBytes(24).toString('hex');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// all the ports are held open together, so no two of them can be the same
+// All the ports are held open together, so no two of them can be the same. Copies running side by side each get a
+// block of their own below the system's ephemeral range (AMK_PORT_BASE): a port picked there and let go was otherwise
+// sometimes handed to another process before wrangler came back to it on a restart.
 async function freePorts(n) {
   const held = [];
-  for (let i = 0; i < n; i++) {
+  const base = Number(process.env.AMK_PORT_BASE) || 0;
+  for (let p = base; held.length < n; p++) {
+    if (base && p >= base + 50) throw new Error('no free ports from ' + base);
     const s = net.createServer();
-    await new Promise(res => s.listen(0, res));
-    held.push(s);
+    const ok = await new Promise(res => s.once('error', () => res(false)).listen(base ? p : 0, () => res(true)));
+    if (ok) held.push(s);
   }
   const ports = held.map(s => s.address().port);
   await Promise.all(held.map(s => new Promise(res => s.close(res))));

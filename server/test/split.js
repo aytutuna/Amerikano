@@ -21,7 +21,7 @@ console.log(sections.length + ' sections in ' + shards.length + ' runs, logs in 
 const runs = shards.map((names, i) => new Promise(res => {
   const log = path.join(dir, 'run' + (i + 1) + '.log');
   const out = fs.openSync(log, 'w');
-  const env = Object.assign({}, process.env, { AMK_WRANGLER_LOG: path.join(dir, 'wrangler' + (i + 1) + '.log') });
+  const env = Object.assign({}, process.env, { AMK_WRANGLER_LOG: path.join(dir, 'wrangler' + (i + 1) + '.log'), AMK_PORT_BASE: String(30000 + i * 50) });
   const p = spawn(process.execPath, [path.join(__dirname, 'run.js'), ...names], { cwd: path.join(__dirname, '..'), stdio: ['ignore', out, out], env });
   p.on('exit', code => {
     fs.closeSync(out);
