@@ -1510,7 +1510,7 @@ var I18n = (function () {
     },
 
     ad: {
-      watch: v => 'Reklam izle: ' + chips(v.n),
+      watch: v => 'Reklam izle: ' + fmt(v.n) + ' çip',
       spin: 'Bir çevirme daha için reklam izle',
       loading: 'Yükleniyor…',
       none: 'Şu an reklam yok, biraz sonra tekrar dene.',
