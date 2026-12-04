@@ -622,6 +622,32 @@
       off: 'A roda não está disponível agora.'
     },
 
+    ad: {
+      watch: v => 'Assistir a um anúncio por ' + chips(v.n),
+      spin: 'Assistir a um anúncio para mais um giro',
+      loading: 'Carregando…',
+      none: 'Nenhum anúncio agora. Tente de novo mais tarde.',
+      late: 'Sua recompensa está a caminho.',
+      options: 'Opções de privacidade'
+    },
+    inv: {
+      title: 'Convide amigos',
+      line: 'Você e o amigo que entrar pelo seu link e jogar algumas partidas ganham fichas grátis.',
+      copy: 'Copiar link',
+      copied: 'Copiado',
+      share: 'Compartilhar',
+      text: 'Venha jogar Amerikano comigo.',
+      paid: v => v.n + ' de ' + v.cap + ' convites pagos.',
+      frame: v => 'Com ' + v.n + ' convites pagos você ganha uma moldura especial.',
+      framed: 'Você tem a moldura de convites.'
+    },
+    card: {
+      won: 'Partida ganha',
+      share: 'Compartilhar a vitória',
+      text: 'Ganhei uma partida de Amerikano.',
+      failed: 'Não foi possível compartilhar o cartão.'
+    },
+
     ach: {
       title: 'Conquistas',
       count: v => v.a + ' de ' + v.n + ' conquistadas',

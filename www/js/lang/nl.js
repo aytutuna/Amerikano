@@ -623,6 +623,32 @@
       off: 'Het rad is nu niet beschikbaar.'
     },
 
+    ad: {
+      watch: v => 'Bekijk een advertentie voor ' + chips(v.n),
+      spin: 'Bekijk een advertentie voor nog een draai',
+      loading: 'Laden…',
+      none: 'Nu geen advertentie beschikbaar. Probeer het later opnieuw.',
+      late: 'Je beloning is onderweg.',
+      options: 'Privacyopties'
+    },
+    inv: {
+      title: 'Nodig vrienden uit',
+      line: 'Jij en een vriend die via jouw link meedoet en een paar potjes speelt, krijgen allebei gratis fiches.',
+      copy: 'Link kopiëren',
+      copied: 'Gekopieerd',
+      share: 'Delen',
+      text: 'Kom Amerikano met me spelen.',
+      paid: v => v.n + ' van ' + v.cap + ' uitnodigingen uitbetaald.',
+      frame: v => 'Na ' + v.n + ' uitbetaalde uitnodigingen krijg je een speciale lijst.',
+      framed: 'Je hebt de uitnodigingslijst.'
+    },
+    card: {
+      won: 'Potje gewonnen',
+      share: 'Deel de winst',
+      text: 'Ik heb een potje Amerikano gewonnen.',
+      failed: 'De kaart kon niet worden gedeeld.'
+    },
+
     ach: {
       title: 'Prestaties',
       count: v => v.a + ' van ' + v.n + ' behaald',

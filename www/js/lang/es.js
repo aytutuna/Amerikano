@@ -622,6 +622,32 @@
       off: 'La rueda no está disponible ahora.'
     },
 
+    ad: {
+      watch: v => 'Ver un anuncio por ' + chips(v.n),
+      spin: 'Ver un anuncio para otro giro',
+      loading: 'Cargando…',
+      none: 'No hay anuncios ahora. Inténtalo más tarde.',
+      late: 'Tu recompensa está en camino.',
+      options: 'Opciones de privacidad'
+    },
+    inv: {
+      title: 'Invita a tus amigos',
+      line: 'Tú y el amigo que entre con tu enlace y juegue unas partidas reciben fichas gratis.',
+      copy: 'Copiar enlace',
+      copied: 'Copiado',
+      share: 'Compartir',
+      text: 'Ven a jugar Amerikano conmigo.',
+      paid: v => v.n + ' de ' + v.cap + ' invitaciones pagadas.',
+      frame: v => 'Con ' + v.n + ' invitaciones pagadas recibes un marco especial.',
+      framed: 'Tienes el marco de invitación.'
+    },
+    card: {
+      won: 'Partida ganada',
+      share: 'Compartir la victoria',
+      text: 'Gané una partida de Amerikano.',
+      failed: 'No se pudo compartir la tarjeta.'
+    },
+
     ach: {
       title: 'Logros',
       count: v => v.a + ' de ' + v.n + ' logrados',

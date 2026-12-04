@@ -622,6 +622,32 @@
       off: 'La ruota non è disponibile ora.'
     },
 
+    ad: {
+      watch: v => 'Guarda una pubblicità per ' + chips(v.n),
+      spin: 'Guarda una pubblicità per un altro giro',
+      loading: 'Caricamento…',
+      none: 'Nessuna pubblicità al momento, riprova più tardi.',
+      late: 'Il tuo premio sta arrivando.',
+      options: 'Opzioni sulla privacy'
+    },
+    inv: {
+      title: 'Invita gli amici',
+      line: 'Tu e l’amico che entra con il tuo link e gioca qualche partita ricevete fiche gratis.',
+      copy: 'Copia il link',
+      copied: 'Copiato',
+      share: 'Condividi',
+      text: 'Vieni a giocare ad Amerikano con me.',
+      paid: v => v.n + ' inviti su ' + v.cap + ' premiati.',
+      frame: v => 'Dopo ' + v.n + ' inviti premiati ricevi una cornice speciale.',
+      framed: 'Hai la cornice degli inviti.'
+    },
+    card: {
+      won: 'Partita vinta',
+      share: 'Condividi la vittoria',
+      text: 'Ho vinto una partita ad Amerikano.',
+      failed: 'Non è stato possibile condividere la scheda.'
+    },
+
     ach: {
       title: 'Obiettivi',
       count: v => v.a + ' di ' + v.n + ' ottenuti',

@@ -621,6 +621,32 @@
       off: 'Das Rad ist gerade nicht verfügbar.'
     },
 
+    ad: {
+      watch: v => 'Werbung ansehen für ' + chips(v.n),
+      spin: 'Werbung ansehen für einen weiteren Dreh',
+      loading: 'Wird geladen …',
+      none: 'Gerade keine Werbung verfügbar. Versuche es später noch einmal.',
+      late: 'Deine Belohnung ist unterwegs.',
+      options: 'Datenschutzoptionen'
+    },
+    inv: {
+      title: 'Freunde einladen',
+      line: 'Du und ein Freund, der über deinen Link beitritt und ein paar Partien spielt, bekommt kostenlose Chips.',
+      copy: 'Link kopieren',
+      copied: 'Kopiert',
+      share: 'Teilen',
+      text: 'Komm und spiel Amerikano mit mir.',
+      paid: v => v.n + ' von ' + v.cap + ' Einladungen ausgezahlt.',
+      frame: v => 'Nach ' + v.n + ' ausgezahlten Einladungen bekommst du einen besonderen Rahmen.',
+      framed: 'Du hast den Einladungsrahmen.'
+    },
+    card: {
+      won: 'Partie gewonnen',
+      share: 'Sieg teilen',
+      text: 'Ich habe eine Partie Amerikano gewonnen.',
+      failed: 'Die Karte konnte nicht geteilt werden.'
+    },
+
     ach: {
       title: 'Erfolge',
       count: v => v.a + ' von ' + v.n + ' erreicht',

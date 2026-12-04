@@ -622,6 +622,32 @@
       off: 'La roue n’est pas disponible pour le moment.'
     },
 
+    ad: {
+      watch: v => 'Regarder une pub pour ' + chips(v.n),
+      spin: 'Regarder une pub pour un tour de plus',
+      loading: 'Chargement…',
+      none: 'Aucune pub pour le moment, réessaie plus tard.',
+      late: 'Ta récompense arrive.',
+      options: 'Options de confidentialité'
+    },
+    inv: {
+      title: 'Inviter des amis',
+      line: 'Toi et l’ami qui rejoint avec ton lien et joue quelques parties recevez des jetons gratuits.',
+      copy: 'Copier le lien',
+      copied: 'Copié',
+      share: 'Partager',
+      text: 'Viens jouer à Amerikano avec moi.',
+      paid: v => v.n + ' invitations sur ' + v.cap + ' récompensées.',
+      frame: v => 'Après ' + v.n + ' invitations récompensées, tu reçois un cadre spécial.',
+      framed: 'Tu as le cadre d’invitation.'
+    },
+    card: {
+      won: 'Partie gagnée',
+      share: 'Partager la victoire',
+      text: 'J’ai gagné une partie d’Amerikano.',
+      failed: 'La carte n’a pas pu être partagée.'
+    },
+
     ach: {
       title: 'Succès',
       count: v => v.a + ' sur ' + v.n + ' obtenus',

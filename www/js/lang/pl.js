@@ -623,6 +623,32 @@
       off: 'Koło jest teraz niedostępne.'
     },
 
+    ad: {
+      watch: v => 'Obejrzyj reklamę: ' + chips(v.n),
+      spin: 'Obejrzyj reklamę i zakręć jeszcze raz',
+      loading: 'Wczytywanie…',
+      none: 'Teraz nie ma reklamy. Spróbuj później.',
+      late: 'Twoja nagroda jest w drodze.',
+      options: 'Opcje prywatności'
+    },
+    inv: {
+      title: 'Zaproś znajomych',
+      line: 'Ty i znajomy, który dołączy z twojego linku i zagra kilka meczów, dostaniecie darmowe żetony.',
+      copy: 'Kopiuj link',
+      copied: 'Skopiowano',
+      share: 'Udostępnij',
+      text: 'Chodź, zagraj ze mną w Amerikano.',
+      paid: v => v.n + ' z ' + v.cap + ' zaproszeń wypłacono.',
+      frame: v => 'Po ' + v.n + ' wypłaconych zaproszeniach dostajesz specjalną ramkę.',
+      framed: 'Masz ramkę za zaproszenia.'
+    },
+    card: {
+      won: 'Wygrany mecz',
+      share: 'Pochwal się wygraną',
+      text: 'Wygrałem mecz w Amerikano.',
+      failed: 'Nie udało się udostępnić karty.'
+    },
+
     ach: {
       title: 'Osiągnięcia',
       count: v => v.a + ' z ' + v.n + ' zdobytych',

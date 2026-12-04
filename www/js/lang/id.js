@@ -619,6 +619,32 @@
       off: 'Roda sedang tidak tersedia.'
     },
 
+    ad: {
+      watch: v => 'Tonton iklan untuk ' + chips(v.n),
+      spin: 'Tonton iklan untuk satu putaran lagi',
+      loading: 'Memuat…',
+      none: 'Belum ada iklan sekarang, coba lagi nanti.',
+      late: 'Hadiahmu sedang dalam perjalanan.',
+      options: 'Opsi privasi'
+    },
+    inv: {
+      title: 'Undang teman',
+      line: 'Kamu dan teman yang bergabung lewat tautanmu lalu memainkan beberapa pertandingan sama-sama mendapat chip gratis.',
+      copy: 'Salin tautan',
+      copied: 'Disalin',
+      share: 'Bagikan',
+      text: 'Ayo main Amerikano bersamaku.',
+      paid: v => v.n + ' dari ' + v.cap + ' undangan sudah dibayar.',
+      frame: v => 'Setelah ' + v.n + ' undangan dibayar, kamu mendapat bingkai khusus.',
+      framed: 'Kamu punya bingkai undangan.'
+    },
+    card: {
+      won: 'Menang pertandingan',
+      share: 'Bagikan kemenangan',
+      text: 'Aku menang satu pertandingan Amerikano.',
+      failed: 'Kartu tidak bisa dibagikan.'
+    },
+
     ach: {
       title: 'Pencapaian',
       count: v => v.a + ' dari ' + v.n + ' diraih',

@@ -613,6 +613,32 @@ var I18n = (function () {
       off: 'The wheel is not available right now.'
     },
 
+    ad: {
+      watch: v => 'Watch an ad for ' + chips(v.n),
+      spin: 'Watch an ad for one more spin',
+      loading: 'Loading…',
+      none: 'No ad right now, try again later.',
+      late: 'Your reward is on its way.',
+      options: 'Privacy options'
+    },
+    inv: {
+      title: 'Invite friends',
+      line: 'You and a friend who joins with your link and plays a few matches both get free chips.',
+      copy: 'Copy link',
+      copied: 'Copied',
+      share: 'Share',
+      text: 'Come and play Amerikano with me.',
+      paid: v => v.n + ' of ' + v.cap + ' invites paid out.',
+      frame: v => 'After ' + v.n + ' paid invites you get a special frame.',
+      framed: 'You have the invite frame.'
+    },
+    card: {
+      won: 'Won a match',
+      share: 'Share the win',
+      text: 'I won a match of Amerikano.',
+      failed: 'The card could not be shared.'
+    },
+
     ach: {
       title: 'Achievements',
       count: v => v.a + ' of ' + v.n + ' earned',
@@ -1481,6 +1507,32 @@ var I18n = (function () {
       gotTokens: (v, t) => t('shop.count', v) + ' aldın.',
       failed: 'Çark dönmedi. Tekrar dene.',
       off: 'Çark şu an kullanılamıyor.'
+    },
+
+    ad: {
+      watch: v => 'Reklam izle: ' + chips(v.n),
+      spin: 'Bir çevirme daha için reklam izle',
+      loading: 'Yükleniyor…',
+      none: 'Şu an reklam yok, biraz sonra tekrar dene.',
+      late: 'Ödülün yolda.',
+      options: 'Gizlilik seçenekleri'
+    },
+    inv: {
+      title: 'Arkadaşlarını davet et',
+      line: 'Bağlantınla katılıp birkaç maç oynayan arkadaşın da sen de ücretsiz çip alırsınız.',
+      copy: 'Bağlantıyı kopyala',
+      copied: 'Kopyalandı',
+      share: 'Paylaş',
+      text: 'Gel, benimle Amerikano oyna.',
+      paid: v => v.cap + ' davetten ' + v.n + ' tanesi tamamlandı.',
+      frame: v => v.n + ' davetten sonra özel bir çerçeve alırsın.',
+      framed: 'Davet çerçeven sende.'
+    },
+    card: {
+      won: 'Bir maç kazandı',
+      share: 'Zaferi paylaş',
+      text: 'Amerikano’da bir maç kazandım.',
+      failed: 'Kart paylaşılamadı.'
     },
 
     ach: {

@@ -621,6 +621,32 @@
       off: '转盘暂时无法使用。'
     },
 
+    ad: {
+      watch: v => '观看广告，获得' + chips(v.n),
+      spin: '观看广告，再转一次',
+      loading: '加载中…',
+      none: '暂时没有广告，请稍后再试。',
+      late: '奖励正在路上。',
+      options: '隐私选项'
+    },
+    inv: {
+      title: '邀请好友',
+      line: '好友通过你的链接加入并玩几场后，你们都会获得免费筹码。',
+      copy: '复制链接',
+      copied: '已复制',
+      share: '分享',
+      text: '来和我一起玩 Amerikano 吧。',
+      paid: v => '已发放 ' + v.n + '/' + v.cap + ' 个邀请奖励。',
+      frame: v => '邀请奖励发放满 ' + v.n + ' 个后，你会获得专属头像框。',
+      framed: '你已拥有邀请头像框。'
+    },
+    card: {
+      won: '赢下一场',
+      share: '分享胜利',
+      text: '我在 Amerikano 赢了一场。',
+      failed: '无法分享这张卡片。'
+    },
+
     ach: {
       title: '成就',
       count: v => '已获得 ' + v.a + ' / ' + v.n,
