@@ -36,7 +36,9 @@ const test = base.test.extend({
     // the server lets one address make three guests a minute, so each guest comes from its own address, as in the server suite
     await page.route('**/api/guest', route => route.continue({ headers: Object.assign({}, route.request().headers(), { 'cf-connecting-ip': '10.1.' + Math.floor(++ips / 250) + '.' + (ips % 250) }) }));
     const errors = [];
-    page.on('pageerror', e => errors.push('page error: ' + e.message));
+    // WebKit reports a request that a reload or a closing page cut off as a page error naming access control checks;
+    // a real CORS fault fails every request and shows in Chromium's console, which is still checked
+    page.on('pageerror', e => { if (!/due to access control checks\.$/.test(e.message)) errors.push('page error: ' + e.message); });
     page.on('console', m => {
       if (m.type() === 'error' && !allowed.some(re => re.test(m.text() + ' ' + m.location().url))) errors.push('console: ' + m.text() + ' ' + JSON.stringify(m.location()));
     });
