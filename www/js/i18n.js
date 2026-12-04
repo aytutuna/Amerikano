@@ -1472,7 +1472,7 @@ var I18n = (function () {
     wheel: {
       spin: 'Çevir',
       odds: 'Olasılıklar',
-      line: 'Çarkın olasılıkları aşağıda yazıldığı gibidir. Çevirme hakkı satın alınamaz.',
+      line: 'Çarkın olasılıkları yukarıda yazıldığı gibidir. Çevirme hakkı satın alınamaz.',
       spun: 'Bir sonraki ücretsiz çevirme için yarın gel.',
       label: 'Günlük çark',
       gotTokens: (v, t) => t('shop.count', v) + ' aldın.',
