@@ -79,12 +79,20 @@ test('an online table never says bot, and a computer player away reads like anyo
   sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('awayodds', '1')");
   try {
     await guest(page);
+    // the test server makes the time away a fraction of a second and it can come before the table is checked,
+    // so every change to the page is watched from before the seat is taken
+    await page.evaluate(() => {
+      const o = new MutationObserver(() => {
+        const e = document.querySelector('.seat.away:not([data-p="0"]) .aw');
+        if (e && e.textContent) { window.awaySeen = e.textContent; o.disconnect(); }
+      });
+      o.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
     await page.click('[data-k=quick]');
     await expect(page.locator('#game')).toBeVisible({ timeout: 60000 });
     await expect(page.locator('.seat .tw', { hasText: 'Bot' })).toHaveCount(0);
     const word = await page.evaluate(() => I18n.t('away'));
-    // the test server makes the time away a fraction of a second, so it is watched every frame
-    const seen = await page.waitForFunction(() => { const e = document.querySelector('.seat.away:not([data-p="0"]) .aw'); return e && e.textContent; }, null, { polling: 'raf', timeout: 90000 });
+    const seen = await page.waitForFunction(() => window.awaySeen, null, { timeout: 90000 });
     expect(await seen.jsonValue()).toBe(word);
     // and it comes back
     await expect(page.locator('.seat.away:not([data-p="0"])')).toHaveCount(0, { timeout: 90000 });
