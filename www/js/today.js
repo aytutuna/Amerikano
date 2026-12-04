@@ -109,7 +109,7 @@ var Today = (function () {
         row.appendChild(node('span', 'ms-n', fmt(m.have) + ' / ' + fmt(m.need)));
         if (m.xp) row.appendChild(node('span', 'ms-xp', t('mis.xp', { n: m.xp })));
         if (m.paid) {
-          const ok = Cards.icon('i-check', 'ic ok');
+          const ok = Cards.icon('i-check', 'ic got');
           ok.setAttribute('role', 'img');
           ok.setAttribute('aria-label', t('mis.paid'));
           row.appendChild(ok);
@@ -255,7 +255,7 @@ var Today = (function () {
         if (x.n) g.appendChild(node('b', '', x.n));
         c.appendChild(g);
       }
-      if (done) c.appendChild(Cards.icon('i-check', 'ic ok'));
+      if (done) c.appendChild(Cards.icon('i-check', 'ic got'));
       else if (shut && have) c.appendChild(Cards.icon('i-lock', 'ic lk'));
       return c;
     }

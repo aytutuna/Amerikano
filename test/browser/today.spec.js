@@ -59,7 +59,8 @@ test('a finished mission is paid when Today opens, with its season xp', async ({
   await page.click('[data-k=today]');
   const rows = page.locator('.sheet .ms');
   await expect(rows.nth(0)).toHaveClass(/paid/);
-  await expect(rows.nth(0).locator('.ic.ok')).toHaveCount(1);
+  // a global .ok once hid this tick, so it has to be seen, not only be there
+  await expect(rows.nth(0).locator('.ic.got')).toBeVisible();
   await expect(rows.nth(1)).not.toHaveClass(/paid/);
   await expect(rows.nth(1)).toContainText('1 / 4');
   await expect(rows.nth(0)).toContainText('+100 season XP');
@@ -135,6 +136,7 @@ test('at tier 12 the free cells are ready, a tap claims one and Claim all takes 
   await page.locator('[data-k=ps-free-3]').click();
   await expect(page.locator('.sheet [data-k=msg]')).toContainText('Rewards claimed.');
   await expect(page.locator('[data-k=ps-free-3]')).toHaveClass(/done/);
+  await expect(page.locator('[data-k=ps-free-3] .ic.got')).toBeVisible();
   await expect(ready).toHaveCount(5);
   await expect(page.locator('[data-k=chips]')).toContainText('5,300');
   await page.locator('[data-k=ps-all]').click();
