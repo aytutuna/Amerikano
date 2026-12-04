@@ -677,7 +677,12 @@ async function races() {
   const acc = await guest();
   sql("UPDATE players SET chips = 0 WHERE id = '" + acc.id + "'");
   const rs = await Promise.all([call('POST', '/api/daily', acc), call('POST', '/api/bailout', acc), call('POST', '/api/daily', acc)]);
-  assert.strictEqual(rs.filter(x => x.status === 200).length, 2);
+  assert.strictEqual([rs[0], rs[2]].filter(x => x.status === 200).length, 1, 'one daily: ' + rs.map(x => x.status));
+  // the bailout's claim holds the balance it read, so a daily landing in between makes it miss, and the next try gets it
+  if (rs[1].status !== 200) {
+    assert.strictEqual(rs[1].status, 409);
+    assert.strictEqual((await call('POST', '/api/bailout', acc)).status, 200, 'the bailout after a miss');
+  }
   const chips = (await call('GET', '/api/me', acc)).body.chips;
   const sum = sql("SELECT sum(delta) AS n FROM chip_log WHERE player = '" + acc.id + "'")[0].n;
   assert.strictEqual(sum, 5000 + chips, 'every chip change is logged');
