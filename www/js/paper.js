@@ -380,7 +380,7 @@
           seats: f.order.map(p => ({ name: mine(st, p) ? Names.text(me.seed, I18n.lang()) : st.players[p].name, score: st.players[p].score }))
         });
       } catch (e) {
-        if (!e || e.name !== 'AbortError') say.textContent = t('wc.failed');
+        if (!e || (e.name !== 'AbortError' && !/cancel/i.test(e.message))) say.textContent = t('wc.failed');
       }
       b.disabled = false;
     });
