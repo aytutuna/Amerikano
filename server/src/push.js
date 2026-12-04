@@ -7,6 +7,7 @@ import { setting } from './admin.js';
 import { digest } from './mail.js';
 import { weekOf, oldSeason } from './rewards.js';
 import { leagueClose, PRIZE } from './league.js';
+import { referrals } from './ref.js';
 import { dayTotals } from './flow.js';
 import { notHeld, pairs } from './friend.js';
 import more from './text.js';
@@ -308,6 +309,8 @@ async function cleanup(env, now) {
     env.DB.prepare('DELETE FROM mission WHERE abs(day) < ?').bind(Math.floor(now / DAY) - 35),
     env.DB.prepare('DELETE FROM wheel WHERE abs(day) < ?').bind(Math.floor(now / DAY) - 35),
     env.DB.prepare('DELETE FROM wheel_ad WHERE abs(day) < ?').bind(Math.floor(now / DAY) - 35),
+    env.DB.prepare('DELETE FROM ad_nonce WHERE abs(day) < ?').bind(Math.floor(now / DAY) - 35),
+    env.DB.prepare('DELETE FROM sign_trace WHERE at < ?').bind(now - 30 * DAY),
     env.DB.prepare('DELETE FROM ev_done WHERE at < ?').bind(now - 35 * DAY),
     env.DB.prepare('DELETE FROM league_member WHERE abs(week) < ?').bind(weekOf(0, now) - 10),
     ...['pass_xp', 'pass_seat', 'pass_claim'].map(t => env.DB.prepare('DELETE FROM ' + t + ' WHERE abs(season) < ?').bind(oldSeason(now))),
@@ -334,7 +337,7 @@ export async function cron(env, now) {
   const keys = !!(env.APNS_KEY && env.APNS_KEY_ID) || !!(env.FCM_KEY && env.FCM_PROJECT);
   // weeklies first, as they only have work on Mondays; one failing job does not stop the others. The daily push is tried on
   // every tick, so a crowd that does not fit one run is served by the next within its window.
-  const jobs = hourly(now) ? [rollup, dayTotals, simulate, decline, pairs, cleanup, digest, leagueClose, ...keys ? [weeklies] : []] : [];
+  const jobs = hourly(now) ? [rollup, dayTotals, simulate, decline, pairs, cleanup, digest, leagueClose, referrals, ...keys ? [weeklies] : []] : [];
   if (keys) jobs.push(dailies);
   for (const job of jobs) {
     try {

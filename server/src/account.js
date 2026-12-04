@@ -8,10 +8,11 @@ import { LANGS } from './text.js';
 import * as google from './google.js';
 import { dots } from './rewards.js';
 import { achCheck } from './ach.js';
+import { arrive } from './ref.js';
 
 const DAY = 86400000;
 // what the daily rewards, the pass and the league keep for a player; all of it goes with the account
-const REWARD_TABLES = ['mission', 'wheel', 'wheel_ad', 'ach', 'pass_xp', 'pass_seat', 'pass_claim', 'league_player'];
+const REWARD_TABLES = ['mission', 'wheel', 'wheel_ad', 'ad_nonce', 'ach', 'pass_xp', 'pass_seat', 'pass_claim', 'league_player'];
 const START = 5000;
 const LINK = 2500;
 const MIN_ROOM = 1000;
@@ -455,20 +456,20 @@ async function signIn(env, request) {
   if (!a) return fail('apple', 401);
   // an authorization code works once, so it is exchanged here and not again on the retry
   a.token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
-  return enter(env, request, a, 'apple', b.born, b.existing === true);
+  return enter(env, request, a, 'apple', b.born, b.existing === true, b);
 }
 
 async function signInGoogle(env, request) {
   const b = await body(request);
   const a = await spendToken(env, b, google.identity);
   if (!a) return fail('google', 401);
-  return enter(env, request, a, 'google', b.born, b.existing === true);
+  return enter(env, request, a, 'google', b.born, b.existing === true, b);
 }
 
 // kind is 'apple' or 'google': the identity column and the prefix of its ban hash, never user input.
 // existing is the deletion page's sign-in: it never makes an account, and a banned or locked account gets a session too, which
 // verify accepts for deleting the account and nothing else.
-async function enter(env, request, a, kind, born, existing) {
+async function enter(env, request, a, kind, born, existing, b) {
   const db = env.DB;
   const old = await db.prepare(`SELECT id, banned, locked FROM players WHERE ${kind} = ?`).bind(a.sub).first();
   if (!old && existing) return fail('noaccount', 404);
@@ -484,19 +485,26 @@ async function enter(env, request, a, kind, born, existing) {
       db.prepare('INSERT OR IGNORE INTO linked_ids (hash, at) VALUES (?, ?)').bind(await hash(kind + ':' + a.sub), Date.now())
     ]);
     await restoreMoney(db, old.id, await hash(kind + ':' + a.sub));
+    await arrive(env, request, old.id, b, false);
     return json({ id: old.id, secret: secret });
   }
   const bad = await bornBad(env, request, born);
   if (bad) return bad;
   if (await limited(env, request)) return fail('slow', 429);
+  const fresh = await unseen(db, await hash(kind + ':' + a.sub));
   try {
-    return await guest(db, a, kind, born);
+    const made = await guest(db, a, kind, born);
+    await arrive(env, request, (await made.clone().json()).id, b, fresh);
+    return made;
   } catch (e) {
     if (!/UNIQUE/.test(e.message)) throw e;
     // a parallel sign-in made the account first
-    return enter(env, request, a, kind, born, existing);
+    return enter(env, request, a, kind, born, existing, b);
   }
 }
+
+// whether nobody has used this identity before, which is when an invite code counts
+const unseen = async (db, h) => !await db.prepare('SELECT 1 FROM linked_ids WHERE hash = ?').bind(h).first();
 
 async function link(env, request, p) {
   const b = await body(request);
@@ -504,6 +512,7 @@ async function link(env, request, p) {
   if (!a) return fail('apple', 401);
   const h = await hash('apple:' + a.sub);
   if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(h).first()) return fail('banned', 403);
+  const fresh = !p.apple && !p.google && await unseen(env.DB, h);
   const token = await refresh(env, typeof b.code === 'string' ? b.code : null, a.aud);
   try {
     const r = await env.DB.batch([
@@ -516,14 +525,17 @@ async function link(env, request, p) {
     throw e;
   }
   await restoreMoney(env.DB, p.id, h);
+  await arrive(env, request, p.id, b, fresh);
   await achCheck(env.DB, p.id);
 }
 
 async function linkGoogle(env, request, p) {
-  const a = await spendToken(env, await body(request), google.identity);
+  const b = await body(request);
+  const a = await spendToken(env, b, google.identity);
   if (!a) return fail('google', 401);
   const h = await hash('google:' + a.sub);
   if (await env.DB.prepare('SELECT 1 FROM banned_ids WHERE hash = ?').bind(h).first()) return fail('banned', 403);
+  const fresh = !p.apple && !p.google && await unseen(env.DB, h);
   try {
     const r = await env.DB.batch([
       env.DB.prepare('UPDATE players SET google = ?1 WHERE id = ?2 AND (google IS NULL OR google = ?1)').bind(a.sub, p.id),
@@ -535,6 +547,7 @@ async function linkGoogle(env, request, p) {
     throw e;
   }
   await restoreMoney(env.DB, p.id, h);
+  await arrive(env, request, p.id, b, fresh);
   await achCheck(env.DB, p.id);
 }
 
@@ -739,6 +752,8 @@ export async function erase(env, p, ctx) {
     db.prepare("DELETE FROM ev_done WHERE ref LIKE '%:' || ?").bind(p.id),
     db.prepare('DELETE FROM league_member WHERE who = ?').bind(p.id),
     db.prepare('DELETE FROM league_badge WHERE who = ?').bind(p.id),
+    db.prepare('DELETE FROM referral WHERE inviter = ?1 OR invitee = ?1').bind(p.id),
+    db.prepare('DELETE FROM sign_trace WHERE player = ?').bind(p.id),
     ...(keep ? [] : [db.prepare('DELETE FROM held WHERE player = ?').bind(p.id)]),
     db.prepare('DELETE FROM players WHERE id = ?').bind(p.id)
   ]);
@@ -760,6 +775,7 @@ export async function api(request, env, ctx) {
     if (bad) return bad;
     if (await limited(env, request)) return fail('slow', 429);
     const made = await guest(db, null, null, b.born);
+    await arrive(env, request, (await made.clone().json()).id, b, false);
     // the dev server can make an account that already has an identity, which saves the tests a database call each
     if (env.PACE && request.headers.get('X-Test-Signed')) {
       await db.prepare("UPDATE players SET apple = 'test-' || id WHERE id = ?").bind((await made.clone().json()).id).run();
