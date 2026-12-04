@@ -52,7 +52,7 @@ async function invite(env, p, request) {
 // the address a sign-in came from, cut to its first 24 bits (IPv4) or 48 (IPv6) and keyed, so the stored value cannot be looked up from an address
 async function netOf(env, request) {
   const ip = peer(request, env);
-  if (!ip) return null;
+  if (!ip || !env.ADMIN_KEY) return null;
   const cut = ip.includes(':') ? ip.split(':').slice(0, 3).join(':') : ip.split('.').slice(0, 3).join('.');
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.ADMIN_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('net:' + cut))).subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
@@ -65,10 +65,15 @@ export async function trace(env, request, id, inst) {
   if (i || net) await env.DB.prepare('INSERT INTO sign_trace (player, inst, net, at) VALUES (?, ?, ?, ?)').bind(id, i, net, Date.now()).run();
 }
 
-// An account that stays signed in is traced again once a day, from the install id header, so the 30 days always reach back from its last use
+// An account that stays signed in is traced again once a day for each device and network it uses, from the install id header, so the 30 days
+// always reach back from its last use
 export async function touch(env, request, id) {
-  if (await env.DB.prepare('SELECT 1 FROM sign_trace WHERE player = ? AND at > ?').bind(id, Date.now() - DAY).first()) return;
-  await trace(env, request, id, request.headers.get('X-Inst'));
+  const inst = request.headers.get('X-Inst');
+  const i = typeof inst === 'string' && INST.test(inst) ? inst : null;
+  const net = await netOf(env, request);
+  if (!i && !net) return;
+  if (await env.DB.prepare('SELECT 1 FROM sign_trace WHERE player = ? AND at > ? AND inst IS ? AND net IS ?').bind(id, Date.now() - DAY, i, net).first()) return;
+  await env.DB.prepare('INSERT INTO sign_trace (player, inst, net, at) VALUES (?, ?, ?, ?)').bind(id, i, net, Date.now()).run();
 }
 
 // An invite code carried by the first sign-in that brings an identity nobody has used before. The pair is recorded once; a code that cannot
@@ -103,7 +108,7 @@ export async function referrals(env, now) {
     const mark = db.prepare("UPDATE referral SET state = 'paid', paid_at = ?1 WHERE invitee = ?2 AND state = 'open'").bind(now, r.invitee);
     await credit(db, r.invitee, PAY, 'referral', 'ref:' + r.invitee + ':in', { set: {}, where: 'changes() > 0', args: [], pre: [mark] });
   }
-  const owed = await db.prepare("SELECT r.invitee, r.inviter, q.born, q.country, q.signal FROM referral r JOIN players q ON q.id = r.inviter WHERE r.state = 'paid' AND r.out_paid = 0 AND q.banned = 0 AND q.locked IS NULL AND q.ref_paid < ?2 AND NOT EXISTS (SELECT 1 FROM referral own WHERE own.invitee = r.inviter AND own.at > ?1) ORDER BY r.paid_at LIMIT 100").bind(now - WAIT, CAP).all();
+  const owed = await db.prepare("SELECT r.invitee, r.inviter, q.born, q.country, q.signal FROM referral r JOIN players q ON q.id = r.inviter WHERE r.state = 'paid' AND r.out_paid = 0 AND q.banned = 0 AND q.locked IS NULL AND q.signal IS NOT 'minor' AND q.ref_paid < ?2 AND NOT EXISTS (SELECT 1 FROM referral own WHERE own.invitee = r.inviter AND own.at > ?1) ORDER BY r.paid_at LIMIT 100").bind(now - WAIT, CAP).all();
   for (const r of owed.results) {
     if (await minor(db, r)) continue;
     const mark = db.prepare('UPDATE referral SET out_paid = 1 WHERE invitee = ?1 AND out_paid = 0 AND (SELECT ref_paid FROM players WHERE id = ?2) < ?3').bind(r.invitee, r.inviter, CAP);
