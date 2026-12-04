@@ -875,15 +875,21 @@ html[lang=ja] body { line-break: strict; word-break: auto-phrase; }
 [data-back=back-lattice] { --bkbg: linear-gradient(135deg, transparent 44%, rgba(246, 236, 210, .45) 44% 56%, transparent 56%) 0 0 / calc(7 * var(--u)) calc(7 * var(--u)), linear-gradient(45deg, transparent 44%, rgba(246, 236, 210, .45) 44% 56%, transparent 56%) 0 0 / calc(7 * var(--u)) calc(7 * var(--u)), linear-gradient(#24507f, #143150); }
 [data-back=back-star] { --bkbg: radial-gradient(circle at 50% 50%, #f2cf63 0 9%, transparent 10%), repeating-conic-gradient(from 0deg at 50% 50%, #7d1f2b 0 22.5deg, #a8323b 22.5deg 45deg); }
 [data-back=back-sultan] { --bkbg: radial-gradient(ellipse at 50% 50%, #f2cf63 0 9%, transparent 10%), repeating-linear-gradient(0deg, rgba(242, 207, 99, .3) 0 1px, transparent 1px calc(6 * var(--u))), linear-gradient(160deg, #26356e, #0d1336); }
-:is([data-back=back-lattice], [data-back=back-star], [data-back=back-sultan], [data-back=back-s1], [data-back=back-m1]) :is(.cv.bk, .fc), body:is([data-back=back-lattice], [data-back=back-star], [data-back=back-sultan], [data-back=back-s1], [data-back=back-m1]) .pile::before { background: var(--bkbg); filter: none; }
+:is([data-back=back-lattice], [data-back=back-star], [data-back=back-sultan], [data-back=back-s1], [data-back=back-m1], [data-back=back-s2], [data-back=back-m2]) :is(.cv.bk, .fc), body:is([data-back=back-lattice], [data-back=back-star], [data-back=back-sultan], [data-back=back-s1], [data-back=back-m1], [data-back=back-s2], [data-back=back-m2]) .pile::before { background: var(--bkbg); filter: none; }
 
 [data-back=back-s1] { --bkbg: repeating-conic-gradient(from 0deg at 50% 50%, #1f5f6b 0 15deg, #2f8796 15deg 30deg); }
 /* placeholders for the month's limited items until the art is picked */
 [data-back=back-m1] { --bkbg: repeating-conic-gradient(from 0deg at 50% 50%, #5a2d6b 0 15deg, #8a4aa0 15deg 30deg); }
 [data-frame=frame-m1] { --frb: conic-gradient(from 45deg, #f6d9ff, #8a4aa0 30%, #4a1f5a 55%, #f6d9ff 80%, #8a4aa0); }
+[data-back=back-m2] { --bkbg: repeating-conic-gradient(from 0deg at 50% 50%, #9fc3d6 0 15deg, #e3f1f7 15deg 30deg); }
+[data-frame=frame-m2] { --frb: conic-gradient(from 45deg, #ffffff, #a9c9da 30%, #5f8399 55%, #ffffff 80%, #a9c9da); }
 [data-felt=felt-s1] { --felt-a: #2f7d8f; --felt-b: #1f5a69; --felt-c: #0f3340; }
 [data-plate=plate-s1] { --pbg: linear-gradient(#a9dbe5, #3f8a9b); --pc: #0f2a31; --pe: #1f5a69; }
 [data-frame=frame-s1] { --frb: conic-gradient(from 90deg, #d8f3f8, #3f8a9b 30%, #1f5a69 55%, #d8f3f8 80%, #3f8a9b); }
+[data-back=back-s2] { --bkbg: repeating-conic-gradient(from 0deg at 50% 50%, #6b2a1f 0 15deg, #a64b2a 15deg 30deg); }
+[data-felt=felt-s2] { --felt-a: #8f3b25; --felt-b: #6a2a1a; --felt-c: #3a150c; }
+[data-plate=plate-s2] { --pbg: linear-gradient(#f3c9a0, #b5532c); --pc: #2f120a; --pe: #6a2a1a; }
+[data-frame=frame-s2] { --frb: conic-gradient(from 90deg, #ffe2c4, #d0662f 30%, #6b2a1f 55%, #ffe2c4 80%, #d0662f); }
 [data-felt=felt-plum] { --felt-a: #7b4a8c; --felt-b: #542f63; --felt-c: #311640; }
 [data-felt=felt-ink] { --felt-a: #2a3a5e; --felt-b: #1b2742; --felt-c: #0e1527; }
 [data-felt=felt-copper] { --felt-a: #b0673c; --felt-b: #864526; --felt-c: #4f2713; }

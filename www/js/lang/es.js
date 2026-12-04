@@ -751,7 +751,9 @@
         'felt-plum': 'Ciruela', 'felt-ink': 'Medianoche', 'felt-copper': 'Cobre', 'felt-teal': 'Verdeazulado', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Cafetería', 'emo-luck': 'Buena suerte', 'emo-cheek': 'Pícaro', 'frame-gold': 'Halo dorado', 'plate-vip': 'Terciopelo', 'back-vip': 'Brocado',
         'back-s1': 'Reverso de temporada', 'frame-s1': 'Marco de temporada', 'felt-s1': 'Fieltro de temporada', 'emo-s1': 'Emotes de temporada', 'plate-s1': 'Placa de temporada', 'gift-s1': 'Animación de regalo de temporada',
-        'frame-m1': 'Marco ciruela', 'back-m1': 'Reverso ciruela'
+        'back-s2': 'Reverso brasa', 'frame-s2': 'Marco brasa', 'felt-s2': 'Fieltro brasa', 'emo-s2': 'Emotes brasa', 'plate-s2': 'Placa brasa', 'gift-s2': 'Animación de regalo brasa',
+        'frame-m1': 'Marco ciruela', 'back-m1': 'Reverso ciruela',
+        'frame-m2': 'Marco escarcha', 'back-m2': 'Reverso escarcha'
       },
       emo: { tea: 'Té', cezve: 'Cafetera', baklava: 'Baklava', lamp: 'Lámpara', eye: 'Ojo turco', clover: 'Trébol', shoe: 'Herradura', dice: 'Dado', shades: 'Cool', flame: 'Fuego', zzz: 'Sueño', clap: 'Aplauso' }
     },

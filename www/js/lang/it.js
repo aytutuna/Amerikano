@@ -751,7 +751,9 @@
         'felt-plum': 'Prugna', 'felt-ink': 'Mezzanotte', 'felt-copper': 'Rame', 'felt-teal': 'Verde acqua', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Caffè turco', 'emo-luck': 'Buona fortuna', 'emo-cheek': 'Birichino', 'frame-gold': 'Aureola dorata', 'plate-vip': 'Velluto', 'back-vip': 'Broccato',
         'back-s1': 'Dorso carte di stagione', 'frame-s1': 'Cornice di stagione', 'felt-s1': 'Panno di stagione', 'emo-s1': 'Emote di stagione', 'plate-s1': 'Targhetta di stagione', 'gift-s1': 'Animazione regalo di stagione',
-        'frame-m1': 'Cornice prugna', 'back-m1': 'Dorso carte prugna'
+        'back-s2': 'Dorso carte brace', 'frame-s2': 'Cornice brace', 'felt-s2': 'Panno brace', 'emo-s2': 'Emote brace', 'plate-s2': 'Targhetta brace', 'gift-s2': 'Animazione regalo brace',
+        'frame-m1': 'Cornice prugna', 'back-m1': 'Dorso carte prugna',
+        'frame-m2': 'Cornice gelo', 'back-m2': 'Dorso carte gelo'
       },
       emo: { tea: 'Tè', cezve: 'Caffettiera', baklava: 'Baklava', lamp: 'Lampada', eye: 'Malocchio', clover: 'Quadrifoglio', shoe: 'Ferro di cavallo', dice: 'Dado', shades: 'Cool', flame: 'Fuoco', zzz: 'Sonno', clap: 'Applausi' }
     },

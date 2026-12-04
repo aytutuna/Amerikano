@@ -752,7 +752,9 @@
         'felt-plum': 'Pruim', 'felt-ink': 'Middernacht', 'felt-copper': 'Koper', 'felt-teal': 'Blauwgroen', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Koffiehuis', 'emo-luck': 'Veel geluk', 'emo-cheek': 'Brutaal', 'frame-gold': 'Gouden halo', 'plate-vip': 'Fluweel', 'back-vip': 'Brokaat',
         'back-s1': 'Seizoenskaartrug', 'frame-s1': 'Seizoensframe', 'felt-s1': 'Seizoensvilt', 'emo-s1': 'Seizoensemotes', 'plate-s1': 'Seizoensnaamplaatje', 'gift-s1': 'Seizoenscadeau-animatie',
-        'frame-m1': 'Pruimenframe', 'back-m1': 'Pruimenkaartrug'
+        'back-s2': 'Gloedkaartrug', 'frame-s2': 'Gloedframe', 'felt-s2': 'Gloedvilt', 'emo-s2': 'Gloedemotes', 'plate-s2': 'Gloednaamplaatje', 'gift-s2': 'Gloedcadeau-animatie',
+        'frame-m1': 'Pruimenframe', 'back-m1': 'Pruimenkaartrug',
+        'frame-m2': 'Vorstframe', 'back-m2': 'Vorstkaartrug'
       },
       emo: { tea: 'Thee', cezve: 'Koffiepot', baklava: 'Baklava', lamp: 'Lamp', eye: 'Boze oog', clover: 'Klaver', shoe: 'Hoefijzer', dice: 'Dobbelsteen', shades: 'Cool', flame: 'Vuur', zzz: 'Slaperig', clap: 'Applaus' }
     },

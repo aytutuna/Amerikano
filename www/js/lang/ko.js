@@ -751,7 +751,9 @@
         'felt-plum': '자두', 'felt-ink': '한밤', 'felt-copper': '구리', 'felt-teal': '청록', 'felt-kilim': '킬림',
         'emo-cafe': '찻집', 'emo-luck': '행운', 'emo-cheek': '장난꾸러기', 'frame-gold': '황금 후광', 'plate-vip': '벨벳', 'back-vip': '비단 문양',
         'back-s1': '시즌 카드 뒷면', 'frame-s1': '시즌 프레임', 'felt-s1': '시즌 펠트', 'emo-s1': '시즌 이모트', 'plate-s1': '시즌 이름표', 'gift-s1': '시즌 선물 애니메이션',
-        'frame-m1': '자두 프레임', 'back-m1': '자두 카드 뒷면'
+        'back-s2': '불씨 카드 뒷면', 'frame-s2': '불씨 프레임', 'felt-s2': '불씨 펠트', 'emo-s2': '불씨 이모트', 'plate-s2': '불씨 이름표', 'gift-s2': '불씨 선물 애니메이션',
+        'frame-m1': '자두 프레임', 'back-m1': '자두 카드 뒷면',
+        'frame-m2': '서리 프레임', 'back-m2': '서리 카드 뒷면'
       },
       emo: { tea: '차', cezve: '체즈베', baklava: '바클라바', lamp: '램프', eye: '악마의 눈', clover: '클로버', shoe: '말굽', dice: '주사위', shades: '쿨', flame: '불꽃', zzz: '졸림', clap: '박수' }
     },

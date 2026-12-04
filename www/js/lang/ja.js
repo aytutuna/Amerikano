@@ -748,7 +748,9 @@
         'felt-plum': 'プラム', 'felt-ink': '真夜中', 'felt-copper': '銅', 'felt-teal': 'ティール', 'felt-kilim': 'キリム',
         'emo-cafe': 'カフェ', 'emo-luck': '幸運', 'emo-cheek': 'お茶目', 'frame-gold': '金の光輪', 'plate-vip': 'ベルベット', 'back-vip': '金襴',
         'back-s1': 'シーズンのカード裏', 'frame-s1': 'シーズンのフレーム', 'felt-s1': 'シーズンのフェルト', 'emo-s1': 'シーズンのエモート', 'plate-s1': 'シーズンのネームプレート', 'gift-s1': 'シーズンのギフト演出',
-        'frame-m1': 'プラムのフレーム', 'back-m1': 'プラムのカード裏'
+        'back-s2': '熾火のカード裏', 'frame-s2': '熾火のフレーム', 'felt-s2': '熾火のフェルト', 'emo-s2': '熾火のエモート', 'plate-s2': '熾火のネームプレート', 'gift-s2': '熾火のギフト演出',
+        'frame-m1': 'プラムのフレーム', 'back-m1': 'プラムのカード裏',
+        'frame-m2': '霜のフレーム', 'back-m2': '霜のカード裏'
       },
       emo: { tea: 'お茶', cezve: 'コーヒーポット', baklava: 'バクラヴァ', lamp: 'ランプ', eye: '邪視', clover: 'クローバー', shoe: '蹄鉄', dice: 'サイコロ', shades: 'クール', flame: '炎', zzz: '眠い', clap: '拍手' }
     },

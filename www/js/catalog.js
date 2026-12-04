@@ -56,14 +56,22 @@ var Catalog = (function () {
     { id: 'emo-s1', slot: 'emote', pass: 202612, emotes: ['st7', 'st8', 'st9', 'st10'] },
     { id: 'plate-s1', slot: 'plate', pass: 202612 },
     { id: 'gift-s1', slot: 'gift', pass: 202612 },
+    { id: 'back-s2', slot: 'back', pass: 202701 },
+    { id: 'frame-s2', slot: 'frame', pass: 202701 },
+    { id: 'felt-s2', slot: 'felt', pass: 202701 },
+    { id: 'emo-s2', slot: 'emote', pass: 202701, emotes: ['st11', 'st12', 'st13', 'st14'] },
+    { id: 'plate-s2', slot: 'plate', pass: 202701 },
+    { id: 'gift-s2', slot: 'gift', pass: 202701 },
     ...[1, 2, 3, 4, 5, 6].map(n => ({ id: 'stk-' + n, slot: 'emote', pass: 1, emotes: ['st' + n] })),
     // the month's limited items, sold for tokens until the month ends
     { id: 'frame-m1', slot: 'frame', price: 500, month: '2026-12' },
-    { id: 'back-m1', slot: 'back', price: 750, month: '2026-12' }
+    { id: 'back-m1', slot: 'back', price: 750, month: '2026-12' },
+    { id: 'frame-m2', slot: 'frame', price: 500, month: '2027-01' },
+    { id: 'back-m2', slot: 'back', price: 750, month: '2027-01' }
   ];
 
   // what is on sale in each UTC month; an item with a month is in the shop in that month only
-  const MONTHLY = { '2026-12': ['frame-m1', 'back-m1'] };
+  const MONTHLY = { '2026-12': ['frame-m1', 'back-m1'], '2027-01': ['frame-m2', 'back-m2'] };
   const monthOf = t => {
     const d = new Date(t);
     return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
@@ -90,7 +98,10 @@ var Catalog = (function () {
       28: { item: 'gift' }, 30: { tokens: 20, title: 'title-3' }
     }
   };
-  const PASS_SEASON = { 202612: { back: 'back-s1', frame: 'frame-s1', felt: 'felt-s1', pack: 'emo-s1', plate: 'plate-s1', gift: 'gift-s1' } };
+  const PASS_SEASON = {
+    202612: { back: 'back-s1', frame: 'frame-s1', felt: 'felt-s1', pack: 'emo-s1', plate: 'plate-s1', gift: 'gift-s1' },
+    202701: { back: 'back-s2', frame: 'frame-s2', felt: 'felt-s2', pack: 'emo-s2', plate: 'plate-s2', gift: 'gift-s2' }
+  };
   const TITLES = ['title-1', 'title-2', 'title-3'];
   // the month's items, or the last month's that has a set
   const passSet = season => {
