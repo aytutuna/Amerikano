@@ -680,13 +680,14 @@ async function races() {
   assert.strictEqual([rs[0], rs[2]].filter(x => x.status === 200).length, 1, 'one daily: ' + rs.map(x => x.status));
   // the bailout's claim holds the balance it read, so a daily landing in between makes it miss, and the next try gets it
   if (rs[1].status !== 200) {
-    assert.strictEqual(rs[1].status, 409);
+    assert.deepStrictEqual([rs[1].status, rs[1].body.error], [409, 'claimed']);
     assert.strictEqual((await call('POST', '/api/bailout', acc)).status, 200, 'the bailout after a miss');
   }
   const chips = (await call('GET', '/api/me', acc)).body.chips;
   const sum = sql("SELECT sum(delta) AS n FROM chip_log WHERE player = '" + acc.id + "'")[0].n;
   assert.strictEqual(sum, 5000 + chips, 'every chip change is logged');
-  assert(chips === 1000 || chips === 1750, 'chips ' + chips);
+  // the daily pays 500 on day 1: bailout first is 0, 1000, 1500; daily first is 0, 500, then the retry tops up to 1000
+  assert(chips === 1000 || chips === 1500, 'chips ' + chips);
   const fresh = await guest();
   const names = await Promise.all(Array.from({ length: 40 }, () => call('POST', '/api/name', fresh)));
   assert.strictEqual(names.filter(x => x.status === 200).length, 20);
