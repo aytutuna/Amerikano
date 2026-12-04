@@ -8,6 +8,7 @@ var Ads = (function () {
   let started = null;
   let busy = false;
   let options = null;
+  const ASKED = 'amerikano.adsAsked';
 
   // the day's counts; kept for a few seconds so a lobby that redraws does not ask each time
   function state(fresh) {
@@ -18,18 +19,20 @@ var Ads = (function () {
     return p;
   }
 
-  // the SDK starts with the first tap, tagged for minors, so nothing about ads happens at launch
+  // The SDK starts only when consent allows ads, tagged for minors, so nothing about ads happens at launch.
   function init(minor) {
     started = started && started.minor === minor ? started : { minor: minor, p: plug().initialize({ tagForUnderAgeOfConsent: minor, maxAdContentRating: minor ? 'General' : 'ParentalGuidance' }) };
     return started.p;
   }
 
-  // Google's consent form where it is required, then the tracking prompt on iOS for adults only; a no to either still gets ads, not personalised
+  // Google's consent form where it is required, then the tracking prompt on iOS for adults only; a no to the prompt still gets ads, not
+  // personalised. Resolves {npa, ok}: ok is false when consent does not allow ads at all.
   async function consent(minor) {
     const p = plug();
     let npa = minor;
-    const info = await p.requestConsentInfo({ tagForUnderAgeOfConsent: minor });
-    if (!minor && info.status === 'REQUIRED' && info.isConsentFormAvailable) await p.showConsentForm();
+    let info = await p.requestConsentInfo({ tagForUnderAgeOfConsent: minor });
+    if (!minor && info.status === 'REQUIRED' && info.isConsentFormAvailable) info = await p.showConsentForm();
+    asked(true);
     if (!minor && platform() === 'ios') {
       let s = (await p.trackingAuthorizationStatus()).status;
       if (s === 'notDetermined') {
@@ -38,7 +41,17 @@ var Ads = (function () {
       }
       if (s !== 'authorized') npa = true;
     }
-    return npa;
+    return { npa: npa, ok: info.canRequestAds !== false };
+  }
+
+  // whether this install has been through the consent step; the Privacy options entry waits for it
+  function asked(set) {
+    try {
+      if (set) localStorage.setItem(ASKED, '1');
+      return !!localStorage.getItem(ASKED);
+    } catch (e) {
+      return false;
+    }
   }
 
   function prepare(opts) {
@@ -66,8 +79,8 @@ var Ads = (function () {
   }
 
   // Watches one ad for kind ('chips' or 'spin'). Resolves 'paid', 'late' (the reward is still on its way), 'none' (no ad to show),
-  // 'cap' (nothing left today) or 'closed' (watched not to the end).
-  async function watch(kind) {
+  // 'cap' (nothing left today) or 'closed' (watched not to the end). onWait runs when the ad is over and the reward is being looked for.
+  async function watch(kind, onWait) {
     if (busy || !plug()) return 'none';
     busy = true;
     try {
@@ -77,33 +90,37 @@ var Ads = (function () {
       } catch (e) {
         return e.status === 409 ? 'cap' : 'none';
       }
+      const c = await consent(n.npa);
+      if (!c.ok) return 'none';
       await init(n.npa);
-      const npa = await consent(n.npa);
-      try {
-        await prepare({ adId: UNITS[platform()], npa: npa, ssv: { userId: Account.id(), customData: n.nonce } });
-      } catch (e) {
-        return 'none';
-      }
+      await prepare({ adId: UNITS[platform()], npa: c.npa, ssv: { userId: Account.id(), customData: n.nonce } });
       if (!await show()) return 'closed';
+      if (onWait) onWait();
       for (let i = 0; i < 14; i++) {
         await sleep(1500);
         const r = await Account.call('GET', '/api/ad?nonce=' + n.nonce).catch(() => null);
         if (r && r.got) return 'paid';
       }
       return 'late';
+    } catch (e) {
+      return 'none';
     } finally {
       busy = false;
       seen = null;
     }
   }
 
-  // A button to watch an ad for kind, or an empty box where the web has no ads, the switch is off or today's ads are used up.
-  // Guests see the button, and a tap asks them to sign in. done runs after an ad has paid.
+  // A button to watch an ad for kind, or an empty box where the web has no ads or the switch is off. When today's ads are used up it says so.
+  // Guests see the button, and a tap asks them to sign in. done runs after an ad has paid or is on its way.
   function slot(kind, done) {
     const box = node('div', 'adslot');
     if (!plug()) return box;
     state().then(s => {
-      if (!s.on || s[kind].n >= s[kind].cap) return;
+      if (!s.on) return;
+      if (s[kind].n >= s[kind].cap) {
+        if (kind === 'chips') box.appendChild(node('p', 'note', t('ad.left')));
+        return;
+      }
       const b = node('button', 'btn plain', t(kind === 'spin' ? 'ad.spin' : 'ad.watch', { n: s.pay }));
       b.type = 'button';
       b.dataset.k = 'ad-' + kind;
@@ -113,13 +130,11 @@ var Ads = (function () {
         if (!Account.signed(Account.me())) return UI.sign('keep');
         b.disabled = true;
         say.textContent = t('ad.loading');
-        const r = await watch(kind);
+        const r = await watch(kind, () => { say.textContent = t('ad.checking'); });
         b.disabled = false;
-        say.textContent = r === 'none' ? t('ad.none') : r === 'late' ? t('ad.late') : '';
-        if (r === 'paid') {
-          box.textContent = '';
-          Account.refresh().then(() => { if (done) done(); }, () => {});
-        }
+        say.textContent = r === 'none' ? t('ad.none') : r === 'late' ? t('ad.late') : r === 'cap' ? t('ad.left') : '';
+        if (r === 'paid' || r === 'late') Account.refresh().then(() => { if (done) done(); }, () => {});
+        if (r === 'paid') box.textContent = '';
       });
       box.appendChild(b);
       box.appendChild(say);
@@ -127,12 +142,13 @@ var Ads = (function () {
     return box;
   }
 
-  // The Privacy options button, only where Google says people must be able to change their choice again.
+  // The Privacy options button, only where Google says people must be able to change their choice again, and only once this install has
+  // been through the consent step.
   function privacy() {
-    if (!plug() || !Account.me()) return Promise.resolve(null);
-    const minor = !!Account.me().minor;
-    options = options || plug().requestConsentInfo({ tagForUnderAgeOfConsent: minor }).then(i => i.privacyOptionsRequirementStatus === 'REQUIRED', () => false);
-    return options.then(on => {
+    const me = Account.me();
+    if (!plug() || !me || !asked()) return Promise.resolve(null);
+    if (!options || options.id !== Account.id()) options = { id: Account.id(), p: plug().requestConsentInfo({ tagForUnderAgeOfConsent: !!me.minor }).then(i => i.privacyOptionsRequirementStatus === 'REQUIRED', () => false) };
+    return options.p.then(on => {
       if (!on) return null;
       const b = node('button', 'btn plain', t('ad.options'));
       b.type = 'button';
