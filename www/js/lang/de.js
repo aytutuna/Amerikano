@@ -840,7 +840,7 @@
 
     lim: {
       title: 'Diesen Monat',
-      until: v => 'Bis ' + v.date
+      until: v => 'Bis zum ' + v.date
     },
 
     how: {

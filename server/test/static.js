@@ -181,6 +181,12 @@ for (const [f, code] of [['www/legal/sales.html', 'en'], ['www/legal/sales-tr.ht
   for (const m of h.matchAll(/href="(\/[^"#]*)"/g)) if (!fs.existsSync(path.join(root, 'www', m[1]))) fail('www/delete.html links to ' + m[1] + ', which is not in www');
 }
 
+// the legal pages call the daily wheel by the name the game gives it, never a roulette
+for (const f of fs.readdirSync(path.join(root, 'www/legal'))) {
+  const m = /ruleta|roleta|roulette|ルーレット|룰렛|Glücksrad|рулетк|روليت|ruota della fortuna|roue de la fortune/i.exec(read('www/legal/' + f));
+  if (m) fail('www/legal/' + f + ' says "' + m[0] + '" for the wheel');
+}
+
 // the sign-in line names both pages in every language, and the links in the game and the shop open pages that exist
 for (const code of ['en', 'tr', ...OTHERS]) {
   if (code !== 'en' && code !== 'tr') vm.runInContext(read('www/js/lang/' + code + '.js'), cx, { filename: code + '.js' });
