@@ -89,12 +89,12 @@ const part = (h, id) => {
 };
 const WORDS = {
   privacy: {
-    en: ['date of birth', 'Google', '2,500', 'hash', 'Resend', 'RevenueCat', 'Cloudflare', 'AdMob', '12 months', '30 days', '35 days', '90 days', 'computer players', 'player number', 'trade-word', 'the country your internet address belongs to', 'South Korea', 'Declared Age Range', 'the refund count', 'the state your internet address belongs to', 'for one year'],
-    tr: ['doğum tarihi', 'Google', '2.500', 'hash', 'Resend', 'RevenueCat', 'Cloudflare', 'AdMob', '12 ay', '30 gün', '35 gün', '90 gün', 'bilgisayar oyuncuları', 'oyuncu numarası', 'çip alım satımı', '6698', '11. maddesi', 'Güney Kore', 'Declared Age Range', 'iade sayısı', 'internet adresinin ait olduğu eyalet', 'bir yıl']
+    en: ['date of birth', 'Google', '2,500', 'hash', 'Resend', 'RevenueCat', 'Cloudflare', 'AdMob', '12 months', '30 days', '35 days', '90 days', 'computer players', 'player number', 'trade-word', 'the country your internet address belongs to', 'South Korea', 'Declared Age Range', 'the refund count', 'the state your internet address belongs to', 'for one year', 'league group', '13 months'],
+    tr: ['doğum tarihi', 'Google', '2.500', 'hash', 'Resend', 'RevenueCat', 'Cloudflare', 'AdMob', '12 ay', '30 gün', '35 gün', '90 gün', 'bilgisayar oyuncuları', 'oyuncu numarası', 'çip alım satımı', '6698', '11. maddesi', 'Güney Kore', 'Declared Age Range', 'iade sayısı', 'internet adresinin ait olduğu eyalet', 'bir yıl', 'Lig grubundaki', '13 ay']
   },
   terms: {
-    en: ['computer players', 'no cash value', 'Ontario', 'refund', 'South Korea', 'Turkey', 'Chip packs are the one exception', 'Washington State or Kentucky', '72 hours', '/legal/sales.html'],
-    tr: ['bilgisayar oyuncuları', 'Nakit değerleri yoktur', 'Tüketici Hakem Heyeti', '6502', 'Tüketici Mahkemesi', 'Güney Kore', 'Çip paketleri', 'Washington Eyaleti', '72 saat', '/legal/sales-tr.html']
+    en: ['computer players', 'no cash value', 'Ontario', 'refund', 'South Korea', 'Turkey', 'Chip packs are the one exception', 'Washington State or Kentucky', '72 hours', '/legal/sales.html', 'cannot be bought', 'does not renew by itself'],
+    tr: ['bilgisayar oyuncuları', 'Nakit değerleri yoktur', 'Tüketici Hakem Heyeti', '6502', 'Tüketici Mahkemesi', 'Güney Kore', 'Çip paketleri', 'Washington Eyaleti', '72 saat', '/legal/sales-tr.html', 'satın alınamaz', 'kendiliğinden yenilenmez']
   }
 };
 // a restored identity record stays up to a year, linked to the account it came back to
