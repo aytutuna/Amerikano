@@ -831,7 +831,9 @@
       lastNone: v => 'Minggu lalu kamu tidak masuk peringkat di liga ' + v.tier + '.',
       lastPrize: v => 'Kamu mendapat ' + v.n + ' chip.',
       moved: ['Kamu naik liga.', 'Kamu turun liga.', 'Kamu tetap di ligamu.'],
-      top: 'Tiga besar minggu lalu'
+      top: 'Tiga besar minggu lalu',
+      badge: v => 'Tiga besar, ' + v.tier + ', minggu ' + v.n,
+      badges: v => 'Lencana: ' + v.n
     },
 
     lim: {

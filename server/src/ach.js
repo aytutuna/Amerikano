@@ -1,5 +1,6 @@
 import { setting } from './admin.js';
 import { signedIn, credit, player, verify, denied, json } from './account.js';
+import { isoWeek } from './league.js';
 
 // a friend counts once they have finished this many public or cup matches
 export const ACH_FRIEND_MATCHES = 10;
@@ -88,7 +89,10 @@ async function list(db, p) {
     }
     return item;
   });
-  return json({ on: on, signed: signed, done: done.size, total: ACH.length, list: items });
+  // the title the pass gave and the weekly top-three badges, which the profile shows under the name
+  const badges = (await db.prepare('SELECT week, tier FROM league_badge WHERE who = ? ORDER BY week DESC').bind(p.id).all()).results;
+  const badge = { n: badges.length, last: badges.length ? { tier: badges[0].tier, week: isoWeek(badges[0].week) } : null };
+  return json({ on: on, signed: signed, done: done.size, total: ACH.length, list: items, title: now.title || null, badges: badge });
 }
 
 export async function achievements(request, env) {

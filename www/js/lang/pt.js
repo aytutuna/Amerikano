@@ -834,7 +834,9 @@
       lastNone: v => 'Na semana passada você ficou fora do ranking da liga ' + v.tier + '.',
       lastPrize: v => 'Você ganhou ' + v.n + ' fichas.',
       moved: ['Você subiu de liga.', 'Você desceu de liga.', 'Você continua na mesma liga.'],
-      top: 'Os três primeiros da semana passada'
+      top: 'Os três primeiros da semana passada',
+      badge: v => 'Top três, ' + v.tier + ', semana ' + v.n,
+      badges: v => 'Emblemas: ' + v.n
     },
 
     lim: {

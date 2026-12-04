@@ -834,7 +834,9 @@
       lastNone: v => 'La settimana scorsa non eri in classifica nella lega ' + v.tier + '.',
       lastPrize: v => 'Hai vinto ' + v.n + ' fiches.',
       moved: ['Salita di lega.', 'Discesa di lega.', 'Lega invariata.'],
-      top: 'I primi tre della settimana scorsa'
+      top: 'I primi tre della settimana scorsa',
+      badge: v => 'Primi tre, ' + v.tier + ', settimana ' + v.n,
+      badges: v => 'Distintivi: ' + v.n
     },
 
     lim: {

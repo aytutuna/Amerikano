@@ -825,7 +825,9 @@ var I18n = (function () {
       lastNone: v => 'Last week you were not ranked in ' + v.tier + ' league.',
       lastPrize: v => 'You won ' + v.n + ' chips.',
       moved: ['You moved up a league.', 'You moved down a league.', 'You stayed in your league.'],
-      top: 'Top three last week'
+      top: 'Top three last week',
+      badge: v => 'Top three, ' + v.tier + ', week ' + v.n,
+      badges: v => 'Badges: ' + v.n
     },
 
     lim: {
@@ -1690,7 +1692,9 @@ var I18n = (function () {
       lastNone: v => 'Geçen hafta ' + v.tier + ' ligde sıralamaya giremedin.',
       lastPrize: v => v.n + ' çip kazandın.',
       moved: ['Bir üst lige çıktın.', 'Bir alt lige düştün.', 'Ligin aynı kaldı.'],
-      top: 'Geçen haftanın ilk üçü'
+      top: 'Geçen haftanın ilk üçü',
+      badge: v => 'İlk üç, ' + v.tier + ', hafta ' + v.n,
+      badges: v => 'Rozetler: ' + v.n
     },
 
     lim: {

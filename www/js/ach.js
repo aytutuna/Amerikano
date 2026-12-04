@@ -5,6 +5,9 @@ var Ach = (function () {
   // The profile's grid of achievements: one cell for each, earned in colour and the rest grey. A tap on a cell names what it asks and how far the player is.
   function make() {
     const box = node('fieldset', 'fld ach');
+    // the title and the league badge row, which the profile puts under the name
+    const honours = node('div', 'pf-hon');
+    box.honours = honours;
     let data = null;
     let failed = false;
     let sel = null;
@@ -23,7 +26,21 @@ var Ach = (function () {
       return p;
     }
 
+    function honour() {
+      honours.textContent = '';
+      if (!data) return;
+      if (data.title) honours.appendChild(node('b', 'pf-ttl', t('ps.title.' + data.title.slice(6))));
+      if (data.badges && data.badges.n) {
+        const b = data.badges.last;
+        const line = node('p', 'note pf-bdg');
+        line.appendChild(Cards.icon('i-badge', 'bdg'));
+        line.appendChild(document.createTextNode(t('lg.badge', { tier: t('lg.tier')[b.tier], n: b.week }) + ' · ' + t('lg.badges', { n: fmt(data.badges.n) })));
+        honours.appendChild(line);
+      }
+    }
+
     function draw() {
+      honour();
       const was = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
       box.textContent = '';
       box.appendChild(node('legend', '', t('ach.title')));

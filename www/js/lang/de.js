@@ -833,7 +833,9 @@
       lastNone: v => 'Letzte Woche wurdest du in der ' + v.tier + '-Liga nicht gewertet.',
       lastPrize: v => 'Du hast ' + v.n + ' Chips gewonnen.',
       moved: ['Du bist aufgestiegen.', 'Du bist abgestiegen.', 'Du bleibst in deiner Liga.'],
-      top: 'Die ersten drei der letzten Woche'
+      top: 'Die ersten drei der letzten Woche',
+      badge: v => 'Top drei, ' + v.tier + ', Woche ' + v.n,
+      badges: v => 'Abzeichen: ' + v.n
     },
 
     lim: {

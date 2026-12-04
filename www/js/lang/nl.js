@@ -835,7 +835,9 @@
       lastNone: v => 'Vorige week telde je niet mee in de ' + v.tier + 'competitie.',
       lastPrize: v => 'Je won ' + v.n + ' fiches.',
       moved: ['Je bent een competitie omhoog gegaan.', 'Je bent een competitie omlaag gegaan.', 'Je blijft in dezelfde competitie.'],
-      top: 'De top drie van vorige week'
+      top: 'De top drie van vorige week',
+      badge: v => 'Top drie, ' + v.tier + ', week ' + v.n,
+      badges: v => 'Badges: ' + v.n
     },
 
     lim: {

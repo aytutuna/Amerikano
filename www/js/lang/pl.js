@@ -835,7 +835,9 @@
       lastNone: v => 'Zeszły tydzień: bez miejsca w rankingu (liga ' + v.tier + ').',
       lastPrize: v => 'Wygrane żetony: ' + v.n + '.',
       moved: ['Awans do wyższej ligi.', 'Spadek do niższej ligi.', 'Zostajesz w swojej lidze.'],
-      top: 'Pierwsza trójka z zeszłego tygodnia'
+      top: 'Pierwsza trójka z zeszłego tygodnia',
+      badge: v => 'Pierwsza trójka, ' + v.tier + ', tydzień ' + v.n,
+      badges: v => 'Odznaki: ' + v.n
     },
 
     lim: {

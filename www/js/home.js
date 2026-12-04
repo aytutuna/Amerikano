@@ -859,6 +859,7 @@ var UI = (function () {
       tx.appendChild(node('p', '', t('pf.level', { n: me.level })));
       tx.appendChild(xpBar(me));
       tx.appendChild(node('p', 'note', t('pf.xpOf', { a: fmt(me.xp), b: fmt(me.to) })));
+      tx.appendChild(ach.honours);
       top.appendChild(tx);
       left.appendChild(top);
 
