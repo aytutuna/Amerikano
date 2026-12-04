@@ -107,7 +107,8 @@ test('shop: buy a token pack and wear a cosmetic', async ({ page }) => {
   // the sheet's own sync is still inside the server's ten second gap, so the app waits it out
   await expect(page.locator('.shop-bal')).toContainText('500', { timeout: 40000 });
   await page.click('[data-k=tabframe]');
-  const frame = page.locator('.sheet .itile').first();
+  // the month's limited frame may sit first, so pick the brass one by name
+  const frame = page.locator('.sheet .itile').filter({ hasText: 'Brass ring' });
   await frame.locator('.btn.primary').click();
   await frame.locator('.btn.primary').click();
   await expect(frame.locator('.btn.plain')).toBeVisible();
