@@ -11063,12 +11063,16 @@ async function referralSec() {
   const mine = [];
   for (let i = 0; i < 7; i++) mine.push(await invite(C));
   const odd = await invite(C, 'same');
+  const D = await member();
+  const dx = await invite(D);
   const cb = row(C).chips;
   await tick(T);
   assert.deepStrictEqual(mine.map(x => refOf(x.id)[0].state), Array(7).fill('paid'));
   assert.deepStrictEqual([mine.filter(x => refs(x).length === 1).length, sql("SELECT count(*) AS n FROM chip_log WHERE player = '" + C.id + "' AND reason = 'referral'")[0].n, row(C).chips - cb], [7, 5, 5000]);
   assert.deepStrictEqual([refOf(odd.id)[0].state, refs(odd)], ['same', []]);
   assert.strictEqual(sql("SELECT count(*) AS n FROM referral WHERE inviter = '" + C.id + "' AND out_paid = 1")[0].n, 5);
+  assert.deepStrictEqual(sql("SELECT out_paid, count(*) AS n FROM referral WHERE inviter = '" + C.id + "' AND state = 'paid' GROUP BY out_paid ORDER BY out_paid"), [{ out_paid: 1, n: 5 }, { out_paid: 2, n: 2 }], 'the two shares past the cap are closed');
+  assert.deepStrictEqual([(await call('GET', '/api/invite', C)).body.open, refOf(dx.id)[0].out_paid], [0, 1], 'they are not open, and another inviter is paid in the same run');
   accounted(C);
   assert.strictEqual(row(C).ref_paid, 5);
   // an invitee that deletes its account does not open a place

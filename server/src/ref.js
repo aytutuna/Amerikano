@@ -108,6 +108,8 @@ export async function referrals(env, now) {
     const count = db.prepare('UPDATE players SET ref_paid = ref_paid + 1 WHERE id = ?1 AND changes() > 0').bind(r.inviter);
     await credit(db, r.inviter, PAY, 'referral', 'ref:' + r.invitee + ':out', { set: {}, where: 'changes() > 0', args: [], pre: [mark], also: [count] });
   }
+  // a share past the cap can never be paid, so it leaves the queue
+  await db.prepare("UPDATE referral SET out_paid = 2 WHERE state = 'paid' AND out_paid = 0 AND inviter IN (SELECT id FROM players WHERE ref_paid >= ?1)").bind(CAP).run();
   await db.prepare("INSERT OR IGNORE INTO owned (player, item, at) SELECT id, 'frame-ref', ?1 FROM players WHERE ref_paid >= ?2 AND banned = 0").bind(now, FRAME).run();
 }
 
