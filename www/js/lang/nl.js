@@ -642,7 +642,7 @@
       frame: v => 'Na ' + v.n + ' uitbetaalde uitnodigingen krijg je een speciale lijst.',
       framed: 'Je hebt de uitnodigingslijst.'
     },
-    card: {
+    wc: {
       won: 'Potje gewonnen',
       share: 'Deel de winst',
       text: 'Ik heb een potje Amerikano gewonnen.',

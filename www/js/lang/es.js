@@ -641,7 +641,7 @@
       frame: v => 'Con ' + v.n + ' invitaciones pagadas recibes un marco especial.',
       framed: 'Tienes el marco de invitación.'
     },
-    card: {
+    wc: {
       won: 'Partida ganada',
       share: 'Compartir la victoria',
       text: 'Gané una partida de Amerikano.',

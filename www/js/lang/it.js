@@ -641,7 +641,7 @@
       frame: v => 'Dopo ' + v.n + ' inviti premiati ricevi una cornice speciale.',
       framed: 'Hai la cornice degli inviti.'
     },
-    card: {
+    wc: {
       won: 'Partita vinta',
       share: 'Condividi la vittoria',
       text: 'Ho vinto una partita ad Amerikano.',

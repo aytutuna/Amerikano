@@ -641,7 +641,7 @@
       frame: v => 'Com ' + v.n + ' convites pagos você ganha uma moldura especial.',
       framed: 'Você tem a moldura de convites.'
     },
-    card: {
+    wc: {
       won: 'Partida ganha',
       share: 'Compartilhar a vitória',
       text: 'Ganhei uma partida de Amerikano.',

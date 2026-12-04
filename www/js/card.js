@@ -80,7 +80,7 @@ var Card = (function () {
     g.lineWidth = 10;
     g.stroke();
 
-    say(t('card.won'), cx, 655, 88, '#F2CF63', 'serif', 'center', W - 200);
+    say(t('wc.won'), cx, 655, 88, '#F2CF63', 'serif', 'center', W - 200);
     say(info.name, cx, 735, 56, '#F6ECD2', 'sans', 'center', W - 240);
 
     g.strokeStyle = 'rgba(246, 236, 210, .35)';
@@ -106,13 +106,13 @@ var Card = (function () {
   // otherwise a download.
   async function share(info) {
     const { canvas } = await draw(info);
-    const text = info.link ? t('card.text') + ' ' + info.link : t('card.text');
+    const text = info.link ? t('wc.text') + ' ' + info.link : t('wc.text');
     const fs = plugin('Filesystem');
     const sh = plugin('Share');
     if (fs && sh) {
       const data = canvas.toDataURL('image/png').split(',')[1];
       const f = await fs.writeFile({ path: 'amerikano-win.png', data: data, directory: 'CACHE' });
-      return sh.share({ text: text, files: [f.uri], dialogTitle: t('card.share') });
+      return sh.share({ text: text, files: [f.uri], dialogTitle: t('wc.share') });
     }
     const b = await blob(canvas);
     const file = new File([b], 'amerikano-win.png', { type: 'image/png' });

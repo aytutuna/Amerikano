@@ -641,7 +641,7 @@
       frame: v => 'Après ' + v.n + ' invitations récompensées, tu reçois un cadre spécial.',
       framed: 'Tu as le cadre d’invitation.'
     },
-    card: {
+    wc: {
       won: 'Partie gagnée',
       share: 'Partager la victoire',
       text: 'J’ai gagné une partie d’Amerikano.',

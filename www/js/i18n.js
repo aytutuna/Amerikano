@@ -632,7 +632,7 @@ var I18n = (function () {
       frame: v => 'After ' + v.n + ' paid invites you get a special frame.',
       framed: 'You have the invite frame.'
     },
-    card: {
+    wc: {
       won: 'Won a match',
       share: 'Share the win',
       text: 'I won a match of Amerikano.',
@@ -1528,7 +1528,7 @@ var I18n = (function () {
       frame: v => v.n + ' davetten sonra özel bir çerçeve alırsın.',
       framed: 'Davet çerçeven sende.'
     },
-    card: {
+    wc: {
       won: 'Bir maç kazandı',
       share: 'Zaferi paylaş',
       text: 'Amerikano’da bir maç kazandım.',

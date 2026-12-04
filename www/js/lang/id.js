@@ -638,7 +638,7 @@
       frame: v => 'Setelah ' + v.n + ' undangan dibayar, kamu mendapat bingkai khusus.',
       framed: 'Kamu punya bingkai undangan.'
     },
-    card: {
+    wc: {
       won: 'Menang pertandingan',
       share: 'Bagikan kemenangan',
       text: 'Aku menang satu pertandingan Amerikano.',

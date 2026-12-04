@@ -642,7 +642,7 @@
       frame: v => 'Po ' + v.n + ' wypłaconych zaproszeniach dostajesz specjalną ramkę.',
       framed: 'Masz ramkę za zaproszenia.'
     },
-    card: {
+    wc: {
       won: 'Wygrany mecz',
       share: 'Pochwal się wygraną',
       text: 'Wygrałem mecz w Amerikano.',

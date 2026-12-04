@@ -366,7 +366,7 @@
   // the card of a won match: names and points only, never chips
   function shareButton(st, f) {
     const me = Account.me();
-    const b = node('button', 'btn plain', t('card.share'));
+    const b = node('button', 'btn plain', t('wc.share'));
     b.type = 'button';
     b.dataset.k = 'sharecard';
     const say = node('p', 'note');
@@ -380,7 +380,7 @@
           seats: f.order.map(p => ({ name: mine(st, p) ? Names.text(me.seed, I18n.lang()) : st.players[p].name, score: st.players[p].score }))
         });
       } catch (e) {
-        if (!e || e.name !== 'AbortError') say.textContent = t('card.failed');
+        if (!e || e.name !== 'AbortError') say.textContent = t('wc.failed');
       }
       b.disabled = false;
     });
