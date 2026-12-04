@@ -628,6 +628,8 @@
       loading: 'Chargement…',
       none: 'Aucune pub pour le moment, réessaie plus tard.',
       late: 'Ta récompense arrive.',
+      checking: 'Vérification de ta récompense…',
+      left: 'Plus de pubs pour aujourd’hui. Reviens demain.',
       options: 'Options de confidentialité'
     },
     inv: {

@@ -629,6 +629,8 @@
       loading: 'Wczytywanie…',
       none: 'Teraz nie ma reklamy. Spróbuj później.',
       late: 'Twoja nagroda jest w drodze.',
+      checking: 'Sprawdzanie nagrody…',
+      left: 'Na dziś nie ma już reklam. Wróć jutro.',
       options: 'Opcje prywatności'
     },
     inv: {
@@ -638,8 +640,8 @@
       copied: 'Skopiowano',
       share: 'Udostępnij',
       text: 'Chodź, zagraj ze mną w Amerikano.',
-      paid: v => v.n + ' z ' + v.cap + ' zaproszeń wypłacono.',
-      frame: v => 'Po ' + v.n + ' wypłaconych zaproszeniach dostajesz specjalną ramkę.',
+      paid: v => 'Zaliczone zaproszenia: ' + v.n + ' z ' + v.cap + '.',
+      frame: v => 'Po ' + v.n + ' zaliczonych zaproszeniach dostajesz specjalną ramkę.',
       framed: 'Masz ramkę za zaproszenia.'
     },
     wc: {

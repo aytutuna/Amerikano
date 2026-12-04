@@ -628,6 +628,8 @@
       loading: 'Carregando…',
       none: 'Nenhum anúncio agora. Tente de novo mais tarde.',
       late: 'Sua recompensa está a caminho.',
+      checking: 'Verificando sua recompensa…',
+      left: 'Não há mais anúncios hoje. Volte amanhã.',
       options: 'Opções de privacidade'
     },
     inv: {
@@ -637,8 +639,8 @@
       copied: 'Copiado',
       share: 'Compartilhar',
       text: 'Venha jogar Amerikano comigo.',
-      paid: v => v.n + ' de ' + v.cap + ' convites pagos.',
-      frame: v => 'Com ' + v.n + ' convites pagos você ganha uma moldura especial.',
+      paid: v => v.n + ' de ' + v.cap + ' convites concluídos.',
+      frame: v => 'Com ' + v.n + ' convites concluídos você ganha uma moldura especial.',
       framed: 'Você tem a moldura de convites.'
     },
     wc: {

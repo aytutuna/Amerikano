@@ -625,6 +625,8 @@
       loading: 'Memuat…',
       none: 'Belum ada iklan sekarang, coba lagi nanti.',
       late: 'Hadiahmu sedang dalam perjalanan.',
+      checking: 'Memeriksa hadiahmu…',
+      left: 'Iklan hari ini sudah habis. Kembali lagi besok.',
       options: 'Opsi privasi'
     },
     inv: {
@@ -634,8 +636,8 @@
       copied: 'Disalin',
       share: 'Bagikan',
       text: 'Ayo main Amerikano bersamaku.',
-      paid: v => v.n + ' dari ' + v.cap + ' undangan sudah dibayar.',
-      frame: v => 'Setelah ' + v.n + ' undangan dibayar, kamu mendapat bingkai khusus.',
+      paid: v => v.n + ' dari ' + v.cap + ' undangan selesai.',
+      frame: v => 'Setelah ' + v.n + ' undangan selesai, kamu mendapat bingkai khusus.',
       framed: 'Kamu punya bingkai undangan.'
     },
     wc: {

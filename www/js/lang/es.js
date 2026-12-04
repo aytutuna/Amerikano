@@ -628,6 +628,8 @@
       loading: 'Cargando…',
       none: 'No hay anuncios ahora. Inténtalo más tarde.',
       late: 'Tu recompensa está en camino.',
+      checking: 'Comprobando tu recompensa…',
+      left: 'Hoy no quedan más anuncios. Vuelve mañana.',
       options: 'Opciones de privacidad'
     },
     inv: {
@@ -637,8 +639,8 @@
       copied: 'Copiado',
       share: 'Compartir',
       text: 'Ven a jugar Amerikano conmigo.',
-      paid: v => v.n + ' de ' + v.cap + ' invitaciones pagadas.',
-      frame: v => 'Con ' + v.n + ' invitaciones pagadas recibes un marco especial.',
+      paid: v => v.n + ' de ' + v.cap + ' invitaciones completadas.',
+      frame: v => 'Con ' + v.n + ' invitaciones completadas recibes un marco especial.',
       framed: 'Tienes el marco de invitación.'
     },
     wc: {

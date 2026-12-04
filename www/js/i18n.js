@@ -619,6 +619,8 @@ var I18n = (function () {
       loading: 'Loading…',
       none: 'No ad right now, try again later.',
       late: 'Your reward is on its way.',
+      checking: 'Checking your reward…',
+      left: 'No ads left today. Come back tomorrow.',
       options: 'Privacy options'
     },
     inv: {
@@ -628,8 +630,8 @@ var I18n = (function () {
       copied: 'Copied',
       share: 'Share',
       text: 'Come and play Amerikano with me.',
-      paid: v => v.n + ' of ' + v.cap + ' invites paid out.',
-      frame: v => 'After ' + v.n + ' paid invites you get a special frame.',
+      paid: v => v.n + ' of ' + v.cap + ' invites completed.',
+      frame: v => 'After ' + v.n + ' completed invites you get a special frame.',
       framed: 'You have the invite frame.'
     },
     wc: {
@@ -1427,7 +1429,7 @@ var I18n = (function () {
       log: 'Bu masadaki mesajlar',
       none: 'Henüz bir şey yazılmadı.',
       say: {
-        hello: 'Merhaba!', luck: 'İyi şanslar!', nice: 'Güzel hamle!', thanks: 'Teşekkürler!', oops: 'Eyvah!', hurry: 'Sıra sende, hadi.',
+        hello: 'Merhaba!', luck: 'İyi oyunlar!', nice: 'Güzel hamle!', thanks: 'Teşekkürler!', oops: 'Eyvah!', hurry: 'Sıra sende, hadi.',
         wow: 'Vay canına!', close: 'Ucu ucuna!', sorry: 'Pardon!', rematch: 'Bir daha?', well: 'Eline sağlık!', bye: 'Hoşça kal!'
       },
       emo: { smile: 'Gülümseme', laugh: 'Kahkaha', wink: 'Göz kırpma', love: 'Aşk', gasp: 'Şaşkın', sad: 'Üzgün', angry: 'Kızgın', cheer: 'Yaşasın' },
@@ -1515,6 +1517,8 @@ var I18n = (function () {
       loading: 'Yükleniyor…',
       none: 'Şu an reklam yok, biraz sonra tekrar dene.',
       late: 'Ödülün yolda.',
+      checking: 'Ödülün kontrol ediliyor…',
+      left: 'Bugün için reklam kalmadı. Yarın tekrar gel.',
       options: 'Gizlilik seçenekleri'
     },
     inv: {
@@ -1525,7 +1529,7 @@ var I18n = (function () {
       share: 'Paylaş',
       text: 'Gel, benimle Amerikano oyna.',
       paid: v => v.cap + ' davetten ' + v.n + ' tanesi tamamlandı.',
-      frame: v => v.n + ' davetten sonra özel bir çerçeve alırsın.',
+      frame: v => v.n + ' davet tamamlanınca özel bir çerçeve alırsın.',
       framed: 'Davet çerçeven sende.'
     },
     wc: {

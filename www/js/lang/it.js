@@ -628,6 +628,8 @@
       loading: 'Caricamento…',
       none: 'Nessuna pubblicità al momento, riprova più tardi.',
       late: 'Il tuo premio sta arrivando.',
+      checking: 'Controllo del tuo premio…',
+      left: 'Oggi non ci sono altre pubblicità. Torna domani.',
       options: 'Opzioni sulla privacy'
     },
     inv: {

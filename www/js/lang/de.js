@@ -627,17 +627,19 @@
       loading: 'Wird geladen …',
       none: 'Gerade keine Werbung verfügbar. Versuche es später noch einmal.',
       late: 'Deine Belohnung ist unterwegs.',
+      checking: 'Deine Belohnung wird geprüft …',
+      left: 'Heute keine Werbung mehr. Komm morgen wieder.',
       options: 'Datenschutzoptionen'
     },
     inv: {
       title: 'Freunde einladen',
-      line: 'Du und ein Freund, der über deinen Link beitritt und ein paar Partien spielt, bekommt kostenlose Chips.',
+      line: 'Wenn ein Freund über deinen Link beitritt und ein paar Partien spielt, bekommt ihr beide kostenlose Chips.',
       copy: 'Link kopieren',
       copied: 'Kopiert',
       share: 'Teilen',
       text: 'Komm und spiel Amerikano mit mir.',
-      paid: v => v.n + ' von ' + v.cap + ' Einladungen ausgezahlt.',
-      frame: v => 'Nach ' + v.n + ' ausgezahlten Einladungen bekommst du einen besonderen Rahmen.',
+      paid: v => v.n + ' von ' + v.cap + ' Einladungen abgeschlossen.',
+      frame: v => 'Nach ' + v.n + ' abgeschlossenen Einladungen bekommst du einen besonderen Rahmen.',
       framed: 'Du hast den Einladungsrahmen.'
     },
     wc: {

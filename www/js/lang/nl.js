@@ -629,6 +629,8 @@
       loading: 'Laden…',
       none: 'Nu geen advertentie beschikbaar. Probeer het later opnieuw.',
       late: 'Je beloning is onderweg.',
+      checking: 'Je beloning wordt gecontroleerd…',
+      left: 'Geen advertenties meer voor vandaag. Kom morgen terug.',
       options: 'Privacyopties'
     },
     inv: {
@@ -638,8 +640,8 @@
       copied: 'Gekopieerd',
       share: 'Delen',
       text: 'Kom Amerikano met me spelen.',
-      paid: v => v.n + ' van ' + v.cap + ' uitnodigingen uitbetaald.',
-      frame: v => 'Na ' + v.n + ' uitbetaalde uitnodigingen krijg je een speciale lijst.',
+      paid: v => v.n + ' van ' + v.cap + ' uitnodigingen afgerond.',
+      frame: v => 'Na ' + v.n + ' afgeronde uitnodigingen krijg je een speciale rand.',
       framed: 'Je hebt de uitnodigingslijst.'
     },
     wc: {
