@@ -10552,6 +10552,41 @@ async function p4adminSec() {
   sql('DELETE FROM league_badge WHERE week < 0 OR who = ' + P);
 }
 
+// deleting an account leaves no row of the phase 4 tables with its id, and leaves the group's head count alone
+async function p4goneSec() {
+  const a = await member();
+  const P = who(a);
+  const keep = await member();
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (-9999, 1, 30, 2, 0, 1)');
+  const G = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  const rows = {
+    ev_done: "INSERT INTO ev_done (ref, at) VALUES ('m:abc:" + a.id + "', 1)",
+    mission: 'INSERT INTO mission (player, day, slot, key, need) VALUES (' + P + ", 5, 'easy', 'match', 2)",
+    wheel: 'INSERT INTO wheel (player, day, src, slot, kind, prize, at) VALUES (' + P + ", 5, 'free', 0, 'chips', 150, 1)",
+    wheel_ad: 'INSERT INTO wheel_ad (player, day, at) VALUES (' + P + ', 5, 1)',
+    ach: 'INSERT INTO ach (player, key, at) VALUES (' + P + ", 'first_match', 1)",
+    pass_xp: 'INSERT INTO pass_xp (player, season, xp) VALUES (' + P + ', 202612, 10)',
+    pass_seat: 'INSERT INTO pass_seat (player, season, src) VALUES (' + P + ", 202612, 'buy')",
+    pass_claim: 'INSERT INTO pass_claim (player, season, track, tier, at) VALUES (' + P + ", 202612, 'free', 3, 1)",
+    league_member: 'INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + G + ', -9999, ' + P + ', 0, 10, 1, 1)',
+    league_player: 'INSERT INTO league_player (player, tier, last_week) VALUES (' + P + ', 1, 1)',
+    league_badge: 'INSERT INTO league_badge (who, week, tier, place) VALUES (' + P + ', -9999, 1, 1)'
+  };
+  const left = () => Object.fromEntries(Object.keys(rows).map(t => [t, sql(t === 'ev_done' ? "SELECT count(*) AS n FROM ev_done WHERE ref LIKE '%:" + a.id + "'" : 'SELECT count(*) AS n FROM ' + t + ' WHERE ' + (t === 'league_member' || t === 'league_badge' ? 'who' : 'player') + ' = ' + P)[0].n]));
+  for (const q of Object.values(rows)) sql(q);
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + G + ', -9999, ' + who(keep) + ', 0, 10, 1, 1)');
+  sql('UPDATE players SET title = ' + "'title-1'" + ' WHERE id = ' + P);
+  assert.deepStrictEqual(Object.values(left()), Object.keys(rows).map(() => 1), 'every table has a row to delete');
+  assert.strictEqual((await call('DELETE', '/api/me', a)).status, 200);
+  assert.deepStrictEqual(left(), Object.fromEntries(Object.keys(rows).map(t => [t, 0])));
+  assert.strictEqual(sql('SELECT count(*) AS n FROM players WHERE id = ' + P)[0].n, 0);
+  assert.deepStrictEqual([sql('SELECT humans FROM league_group WHERE id = ' + G)[0].humans, sql('SELECT count(*) AS n FROM league_member WHERE group_id = ' + G)[0].n], [2, 1], 'the group is not refilled and another member stays');
+  assert.deepStrictEqual(sql("SELECT count(*) AS n FROM kept_ids WHERE player = " + P)[0].n, 0, 'nothing of it goes to the kept identities');
+  sql('DELETE FROM league_member WHERE group_id = ' + G);
+  sql('DELETE FROM league_group WHERE id = ' + G);
+  console.log('p4gone: every phase 4 table is emptied for a deleted account and nothing is kept');
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -10697,6 +10732,7 @@ process.on('unhandledRejection', e => {
   await sec('pushtext', () => pushTextSec());
   await sec('monthly', () => monthlySec());
   await sec('p4admin', () => p4adminSec());
+  await sec('p4gone', () => p4goneSec());
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
     const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')
