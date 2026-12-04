@@ -990,14 +990,16 @@ export class Room extends DurableObject {
       if (k === 'blocked') return;
       if (k === 'block') return this.fail(ws, 'blocked');
     }
+    // a season gift animation is not worn: owning one is enough, the latest won counts. Read before paying, and a failed
+    // read only costs the look, never a gift that was paid for.
+    const own = await this.env.DB.prepare("SELECT item FROM owned WHERE player = ? AND item LIKE 'gift-%' ORDER BY at DESC LIMIT 1").bind(s.pid).first().catch(() => null);
+    const fx = own && (Catalog.item(own.item) || {}).slot === 'gift' ? own.item : undefined;
     if (!await credit(this.env.DB, s.pid, -g.cost, 'gift', r.id + ':gift:' + crypto.randomUUID())) return this.fail(ws, 'broke');
     const p = await player(this.env.DB, s.pid);
+    if (!this.r) return;
     s.bank = p ? p.chips : 0;
     this.save();
     this.send();
-    // a season gift animation is not worn: owning one is enough, the latest won counts
-    const own = await this.env.DB.prepare("SELECT item FROM owned WHERE player = ? AND item LIKE 'gift-%' ORDER BY at DESC LIMIT 1").bind(s.pid).first();
-    const fx = own && Catalog.item(own.item) ? own.item : undefined;
     this.cast(rot => ({ t: 'gifted', from: rot(i), to: rot(to), k: g.k, fx: fx }));
     await achCheck(this.env.DB, s.pid, ['gift']).catch(() => {});
   }
