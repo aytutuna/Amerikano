@@ -54,10 +54,10 @@ async function invite(env, p) {
 // the address a sign-in came from, cut to its first 24 bits (IPv4) or 48 (IPv6) and keyed, so the stored value cannot be looked up from an address
 async function netOf(env, request) {
   const ip = peer(request, env);
-  if (!ip || !env.NET_KEY) return null;
+  if (!ip) return null;
   const cut = ip.includes(':') ? ip.split(':').slice(0, 3).join(':') : ip.split('.').slice(0, 3).join('.');
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.NET_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(cut))).subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.ADMIN_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('net:' + cut))).subarray(0, 16), b => b.toString(16).padStart(2, '0')).join('');
 }
 
 // what one sign-in leaves for the same-device and same-network rule; kept 30 days
