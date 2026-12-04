@@ -19,8 +19,11 @@ var Table = (function () {
   const rackEls = new Map();
   const meldEls = new Map();
   const seatEls = new Map();
-  // a top plate that grows later (font, wrapped name, away row) moves the line the melds start under
+  // a top plate that grows later (font, wrapped name, away row) moves the line the melds start under, and the status line and away note
+  // below them set where the melds stop, so a late font that rewraps either one lays the melds out again
   const plateWatch = new ResizeObserver(() => relayout());
+  plateWatch.observe($('status'));
+  plateWatch.observe($('idle'));
   const actEls = new Map();
   const flying = new Map();
   let prev = new Map();
