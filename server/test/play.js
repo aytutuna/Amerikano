@@ -11061,6 +11061,26 @@ async function referralSec() {
   assert.deepStrictEqual([refs(bv).length, refOf(bv.id)[0].out_paid, refs(bi)], [1, 0, []], 'the invitee is paid, a banned inviter is not');
   console.log('invite: same is never paid, a minor is paid, a banned inviter is not');
 
+  // a locked account or an inviter who is a minor now is passed over when the time comes
+  const pair = async () => {
+    const who2 = await inviter(inst(), '10.8.5.' + (++k8));
+    const x = await signup({ ref: await codeOf(who2) });
+    ready(x);
+    return [who2, x];
+  };
+  let k8 = 0;
+  const [l1, l1x] = await pair();
+  sql('UPDATE players SET locked = ' + Date.now() + ' WHERE id = ' + who(l1x));
+  const [l2, l2x] = await pair();
+  sql('UPDATE players SET locked = ' + Date.now() + ' WHERE id = ' + who(l2));
+  const [l3, l3x] = await pair();
+  sql("UPDATE players SET born = '2015-06-01' WHERE id = " + who(l3));
+  await tick(T);
+  assert.deepStrictEqual([refs(l1x), refs(l1), refOf(l1x.id)[0].state], [[], [], 'open'], 'a locked invitee');
+  assert.deepStrictEqual([refs(l2x).length, refs(l2), refOf(l2x.id)[0].out_paid], [1, [], 0], 'a locked inviter');
+  assert.deepStrictEqual([refs(l3x).length, refs(l3), refOf(l3x.id)[0].out_paid], [1, [], 0], 'an inviter who is a minor');
+  console.log('invite: a locked account or a minor inviter is passed over at payment');
+
   // the cap: five paid invites an inviter, the rest of the invitees are still paid
   const invite = async (acc, state, at) => {
     const x = await member();

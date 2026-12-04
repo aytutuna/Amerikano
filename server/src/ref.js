@@ -97,13 +97,14 @@ export async function arrive(env, request, id, b, fresh) {
 // inviter's share follows while the inviter is under CAP paid invites and past its own wait. Every payment is one credit with its own ref.
 export async function referrals(env, now) {
   const db = env.DB;
-  const due = await db.prepare("SELECT r.invitee FROM referral r JOIN players i ON i.id = r.invitee WHERE r.state = 'open' AND i.banned = 0 AND i.pub_matches >= ?1 AND i.play_days >= ?2 LIMIT 100").bind(MATCHES, DAYS).all();
+  const due = await db.prepare("SELECT r.invitee FROM referral r JOIN players i ON i.id = r.invitee WHERE r.state = 'open' AND i.banned = 0 AND i.locked IS NULL AND i.pub_matches >= ?1 AND i.play_days >= ?2 LIMIT 100").bind(MATCHES, DAYS).all();
   for (const r of due.results) {
     const mark = db.prepare("UPDATE referral SET state = 'paid', paid_at = ?1 WHERE invitee = ?2 AND state = 'open'").bind(now, r.invitee);
     await credit(db, r.invitee, PAY, 'referral', 'ref:' + r.invitee + ':in', { set: {}, where: 'changes() > 0', args: [], pre: [mark] });
   }
-  const owed = await db.prepare("SELECT r.invitee, r.inviter FROM referral r JOIN players q ON q.id = r.inviter WHERE r.state = 'paid' AND r.out_paid = 0 AND q.banned = 0 AND q.ref_paid < ?2 AND NOT EXISTS (SELECT 1 FROM referral own WHERE own.invitee = r.inviter AND own.at > ?1) ORDER BY r.paid_at LIMIT 100").bind(now - WAIT, CAP).all();
+  const owed = await db.prepare("SELECT r.invitee, r.inviter, q.born, q.country, q.signal FROM referral r JOIN players q ON q.id = r.inviter WHERE r.state = 'paid' AND r.out_paid = 0 AND q.banned = 0 AND q.locked IS NULL AND q.ref_paid < ?2 AND NOT EXISTS (SELECT 1 FROM referral own WHERE own.invitee = r.inviter AND own.at > ?1) ORDER BY r.paid_at LIMIT 100").bind(now - WAIT, CAP).all();
   for (const r of owed.results) {
+    if (await minor(db, r)) continue;
     const mark = db.prepare('UPDATE referral SET out_paid = 1 WHERE invitee = ?1 AND out_paid = 0 AND (SELECT ref_paid FROM players WHERE id = ?2) < ?3').bind(r.invitee, r.inviter, CAP);
     const count = db.prepare('UPDATE players SET ref_paid = ref_paid + 1 WHERE id = ?1 AND changes() > 0').bind(r.inviter);
     await credit(db, r.inviter, PAY, 'referral', 'ref:' + r.invitee + ':out', { set: {}, where: 'changes() > 0', args: [], pre: [mark], also: [count] });
