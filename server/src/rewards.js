@@ -247,7 +247,7 @@ async function today(db, p) {
   return json({
     chips: now.chips, tokens: now.tokens, signed: signed, day: c.day,
     missions: { on: on, rows: rows.map(r => Object.assign(r, { chips: PAY[r.slot], xp: signed ? PASS_XP : 0 })) },
-    wheel: { on: (await setting(db, 'wheel')) !== '0', free: !(await wheelRow(db, p.id, c.day, 'free')), odds: SLICES },
+    wheel: { on: (await setting(db, 'wheel')) !== '0', free: !(await wheelRow(db, p.id, c.day, 'free')), ad: !!(await db.prepare('SELECT 1 FROM wheel_ad WHERE player = ? AND day = ? AND used = 0').bind(p.id, c.day).first()), odds: SLICES },
     pass: { season: Math.abs(c.season), xp: xp ? xp.xp : 0, waiting: await passWaiting(db, p, c) }
   });
 }

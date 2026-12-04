@@ -9711,7 +9711,9 @@ async function wheelSec() {
   mine.push(g);
   assert.deepStrictEqual([(await spin(g, 'ad')).status, (await spin(g, 'ad')).body.error], [409, 'noad']);
   sql('INSERT INTO wheel_ad (player, day, at) VALUES (' + who(g) + ', ' + today + ', ' + Date.now() + ')');
+  assert.strictEqual((await call('GET', '/api/today', g)).body.wheel.ad, true, 'the day lists the waiting ad spin');
   assert.strictEqual((await spin(g, 'ad')).status, 200, 'a guest spins too');
+  assert.strictEqual((await call('GET', '/api/today', g)).body.wheel.ad, false, 'and not once it is taken');
   assert.strictEqual((await spin(g, 'ad')).body.error, 'used');
   assert.strictEqual(sql('SELECT used FROM wheel_ad WHERE player = ' + who(g))[0].used, 1);
   assert.strictEqual((await spin(g)).status, 200, 'the free spin is its own');
