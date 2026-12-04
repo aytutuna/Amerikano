@@ -752,6 +752,7 @@
         'back-s1': 'Saison-Kartenrücken', 'frame-s1': 'Saison-Rahmen', 'felt-s1': 'Saison-Filz', 'emo-s1': 'Saison-Emotes', 'plate-s1': 'Saison-Namensschild', 'gift-s1': 'Saison-Geschenkanimation',
         'back-s2': 'Glut-Kartenrücken', 'frame-s2': 'Glut-Rahmen', 'felt-s2': 'Glut-Filz', 'emo-s2': 'Glut-Emotes', 'plate-s2': 'Glut-Namensschild', 'gift-s2': 'Glut-Geschenkanimation',
         'frame-m1': 'Pflaumen-Rahmen', 'back-m1': 'Pflaumen-Kartenrücken',
+        'frame-ref': 'Einladungs-Rahmen',
         'frame-m2': 'Frost-Rahmen', 'back-m2': 'Frost-Kartenrücken'
       },
       emo: { tea: 'Tee', cezve: 'Kaffeekanne', baklava: 'Baklava', lamp: 'Lampe', eye: 'Böser Blick', clover: 'Kleeblatt', shoe: 'Hufeisen', dice: 'Würfel', shades: 'Cool', flame: 'Feuer', zzz: 'Müde', clap: 'Applaus' }

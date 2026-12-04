@@ -750,6 +750,7 @@
         'back-s1': 'Punggung kartu musim', 'frame-s1': 'Bingkai musim', 'felt-s1': 'Alas meja musim', 'emo-s1': 'Emote musim', 'plate-s1': 'Papan nama musim', 'gift-s1': 'Animasi hadiah musim',
         'back-s2': 'Punggung kartu bara', 'frame-s2': 'Bingkai bara', 'felt-s2': 'Alas meja bara', 'emo-s2': 'Emote bara', 'plate-s2': 'Papan nama bara', 'gift-s2': 'Animasi hadiah bara',
         'frame-m1': 'Bingkai prem', 'back-m1': 'Punggung kartu prem',
+        'frame-ref': 'Bingkai undangan',
         'frame-m2': 'Bingkai embun beku', 'back-m2': 'Punggung kartu embun beku'
       },
       emo: { tea: 'Teh', cezve: 'Teko kopi', baklava: 'Baklava', lamp: 'Lampu', eye: 'Mata jahat', clover: 'Semanggi', shoe: 'Tapal kuda', dice: 'Dadu', shades: 'Keren', flame: 'Api', zzz: 'Ngantuk', clap: 'Tepuk tangan' }

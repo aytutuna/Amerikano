@@ -63,6 +63,8 @@ var Catalog = (function () {
     { id: 'plate-s2', slot: 'plate', pass: 202701 },
     { id: 'gift-s2', slot: 'gift', pass: 202701 },
     ...[1, 2, 3, 4, 5, 6].map(n => ({ id: 'stk-' + n, slot: 'emote', pass: 1, emotes: ['st' + n] })),
+    // the reward for three paid invites: never sold, shown once owned
+    { id: 'frame-ref', slot: 'frame', pass: 1 },
     // the month's limited items, sold for tokens until the month ends
     { id: 'frame-m1', slot: 'frame', price: 500, month: '2026-12' },
     { id: 'back-m1', slot: 'back', price: 750, month: '2026-12' },

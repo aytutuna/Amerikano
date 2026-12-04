@@ -753,6 +753,7 @@
         'back-s1': 'Dos de carte de saison', 'frame-s1': 'Cadre de saison', 'felt-s1': 'Tapis de saison', 'emo-s1': 'Émotes de saison', 'plate-s1': 'Plaque de saison', 'gift-s1': 'Animation de cadeau de saison',
         'back-s2': 'Dos de carte braise', 'frame-s2': 'Cadre braise', 'felt-s2': 'Tapis braise', 'emo-s2': 'Émotes braise', 'plate-s2': 'Plaque braise', 'gift-s2': 'Animation de cadeau braise',
         'frame-m1': 'Cadre prune', 'back-m1': 'Dos de carte prune',
+        'frame-ref': 'Cadre d\'invitation',
         'frame-m2': 'Cadre givre', 'back-m2': 'Dos de carte givre'
       },
       emo: { tea: 'Thé', cezve: 'Cafetière', baklava: 'Baklava', lamp: 'Lampe', eye: 'Mauvais œil', clover: 'Trèfle', shoe: 'Fer à cheval', dice: 'Dé', shades: 'Cool', flame: 'Feu', zzz: 'Sommeil', clap: 'Bravo' }

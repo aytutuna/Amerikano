@@ -752,6 +752,7 @@
         'back-s1': '赛季牌背', 'frame-s1': '赛季头像框', 'felt-s1': '赛季桌布', 'emo-s1': '赛季表情', 'plate-s1': '赛季名牌', 'gift-s1': '赛季礼物动画',
         'back-s2': '余烬牌背', 'frame-s2': '余烬头像框', 'felt-s2': '余烬桌布', 'emo-s2': '余烬表情', 'plate-s2': '余烬名牌', 'gift-s2': '余烬礼物动画',
         'frame-m1': '李紫头像框', 'back-m1': '李紫牌背',
+        'frame-ref': '邀请头像框',
         'frame-m2': '寒霜头像框', 'back-m2': '寒霜牌背'
       },
       emo: { tea: '茶', cezve: '咖啡壶', baklava: '果仁蜜饼', lamp: '神灯', eye: '蓝眼睛', clover: '三叶草', shoe: '马蹄铁', dice: '骰子', shades: '酷', flame: '火焰', zzz: '困了', clap: '鼓掌' }

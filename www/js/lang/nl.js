@@ -754,6 +754,7 @@
         'back-s1': 'Seizoenskaartrug', 'frame-s1': 'Seizoensframe', 'felt-s1': 'Seizoensvilt', 'emo-s1': 'Seizoensemotes', 'plate-s1': 'Seizoensnaamplaatje', 'gift-s1': 'Seizoenscadeau-animatie',
         'back-s2': 'Gloedkaartrug', 'frame-s2': 'Gloedframe', 'felt-s2': 'Gloedvilt', 'emo-s2': 'Gloedemotes', 'plate-s2': 'Gloednaamplaatje', 'gift-s2': 'Gloedcadeau-animatie',
         'frame-m1': 'Pruimenframe', 'back-m1': 'Pruimenkaartrug',
+        'frame-ref': 'Uitnodigingsframe',
         'frame-m2': 'Vorstframe', 'back-m2': 'Vorstkaartrug'
       },
       emo: { tea: 'Thee', cezve: 'Koffiepot', baklava: 'Baklava', lamp: 'Lamp', eye: 'Boze oog', clover: 'Klaver', shoe: 'Hoefijzer', dice: 'Dobbelsteen', shades: 'Cool', flame: 'Vuur', zzz: 'Slaperig', clap: 'Applaus' }

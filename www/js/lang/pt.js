@@ -753,6 +753,7 @@
         'back-s1': 'Verso de temporada', 'frame-s1': 'Moldura de temporada', 'felt-s1': 'Feltro de temporada', 'emo-s1': 'Emotes de temporada', 'plate-s1': 'Placa de temporada', 'gift-s1': 'Animação de presente da temporada',
         'back-s2': 'Verso brasa', 'frame-s2': 'Moldura brasa', 'felt-s2': 'Feltro brasa', 'emo-s2': 'Emotes brasa', 'plate-s2': 'Placa brasa', 'gift-s2': 'Animação de presente brasa',
         'frame-m1': 'Moldura ameixa', 'back-m1': 'Verso ameixa',
+        'frame-ref': 'Moldura de convite',
         'frame-m2': 'Moldura gelo', 'back-m2': 'Verso gelo'
       },
       emo: { tea: 'Chá', cezve: 'Cafeteira', baklava: 'Baklava', lamp: 'Lâmpada', eye: 'Olho turco', clover: 'Trevo', shoe: 'Ferradura', dice: 'Dado', shades: 'Descolado', flame: 'Fogo', zzz: 'Sono', clap: 'Aplausos' }

@@ -754,6 +754,7 @@
         'back-s1': 'Rewers kart sezonu', 'frame-s1': 'Ramka sezonu', 'felt-s1': 'Sukno sezonu', 'emo-s1': 'Emotki sezonu', 'plate-s1': 'Tabliczka sezonu', 'gift-s1': 'Animacja prezentu sezonu',
         'back-s2': 'Rewers kart żaru', 'frame-s2': 'Ramka żaru', 'felt-s2': 'Sukno żaru', 'emo-s2': 'Emotki żaru', 'plate-s2': 'Tabliczka żaru', 'gift-s2': 'Animacja prezentu żaru',
         'frame-m1': 'Ramka śliwkowa', 'back-m1': 'Rewers śliwkowy',
+        'frame-ref': 'Ramka zaproszeń',
         'frame-m2': 'Ramka szronowa', 'back-m2': 'Rewers szronowy'
       },
       emo: { tea: 'Herbata', cezve: 'Dzbanek', baklava: 'Baklawa', lamp: 'Lampa', eye: 'Złe oko', clover: 'Koniczyna', shoe: 'Podkowa', dice: 'Kostka', shades: 'Cool', flame: 'Ogień', zzz: 'Śpiący', clap: 'Brawa' }

@@ -891,6 +891,7 @@ html[lang=ja] body { line-break: strict; word-break: auto-phrase; }
 [data-back=back-s2] { --bkbg: repeating-conic-gradient(from 0deg at 50% 50%, #6b2a1f 0 15deg, #a64b2a 15deg 30deg); }
 [data-felt=felt-s2] { --felt-a: #8f3b25; --felt-b: #6a2a1a; --felt-c: #3a150c; }
 [data-plate=plate-s2] { --pbg: linear-gradient(#f3c9a0, #b5532c); --pc: #2f120a; --pe: #6a2a1a; }
+[data-frame=frame-ref] { --frb: conic-gradient(from 135deg, #e6f6dc, #6aa84f 30%, #2f6a2a 55%, #e6f6dc 80%, #6aa84f); }
 [data-frame=frame-s2] { --frb: conic-gradient(from 90deg, #ffe2c4, #d0662f 30%, #6b2a1f 55%, #ffe2c4 80%, #d0662f); }
 [data-felt=felt-plum] { --felt-a: #7b4a8c; --felt-b: #542f63; --felt-c: #311640; }
 [data-felt=felt-ink] { --felt-a: #2a3a5e; --felt-b: #1b2742; --felt-c: #0e1527; }

@@ -752,6 +752,7 @@
         'back-s1': '賽季牌背', 'frame-s1': '賽季頭像框', 'felt-s1': '賽季桌布', 'emo-s1': '賽季表情', 'plate-s1': '賽季名牌', 'gift-s1': '賽季禮物動畫',
         'back-s2': '餘燼牌背', 'frame-s2': '餘燼頭像框', 'felt-s2': '餘燼桌布', 'emo-s2': '餘燼表情', 'plate-s2': '餘燼名牌', 'gift-s2': '餘燼禮物動畫',
         'frame-m1': '李紫頭像框', 'back-m1': '李紫牌背',
+        'frame-ref': '邀請頭像框',
         'frame-m2': '寒霜頭像框', 'back-m2': '寒霜牌背'
       },
       emo: { tea: '茶', cezve: '咖啡壺', baklava: '果仁蜜餅', lamp: '神燈', eye: '藍眼睛', clover: '三葉草', shoe: '馬蹄鐵', dice: '骰子', shades: '酷', flame: '火焰', zzz: '睏了', clap: '鼓掌' }

@@ -744,6 +744,7 @@ var I18n = (function () {
         'back-s1': 'Season card back', 'frame-s1': 'Season frame', 'felt-s1': 'Season felt', 'emo-s1': 'Season emotes', 'plate-s1': 'Season name plate', 'gift-s1': 'Season gift animation',
         'back-s2': 'Ember card back', 'frame-s2': 'Ember frame', 'felt-s2': 'Ember felt', 'emo-s2': 'Ember emotes', 'plate-s2': 'Ember name plate', 'gift-s2': 'Ember gift animation',
         'frame-m1': 'Plum frame', 'back-m1': 'Plum card back',
+        'frame-ref': 'Invite frame',
         'frame-m2': 'Frost frame', 'back-m2': 'Frost card back'
       },
       emo: { tea: 'Tea', cezve: 'Coffee pot', baklava: 'Baklava', lamp: 'Lamp', eye: 'Evil eye', clover: 'Clover', shoe: 'Horseshoe', dice: 'Dice', shades: 'Cool', flame: 'Fire', zzz: 'Sleepy', clap: 'Applause' }
@@ -1613,6 +1614,7 @@ var I18n = (function () {
         'back-s1': 'Sezon kart arkası', 'frame-s1': 'Sezon çerçevesi', 'felt-s1': 'Sezon çuhası', 'emo-s1': 'Sezon ifadeleri', 'plate-s1': 'Sezon isim plakası', 'gift-s1': 'Sezon hediye animasyonu',
         'back-s2': 'Kor kart arkası', 'frame-s2': 'Kor çerçevesi', 'felt-s2': 'Kor çuhası', 'emo-s2': 'Kor ifadeleri', 'plate-s2': 'Kor isim plakası', 'gift-s2': 'Kor hediye animasyonu',
         'frame-m1': 'Erik çerçevesi', 'back-m1': 'Erik kart arkası',
+        'frame-ref': 'Davet çerçevesi',
         'frame-m2': 'Ayaz çerçevesi', 'back-m2': 'Ayaz kart arkası'
       },
       emo: { tea: 'Çay', cezve: 'Cezve', baklava: 'Baklava', lamp: 'Lamba', eye: 'Nazar', clover: 'Yonca', shoe: 'Nal', dice: 'Zar', shades: 'Havalı', flame: 'Ateş', zzz: 'Uykulu', clap: 'Alkış' }
