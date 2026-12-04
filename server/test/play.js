@@ -504,9 +504,18 @@ async function tables() {
   const sa = a.next(m => m.t === 'seated');
   a.send({ t: 'quick', stake: 100 });
   const A = await sa;
+  // join at once: in the test pace a seat nobody takes up is freed within a fraction of a second
+  const ra = seated(A);
+  const roomA = ra.next(m => m.t === 'room');
   const sb = b.next(m => m.t === 'seated');
   b.send({ t: 'quick', stake: 100 });
   const B = await sb;
+  const rb = seated(B);
+  const fin = [];
+  const finished = new Promise(res => { fin.res = res; });
+  const o = { finish: c => { if (!fin.includes(c)) fin.push(c); if (fin.length === 2) fin.res(); } };
+  play(ra, o);
+  play(rb, o);
   assert.strictEqual(B.code, A.code, 'quick play sits at the fullest open table');
   assert.notStrictEqual(B.seat, A.seat);
   console.log('hub: two quick plays share table', A.code, 'seats', A.seat, B.seat);
@@ -517,17 +526,10 @@ async function tables() {
   assert.strictEqual((await direct.next(m => m.t === 'error')).k, 'nocode');
   console.log('a public table cannot be joined around the hub');
 
-  const fin = [];
-  const finished = new Promise(res => { fin.res = res; });
-  const o = { finish: c => { if (!fin.includes(c)) fin.push(c); if (fin.length === 2) fin.res(); } };
-  const ra = seated(A);
-  const rb = seated(B);
-  const room = await ra.next(m => m.t === 'room');
+  const room = await roomA;
   assert.strictEqual(room.pub, true);
   assert.strictEqual(room.stake, 100);
   assert(!('left' in room), 'no countdown at a table that fills itself');
-  play(ra, o);
-  play(rb, o);
   await Promise.race([finished, new Promise((r, j) => setTimeout(() => j(new Error('timeout')), 120000))]);
   assert.strictEqual(ra.st.stake, 100);
   assert([accA.id, accB.id].every(id => ra.st.players.some(x => x.pid === id)));
