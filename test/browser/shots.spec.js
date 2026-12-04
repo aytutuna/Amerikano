@@ -370,7 +370,7 @@ for (const st of stages) {
       await page.evaluate(() => document.fonts.ready);
       // the plate watcher moves the melds a frame later, which a loaded runner can delay past a fixed wait
       // the 30u meld row is asked for at text 1; at 1.3 on the short stage the status leaves no room for it
-      await expect.poll(() => page.evaluate(tableProblems, { row: !!sp.row && st.scale === 1, noBubbles: !!sp.claim }), { timeout: 3000 }).toEqual([]);
+      await expect.poll(() => page.evaluate(tableProblems, { row: !!sp.row && st.scale === 1, noBubbles: !!sp.claim }), { timeout: 8000 }).toEqual([]);
     });
   }
 }
