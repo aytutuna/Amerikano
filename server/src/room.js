@@ -995,7 +995,10 @@ export class Room extends DurableObject {
     s.bank = p ? p.chips : 0;
     this.save();
     this.send();
-    this.cast(rot => ({ t: 'gifted', from: rot(i), to: rot(to), k: g.k }));
+    // a season gift animation is not worn: owning one is enough, the latest won counts
+    const own = await this.env.DB.prepare("SELECT item FROM owned WHERE player = ? AND item LIKE 'gift-%' ORDER BY at DESC LIMIT 1").bind(s.pid).first();
+    const fx = own && Catalog.item(own.item) ? own.item : undefined;
+    this.cast(rot => ({ t: 'gifted', from: rot(i), to: rot(to), k: g.k, fx: fx }));
     await achCheck(this.env.DB, s.pid, ['gift']).catch(() => {});
   }
 

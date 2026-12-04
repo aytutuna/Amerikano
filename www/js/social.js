@@ -689,6 +689,7 @@ var Social = (function () {
     const st = App.state();
     if (!st || !st.players[m.to] || !st.players[m.from]) return;
     const g = node('span', 'gft');
+    if (m.fx) g.dataset.fx = m.fx;
     g.appendChild(Cards.icon('g-' + m.k, 'gico'));
     pin(m.to, g, 3200);
     Sfx.play('place');

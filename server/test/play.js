@@ -1960,7 +1960,7 @@ async function gifts() {
   const bank = g.a.next(m => m.t === 'state' && m.players[0].bank === 4725);
   g.a.send({ t: 'gift', to: 1, k: 'tea' });
   const e = await seen;
-  assert.deepStrictEqual([e.from, e.to, e.k], [0, 1, 'tea']);
+  assert.deepStrictEqual([e.from, e.to, e.k, e.fx], [0, 1, 'tea', undefined]);
   await bank;
   await sleep(100);
   // B sits after A, so B counts A as the last seat and itself as 0
@@ -1976,9 +1976,13 @@ async function gifts() {
   await sleep(300);
   assert.strictEqual(sent.length, 1, 'self, out of range and unknown gifts are dropped');
   assert.strictEqual(await chips(g.accA), 4725);
+  // the season gift animation is not worn: owning it is enough, and the whole table sees it
+  sql('INSERT INTO owned (player, item, at) VALUES (' + who(g.accA) + ", 'gift-s1', 1)");
   const bot = g.a.next(m => m.t === 'gifted' && m.to === 2);
+  const fx = g.b.next(m => m.t === 'gifted' && m.to === 1);
   g.a.send({ t: 'gift', to: 2, k: 'tea' });
-  await bot;
+  assert.strictEqual((await bot).fx, 'gift-s1');
+  assert.strictEqual((await fx).fx, 'gift-s1', 'the other players see the effect too');
   assert.strictEqual(await chips(g.accA), 4675, 'a bot seat is charged too');
 
   await sleep(2100);
