@@ -7,7 +7,6 @@ var Today = (function () {
   const pct = parts => (parts / 10).toLocaleString(I18n.loc(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
 
   const SEEN = 'amerikano.missions';
-  const ADS = 'amerikano.adspin';
 
   // the paid missions this device has told the player about, for today
   function seen(day, slots) {
@@ -177,17 +176,11 @@ var Today = (function () {
       return box;
     }
 
-    // The second spin: watching an ad earns it, and it is kept on this device until it is taken, in case the sheet is closed first.
+    // The second spin: watching an ad earns it, and the server says when one waits.
     function extra(disc) {
       const box = node('div');
-      const key = Account.id() + ':' + data.day;
-      let waiting = false;
-      try { waiting = localStorage.getItem(ADS) === key; } catch (e) { /* no storage, no memory of it */ }
-      if (!waiting) {
-        box.appendChild(Ads.slot('spin', () => {
-          try { localStorage.setItem(ADS, key); } catch (e) { /* the spin still works now */ }
-          draw();
-        }));
+      if (!data.wheel.ad) {
+        box.appendChild(Ads.slot('spin', () => { load().then(draw); }));
         return box;
       }
       const go = node('button', 'btn primary', t('wheel.spin'));
@@ -211,7 +204,6 @@ var Today = (function () {
         spinning = false;
         msg = t('wheel.failed');
         if (e.status === 409) await load();
-        if (src === 'ad' && e.status === 409) { try { localStorage.removeItem(ADS); } catch (x) { /* nothing kept */ } }
         return draw();
       }
       angle = Math.ceil(angle / 360) * 360 + 5 * 360 - (r.slot * TURN + TURN / 2);
@@ -223,7 +215,7 @@ var Today = (function () {
       await new Promise(res => setTimeout(res, d && !still.matches ? 3300 : 0));
       spinning = false;
       data.wheel.free = false;
-      if (src === 'ad') { try { localStorage.removeItem(ADS); } catch (x) { /* nothing kept */ } }
+      data.wheel.ad = false;
       msg = r.kind === 'tokens' ? t('wheel.gotTokens', { n: r.prize }) : t('pf.got', { n: fmt(r.prize) });
       say(msg);
       Account.refresh().then(() => { UI.redraw(); }, () => {});
