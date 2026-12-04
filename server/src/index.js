@@ -27,7 +27,7 @@ async function account(request, env, ctx, origin) {
   const cors = {
     'Access-Control-Allow-Origin': origin || '*',
     'Access-Control-Allow-Methods': 'GET, POST, DELETE',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Inst',
     'Vary': 'Origin'
   };
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });

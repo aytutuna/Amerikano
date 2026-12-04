@@ -10998,6 +10998,21 @@ async function referralSec() {
   assert.strictEqual(refOf(stale.id)[0].state, 'open', 'a trace older than 30 days does not count');
   console.log('invite: the same install or network is recorded as same');
 
+  // an inviter who stays signed in is traced again from the install id header, once a day
+  const iO = inst();
+  const O = await inviter(iO, '10.4.1.1');
+  const oc = await codeOf(O);
+  sql('UPDATE sign_trace SET at = ' + (Date.now() - 40 * DAY) + " WHERE player = '" + O.id + "'");
+  const lateSame = await signup({ ref: oc, inst: iO }, '10.4.9.9');
+  assert.strictEqual(refOf(lateSame.id)[0].state, 'open', 'an old trace does not count');
+  await call('GET', '/api/me', O, undefined, undefined, { 'X-Inst': iO });
+  await call('GET', '/api/me', O, undefined, undefined, { 'X-Inst': iO });
+  await call('GET', '/api/invite', O, undefined, undefined, { 'X-Inst': iO });
+  assert.deepStrictEqual(sql("SELECT inst FROM sign_trace WHERE player = '" + O.id + "' AND at > " + (Date.now() - DAY)), [{ inst: iO }], 'one new trace');
+  const nowSame = await signup({ ref: oc, inst: iO }, '10.4.9.8');
+  assert.strictEqual(refOf(nowSame.id)[0].state, 'same');
+  console.log('invite: a signed-in inviter is traced again once a day');
+
   // paid by the hourly run once the invitee has 10 matches on 3 days
   await tick(T);
   assert.strictEqual(refOf(X.id)[0].state, 'open');

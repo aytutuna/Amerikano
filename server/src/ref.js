@@ -39,10 +39,11 @@ async function codeOf(db, p) {
 
 const minor = async (db, p) => !adultOf(p, await agesOf(db)) || p.signal === 'minor';
 
-async function invite(env, p) {
+async function invite(env, p, request) {
   const db = env.DB;
   if (!signedIn(p)) return fail('guest', 403);
   if (await minor(db, p)) return fail('minor', 403);
+  await touch(env, request, p.id);
   const code = await codeOf(db, p);
   const [paid, open] = await Promise.all([
     db.prepare('SELECT count(*) AS n FROM referral WHERE inviter = ? AND out_paid = 1').bind(p.id).first(),
@@ -65,6 +66,12 @@ export async function trace(env, request, id, inst) {
   const i = typeof inst === 'string' && INST.test(inst) ? inst : null;
   const net = await netOf(env, request);
   if (i || net) await env.DB.prepare('INSERT INTO sign_trace (player, inst, net, at) VALUES (?, ?, ?, ?)').bind(id, i, net, Date.now()).run();
+}
+
+// An account that stays signed in is traced again once a day, from the install id header, so the 30 days always reach back from its last use
+export async function touch(env, request, id) {
+  if (await env.DB.prepare('SELECT 1 FROM sign_trace WHERE player = ? AND at > ?').bind(id, Date.now() - DAY).first()) return;
+  await trace(env, request, id, request.headers.get('X-Inst'));
 }
 
 // An invite code carried by the first sign-in that brings an identity nobody has used before. The pair is recorded once; a code that cannot
@@ -109,5 +116,5 @@ export async function referrals(env, now) {
 export async function ref(request, env) {
   const p = await verify(env.DB, (request.headers.get('Authorization') || '').replace(/^Bearer /, ''));
   if (!p) return denied(env.DB, request);
-  return request.method === 'GET' ? invite(env, p) : fail('nope', 404);
+  return request.method === 'GET' ? invite(env, p, request) : fail('nope', 404);
 }
