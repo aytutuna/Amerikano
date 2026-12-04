@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const Catalog = require('../../www/js/catalog.js');
 const { test, expect, season, guest, fakeStore, sql, place, iphone17, small, cutLabels, cutOff, seedLeague } = require('./fixtures');
 
 const out = path.join(__dirname, 'out');
@@ -26,6 +27,12 @@ async function achOpen(page) {
   await expect(page.locator('[data-k=ach-detail]')).toBeVisible();
 }
 
+// a title from the pass and two weekly badges, so the profile draws its honours row
+function honours(id) {
+  sql("UPDATE players SET title = 'title-2' WHERE id = '" + id + "'");
+  sql("INSERT OR IGNORE INTO league_badge (who, week, tier, place) VALUES ('" + id + "', 2900, 1, 2), ('" + id + "', 2901, 2, 3)");
+}
+
 for (const v of variants) {
   test('Arabic screens, ' + v.name, async ({ page }, info) => {
     await page.setViewportSize({ width: v.w, height: v.h });
@@ -47,12 +54,12 @@ for (const v of variants) {
       await page.screenshot({ path: path.join(dir, info.project.name + '-' + v.name + '-' + screen + '.png') });
       for (const c of await page.evaluate(cutOff)) lines.push([info.project.name, v.name, screen, c.el, JSON.stringify(c.text), 'content ' + c.scroll, 'box ' + c.box].join(' | '));
     }
-    const sheet = async (k, ready) => {
+    const sheet = async (k, ready, name) => {
       // in Arabic the top bar runs off the screen, so these buttons cannot be reached by a real click (reported in the cut-off list)
       await page.locator(`[data-k=${k}]`).dispatchEvent('click');
       await expect(page.locator(ready)).toBeVisible();
       if (k === 'me') await achOpen(page);
-      await shot(k);
+      await shot(name || k);
       await page.evaluate(() => Sheet.closeAll());
       await expect(page.locator('.sw')).toHaveCount(0);
     };
@@ -86,6 +93,9 @@ for (const v of variants) {
     await shot('today-season');
     await page.evaluate(() => Sheet.closeAll());
     await expect(page.locator('.sw')).toHaveCount(0);
+    // the profile with a title and the league badge row under the name
+    honours(id);
+    await sheet('me', '.sw', 'profile-honours');
     // the league view of the leaderboard, with a full group
     seedLeague(id);
     await page.locator('[data-k=tabtop]').dispatchEvent('click');
@@ -98,6 +108,11 @@ for (const v of variants) {
     await expect(first.locator('.btn.primary')).toBeEnabled();
     await expect(page.locator('.sheet .shop .tab').first()).toHaveAttribute('aria-selected', 'true');
     await shot('chips');
+    // the month's limited items at the top of the frame tab
+    await page.locator('[data-k=tabframe]').dispatchEvent('click');
+    if (Catalog.monthly().length) await expect(page.locator('.sheet .lim .itile')).toHaveCount(1);
+    await shot('frames');
+    await page.locator('[data-k=tabchips]').dispatchEvent('click');
     // the tab strip scrolls inside the sheet; it never widens the shop
     expect(await page.evaluate(() => { const e = document.querySelector('.sheet .shop'); return e.scrollWidth - e.clientWidth; }), 'the shop is wider than its sheet').toBeLessThanOrEqual(1);
     await first.locator('.btn.primary').dispatchEvent('click');
@@ -150,6 +165,8 @@ for (const scale of [1, 1.2, 1.3]) {
     place(page, 'CA');
     await page.evaluate(() => Account.refresh().then(() => UI.redraw()));
     await check('lobby, signed in');
+    honours(id);
+    await sheet('me', '.sw', 'profile, signed in');
     await page.locator('[data-k=today]').dispatchEvent('click');
     await expect(page.locator('.sheet .ms')).toHaveCount(3);
     await check('today missions');
@@ -169,6 +186,10 @@ for (const scale of [1, 1.2, 1.3]) {
     await check('league');
     await page.locator('[data-k=tabrooms]').click();
     await page.locator('[data-k=tokens]').dispatchEvent('click');
+    await page.locator('[data-k=tabframe]').click();
+    if (Catalog.monthly().length) await expect(page.locator('.sheet .lim .itile')).toHaveCount(1);
+    await check('shop frames');
+    await page.locator('[data-k=tabchips]').click();
     // the Chips tab with every pack drawn and buyable, not the Tokens tab or a half-drawn shop
     await expect(page.locator('.sheet .shop .tab').first()).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.sheet .itile')).toHaveCount(7);
@@ -187,7 +208,7 @@ for (const scale of [1, 1.2, 1.3]) {
     await page.locator('.sheet .tk').first().click();
     await expect(page.locator('.sw')).toHaveCount(0);
     await check('table');
-    expect(seen, 'text under 12px').toEqual({ lobby: [], profile: [], settings: [], 'lobby, signed in': [], 'today missions': [], 'today wheel': [], 'today season': [], league: [], 'shop chips': [], 'task picker': [], table: [] });
+    expect(seen, 'text under 12px').toEqual({ lobby: [], profile: [], settings: [], 'lobby, signed in': [], 'today missions': [], 'today wheel': [], 'today season': [], league: [], 'profile, signed in': [], 'shop frames': [], 'shop chips': [], 'task picker': [], table: [] });
   });
 }
 
