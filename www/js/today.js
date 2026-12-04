@@ -7,6 +7,7 @@ var Today = (function () {
   const pct = parts => (parts / 10).toLocaleString(I18n.loc(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
 
   const SEEN = 'amerikano.missions';
+  const ADS = 'amerikano.adspin';
 
   // the paid missions this device has told the player about, for today
   function seen(day, slots) {
@@ -153,8 +154,9 @@ var Today = (function () {
       go.type = 'button';
       go.dataset.k = 'spin';
       go.disabled = spinning || !data.wheel.free;
-      go.addEventListener('click', () => spin(disc));
+      go.addEventListener('click', () => spin(disc, 'free'));
       left.appendChild(go);
+      if (!data.wheel.free && !spinning) left.appendChild(extra(disc));
       box.appendChild(left);
       const right = node('div', 'wh-right');
       right.appendChild(node('h3', '', t('wheel.odds')));
@@ -175,18 +177,41 @@ var Today = (function () {
       return box;
     }
 
-    async function spin(disc) {
+    // The second spin: watching an ad earns it, and it is kept on this device until it is taken, in case the sheet is closed first.
+    function extra(disc) {
+      const box = node('div');
+      const key = Account.id() + ':' + data.day;
+      let waiting = false;
+      try { waiting = localStorage.getItem(ADS) === key; } catch (e) { /* no storage, no memory of it */ }
+      if (!waiting) {
+        box.appendChild(Ads.slot('spin', () => {
+          try { localStorage.setItem(ADS, key); } catch (e) { /* the spin still works now */ }
+          draw();
+        }));
+        return box;
+      }
+      const go = node('button', 'btn primary', t('wheel.spin'));
+      go.type = 'button';
+      go.dataset.k = 'adspin';
+      go.disabled = spinning;
+      go.addEventListener('click', () => spin(disc, 'ad'));
+      box.appendChild(go);
+      return box;
+    }
+
+    async function spin(disc, src) {
       if (spinning) return;
       spinning = true;
       msg = '';
       draw();
       let r;
       try {
-        r = await Account.call('POST', '/api/wheel/spin', { src: 'free' });
+        r = await Account.call('POST', '/api/wheel/spin', { src: src });
       } catch (e) {
         spinning = false;
         msg = t('wheel.failed');
         if (e.status === 409) await load();
+        if (src === 'ad' && e.status === 409) { try { localStorage.removeItem(ADS); } catch (x) { /* nothing kept */ } }
         return draw();
       }
       angle = Math.ceil(angle / 360) * 360 + 5 * 360 - (r.slot * TURN + TURN / 2);
@@ -198,6 +223,7 @@ var Today = (function () {
       await new Promise(res => setTimeout(res, d && !still.matches ? 3300 : 0));
       spinning = false;
       data.wheel.free = false;
+      if (src === 'ad') { try { localStorage.removeItem(ADS); } catch (x) { /* nothing kept */ } }
       msg = r.kind === 'tokens' ? t('wheel.gotTokens', { n: r.prize }) : t('pf.got', { n: fmt(r.prize) });
       say(msg);
       Account.refresh().then(() => { UI.redraw(); }, () => {});

@@ -332,6 +332,9 @@ var UI = (function () {
         pr.dataset.k = 'parents';
         form.appendChild(pr);
       }
+      const po = node('div');
+      form.appendChild(po);
+      Ads.privacy().then(b => { if (b) po.appendChild(b); });
       const acct = Account.has() && Account.me() && !App.active() ? Account.me() : null;
       const ex = node('div', 'exit');
       if (acct) {
@@ -556,6 +559,7 @@ var UI = (function () {
     card.appendChild(node('p', 'note', t('pf.dailyNote')));
     const vd = vipDrop(me);
     if (vd) card.appendChild(vd);
+    card.appendChild(Ads.slot('chips', redraw));
     return card;
   }
 
@@ -894,6 +898,7 @@ var UI = (function () {
         left.appendChild(b);
         left.appendChild(node('p', 'note', t('pf.bailoutNote')));
       }
+      if (me.chips < 1000) left.appendChild(Ads.slot('chips', fill));
 
       LOOK.forEach((part, k) => {
         const fs = node('fieldset', 'fld');

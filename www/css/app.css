@@ -491,6 +491,8 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .daily .note { text-align: center; font-size: calc(14 * var(--r)); line-height: 1.2; }
 .vipdrop { margin-top: calc(8 * var(--u)); }
 .vipdrop .btn { width: 100%; }
+.adslot .btn { width: 100%; margin-top: calc(6 * var(--u)); }
+.adslot .note { text-align: center; }
 .frc { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .frc .dl-head h3 { font-size: calc(17.5 * var(--r)); }
 .frc .fl { flex: 1 1 auto; min-height: 0; margin: calc(8 * var(--u)) calc(-2 * var(--u)) calc(-2 * var(--u)); padding: calc(2 * var(--u)); display: flex; flex-direction: column; flex-wrap: wrap; overflow: hidden; }

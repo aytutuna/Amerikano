@@ -489,6 +489,7 @@ var Shop = (function () {
         Age.chips();
         Catalog.CHIPS.forEach((n, i) => grid.appendChild(chipTile(n, i, draw)));
         body.appendChild(grid);
+        body.appendChild(Ads.slot('chips', draw));
         body.appendChild(note(t('shop.chipLine')));
         if (!live()) body.appendChild(note(t(platform() === 'android' ? 'shop.android' : 'shop.chipsWeb')));
       } else if (at === 'vip') {
