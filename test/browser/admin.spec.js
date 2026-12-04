@@ -87,3 +87,39 @@ test('the admin page deletes a guest against its code and logs an order', async 
   await expect(page.locator('#log tr', { hasText: 'order' }).filter({ hasText: 'Istanbul court' }).first()).toBeVisible();
   await expect(page.locator('#oauth')).toHaveValue('');
 });
+
+test('the admin page warns while the test clock is on and sets a day shift', async ({ page }) => {
+  const api = process.env.AMK_API;
+  const ip = () => '10.4.' + Math.floor(Math.random() * 250) + '.' + Math.floor(Math.random() * 250);
+  const g = await (await fetch(api + '/api/guest', { method: 'POST', headers: { 'cf-connecting-ip': ip() }, body: JSON.stringify({ born: '1990-01-15' }) })).json();
+  await page.goto(api + '/admin');
+  await page.fill('#key', process.env.AMK_ADMIN);
+  await page.click('#go');
+  await expect(page.locator('#main')).toBeVisible();
+  await expect(page.locator('#rtwarn')).toBeHidden();
+  const save = async (k, v) => {
+    await page.fill('textarea[data-k=' + k + ']', v);
+    const refreshed = page.waitForResponse(r => r.url().endsWith('/admin/api/overview'));
+    await page.click('button[data-save=' + k + ']');
+    await refreshed;
+  };
+  // the page redraws after each action, so the next one waits for that
+  const act = async what => {
+    const refreshed = page.waitForResponse(r => r.url().endsWith('/admin/api/overview'));
+    await page.click('button[data-do=' + what + ']');
+    await refreshed;
+  };
+  await page.fill('#pid', g.id);
+  await page.fill('#days', '3');
+  await save('rewardtest', '1');
+  await expect(page.locator('#rtwarn')).toBeVisible();
+  await act('dshift');
+  await expect(page.locator('#log tr', { hasText: 'dshift' }).filter({ hasText: g.id }).first()).toBeVisible();
+  await page.click('button[data-do=show]');
+  await expect(page.locator('#pinfo')).toContainText('"rewards"');
+  await expect(page.locator('#pinfo')).toContainText('"dshift": 3');
+  await page.fill('#days', '0');
+  await act('dshift');
+  await save('rewardtest', '0');
+  await expect(page.locator('#rtwarn')).toBeHidden();
+});

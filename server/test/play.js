@@ -10448,6 +10448,110 @@ async function monthlySec() {
   console.log('monthly: no computer player wears a limited item before its month, and some do after');
 }
 
+// the admin page's additions: validated switches, the test clock, closing a future test week, clearing a league place, and what it shows of a player
+async function p4adminSec() {
+  // the admin routes allow a few calls a minute from one address, so the calls are spread over addresses
+  let calls = 0;
+  const rated = (method, path, key, body) => adm(method, path, key, body, '10.9.4.' + (1 + Math.floor(calls++ / 12)));
+  const set = (key, value) => rated('POST', 'settings', ADMIN, { key: key, value: value });
+  const KEYS = ['wheel', 'missions', 'ach', 'leagues', 'monthly', 'leaguefake', 'rewardtest', 'wheelpick'];
+  const before = Object.fromEntries(KEYS.map(k => [k, sql("SELECT value FROM settings WHERE key = '" + k + "'")[0].value]));
+  const info = acc => rated('GET', 'player?id=' + acc.id, ADMIN);
+  const days = (acc, n) => rated('POST', 'dshift', ADMIN, { id: acc.id, days: n });
+
+  // the new switches check their values: 0 or 1, a computer count to 24, a slice number to 7
+  for (const [k, v] of [['wheel', '2'], ['missions', ''], ['ach', 'x'], ['leagues', '01'], ['monthly', '2'], ['rewardtest', 'yes'], ['leaguefake', '25'], ['leaguefake', '-1'], ['leaguefake', 'x'], ['wheelpick', '8'], ['wheelpick', '12'], ['wheelpick', 'a']]) {
+    assert.strictEqual((await set(k, v)).status, 400, k + ' ' + v);
+  }
+  for (const [k, v] of [['wheel', '0'], ['missions', '0'], ['ach', '0'], ['leagues', '0'], ['monthly', '0'], ['leaguefake', '24'], ['leaguefake', '0'], ['leaguefake', ''], ['wheelpick', '7'], ['wheelpick', '']]) {
+    assert.strictEqual((await set(k, v)).status, 200, k + ' ' + v);
+    assert.strictEqual(sql("SELECT value FROM settings WHERE key = '" + k + "'")[0].value, v);
+  }
+  for (const k of KEYS) sql("UPDATE settings SET value = '" + before[k] + "' WHERE key = '" + k + "'");
+  for (const path of ['dshift', 'leagueclose', 'leagueclear']) assert.strictEqual((await rated('POST', path, null, {})).status, 401, path + ' needs the key');
+  console.log('p4admin: the new switches take only their own values, and the new actions need the key');
+
+  // the day shift needs the test clock; 0 is always allowed
+  const a = await member();
+  assert.deepStrictEqual([(await days(a, 5)).status, (await days(a, 5)).body.error, row(a).dshift], [409, 'rewardtest', 0]);
+  assert.strictEqual((await days(a, 0)).status, 200);
+  sql("UPDATE settings SET value = '1' WHERE key = 'rewardtest'");
+  for (const n of [-1, 1.5, 401, '3', null]) assert.strictEqual((await days(a, n)).status, 400, 'days ' + n);
+  assert.strictEqual((await rated('POST', 'dshift', ADMIN, { id: 'x'.repeat(32), days: 3 })).status, 404);
+  assert.strictEqual((await days(a, 14)).status, 200);
+  assert.strictEqual(row(a).dshift, 14);
+  assert.deepStrictEqual(sql("SELECT action, target, detail FROM admin_log WHERE action = 'dshift' ORDER BY id DESC LIMIT 1")[0], { action: 'dshift', target: a.id, detail: '{"days":14}' });
+  console.log('p4admin: the day shift works only while the test clock is on');
+
+  // the player view reads the rows on the player's own clock
+  const dayK = -Math.floor((Date.now() + 14 * DAY) / DAY);
+  const weekK = -Math.floor((Date.now() + 10 * DAY) / (7 * DAY));
+  const seasonK = -(new Date(Date.now() + 14 * DAY).getUTCFullYear() * 100 + new Date(Date.now() + 14 * DAY).getUTCMonth() + 1);
+  const P = who(a);
+  sql('INSERT INTO mission (player, day, slot, key, need, have, paid) VALUES (' + P + ', ' + dayK + ", 'easy', 'match', 2, 1, 0), (" + P + ', ' + (dayK + 1) + ", 'easy', 'match', 2, 2, 1)");
+  sql('INSERT INTO wheel (player, day, src, slot, kind, prize, at) VALUES (' + P + ', ' + dayK + ", 'free', 3, 'chips', 500, 1)");
+  sql('INSERT INTO pass_xp (player, season, xp) VALUES (' + P + ', ' + seasonK + ', 1200)');
+  sql('INSERT INTO pass_claim (player, season, track, tier, at) VALUES (' + P + ', ' + seasonK + ", 'free', 3, 1)");
+  sql('INSERT INTO pass_seat (player, season, src) VALUES (' + P + ', ' + seasonK + ", 'buy')");
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + weekK + ', 2, 30, 1, 0, 1)');
+  const G = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + G + ', ' + weekK + ', ' + P + ', 0, 340, 6, 5)');
+  sql('INSERT INTO league_player (player, tier, last_week) VALUES (' + P + ', 2, 1)');
+  sql('INSERT INTO league_badge (who, week, tier, place) VALUES (' + P + ', ' + (weekK + 1) + ', 1, 2)');
+  const r = (await info(a)).body.rewards;
+  assert.deepStrictEqual([r.day, r.week, r.season, r.dshift], [dayK, weekK, seasonK, 14]);
+  assert.deepStrictEqual(r.missions, [{ slot: 'easy', key: 'match', need: 2, have: 1, paid: 0 }], 'only the shifted day');
+  assert.deepStrictEqual(r.wheel, [{ src: 'free', slot: 3, kind: 'chips', prize: 500 }]);
+  assert.deepStrictEqual([r.passXp, r.claimed, r.seats.length, r.premium], [1200, ['free3'], 1, false]);
+  assert.deepStrictEqual([r.group.id, r.group.tier, r.group.test, r.group.xp, r.tier, r.badges], [G, 2, 1, 340, 2, [{ week: weekK + 1, tier: 1, place: 2 }]]);
+  assert.strictEqual((await info(a)).body.player.dshift, 14);
+  console.log('p4admin: the player view shows missions, wheel, pass xp and claims, the premium right, league group and tier, badges and the shift');
+
+  // closing a test week: only a future test week, only test groups
+  const cur = Math.floor((Date.now() - 4 * DAY) / (7 * DAY));
+  const close = week => rated('POST', 'leagueclose', ADMIN, { week: week });
+  for (const w of [cur, cur + 1, -cur, -(cur - 1), -(cur + 0.5), 0, '5', null]) assert.strictEqual((await close(w)).status, 400, 'week ' + w);
+  assert.strictEqual((await close(-(cur + 9))).status, 404, 'no group that week');
+  const F = -(cur + 3);
+  const b = await member();
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + F + ', 0, 30, 2, 0, 1), (' + F + ', 0, 30, 0, 0, 0)');
+  const real = sql('SELECT max(id) AS id FROM league_group')[0].id;
+  const tg = real - 1;
+  const rows = [[a, 900], [b, 700]].map(([x, xp]) => '(' + tg + ', ' + F + ', ' + who(x) + ', 0, ' + xp + ', 6, 1)').join(', ');
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES ' + rows);
+  const bal = x => row(x).chips;
+  const [a0, b0] = [bal(a), bal(b)];
+  const done = await close(F);
+  assert.deepStrictEqual([done.status, done.body.groups], [200, 1]);
+  assert.deepStrictEqual(sql('SELECT closed FROM league_group WHERE id IN (' + tg + ', ' + real + ') ORDER BY id').map(x => x.closed), [1, 0], 'the real group is left alone');
+  assert.deepStrictEqual([bal(a) - a0, bal(b) - b0], [2000, 1500], 'Bronze pays 2,000 and 1,500');
+  assert.deepStrictEqual(sql('SELECT who, place FROM league_badge WHERE week = ' + F + ' ORDER BY place').map(x => x.place), [1, 2]);
+  assert.strictEqual((await close(F)).status, 404, 'closed once');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM admin_log WHERE action = 'leagueclose'")[0].n >= 1, true);
+  sql('DELETE FROM league_member WHERE group_id = ' + tg);
+  console.log('p4admin: a future test week closes with prizes and badges, a current, past or real one is refused');
+
+  // clearing a place gives it back to the group and leaves closed groups alone
+  const clear = x => rated('POST', 'leagueclear', ADMIN, { id: x.id });
+  assert.strictEqual(sql('SELECT humans FROM league_group WHERE id = ' + G)[0].humans, 1);
+  assert.deepStrictEqual([(await clear(a)).status, sql('SELECT humans FROM league_group WHERE id = ' + G)[0].humans, sql('SELECT count(*) AS n FROM league_member WHERE who = ' + P)[0].n], [200, 0, 0]);
+  assert.strictEqual((await clear(a)).status, 404, 'nothing left to clear');
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + tg + ', ' + F + ', ' + P + ', 0, 5, 6, 1)');
+  assert.strictEqual((await clear(a)).status, 404, 'a closed group is not touched');
+  assert.strictEqual(sql('SELECT count(*) AS n FROM league_member WHERE who = ' + P)[0].n, 1);
+  assert.strictEqual((await rated('POST', 'leagueclear', ADMIN, { id: 'nobody' })).status, 404);
+  sql('DELETE FROM league_member WHERE who = ' + P);
+  console.log('p4admin: clearing a league place gives it back, and only from an open group');
+
+  // the test clock goes off and the shifts are put back
+  sql("UPDATE settings SET value = '0' WHERE key = 'rewardtest'");
+  sql('UPDATE players SET dshift = 0 WHERE id = ' + P);
+  sql('DELETE FROM league_group WHERE test = 1 OR week < 0');
+  for (const t of ['mission', 'wheel', 'pass_xp', 'pass_claim', 'pass_seat']) sql('DELETE FROM ' + t + ' WHERE player = ' + P);
+  sql('DELETE FROM league_player WHERE player = ' + P);
+  sql('DELETE FROM league_badge WHERE week < 0 OR who = ' + P);
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -10592,6 +10696,7 @@ process.on('unhandledRejection', e => {
   await sec('league', () => leagueSec());
   await sec('pushtext', () => pushTextSec());
   await sec('monthly', () => monthlySec());
+  await sec('p4admin', () => p4adminSec());
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
     const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')

@@ -4,6 +4,9 @@ import { middle } from './flow.js';
 import { releaseHeld, returnHeld } from './friend.js';
 import { wipe, sandboxers } from './shop.js';
 import { validAges, validBorn, youngOf, agesOf } from './age.js';
+import { clock, weekOf } from './rewards.js';
+import { hasPass } from './pass.js';
+import { closeGroup } from './league.js';
 
 const KEYS = ['strong', 'chipsoff', 'ages', 'pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'leaguefake', 'rewardtest', 'wheelpick'];
 const STRONG = ['100', '500', '2500', '10000', '50000', 'cup1000', 'cup5000', 'cup25000'];
@@ -266,10 +269,68 @@ async function balance(env, b) {
 // bought chips are still held off friend tables, and every purchase with the time the buyer confirmed it
 async function playerInfo(env, url) {
   const id = url.searchParams.get('id') || '';
-  const p = ID.test(id) ? await env.DB.prepare('SELECT id, chips, debt, refunds, signal, signal_at, signal_src, born_moved, country, state, fresh, fresh_until, vip_until, pass_until FROM players WHERE id = ?').bind(id).first() : null;
+  const p = ID.test(id) ? await env.DB.prepare('SELECT id, chips, debt, refunds, signal, signal_at, signal_src, born_moved, country, state, fresh, fresh_until, vip_until, pass_until, dshift FROM players WHERE id = ?').bind(id).first() : null;
   if (!p) return fail('nobody', 404);
   const rows = await env.DB.prepare('SELECT tx, product, kind, store, chips, tokens, env, at, refunded, refused, agreed FROM purchases WHERE player = ? ORDER BY at DESC LIMIT 100').bind(id).all();
-  return json({ player: p, purchases: rows.results });
+  return json({ player: p, purchases: rows.results, rewards: await rewardsOf(env.DB, p) });
+}
+
+// What the rewards hold for one player, on the player's own clock: today's missions and wheel, the season's pass xp and claims, the
+// premium right, the league tier and group, and the badges
+async function rewardsOf(db, p) {
+  const c = await clock(db, p);
+  const [missions, wheel, xp, claims, seats, group, tier, badges] = await db.batch([
+    db.prepare('SELECT slot, key, need, have, paid FROM mission WHERE player = ? AND day = ? ORDER BY slot').bind(p.id, c.day),
+    db.prepare('SELECT src, slot, kind, prize FROM wheel WHERE player = ? AND day = ? ORDER BY src').bind(p.id, c.day),
+    db.prepare('SELECT xp FROM pass_xp WHERE player = ? AND season = ?').bind(p.id, c.season),
+    db.prepare('SELECT track, tier FROM pass_claim WHERE player = ? AND season = ? ORDER BY track, tier').bind(p.id, c.season),
+    db.prepare('SELECT season, src FROM pass_seat WHERE player = ? ORDER BY season').bind(p.id),
+    db.prepare('SELECT g.id, g.week, g.tier, g.test, g.closed, m.xp, m.matches FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = ? AND m.week = ?').bind(p.id, c.week),
+    db.prepare('SELECT tier FROM league_player WHERE player = ?').bind(p.id),
+    db.prepare('SELECT week, tier, place FROM league_badge WHERE who = ? ORDER BY week DESC').bind(p.id)
+  ]);
+  return {
+    day: c.day, week: c.week, season: c.season, dshift: c.shift,
+    missions: missions.results, wheel: wheel.results, passXp: xp.results.length ? xp.results[0].xp : 0, claimed: claims.results.map(r => r.track + r.tier),
+    seats: seats.results, premium: hasPass(p), group: group.results[0] || null, tier: tier.results.length ? tier.results[0].tier : 0, badges: badges.results
+  };
+}
+
+// The day shift of a test account, in days ahead; 0 puts it back on the real clock. Only while the rewardtest setting is on.
+async function dshift(env, b) {
+  const p = await find(env.DB, b.id);
+  if (!p) return fail('nobody', 404);
+  if (!Number.isInteger(b.days) || b.days < 0 || b.days > 400) return fail('days');
+  if (b.days && (await setting(env.DB, 'rewardtest')) !== '1') return fail('rewardtest', 409);
+  await env.DB.prepare('UPDATE players SET dshift = ? WHERE id = ?').bind(b.days, p.id).run();
+  await logAdmin(env.DB, 'admin', 'dshift', p.id, { days: b.days });
+  return json({ ok: true });
+}
+
+// Closes the test groups of a week that has not started yet, so the gate can see a result without waiting for it. Real groups and
+// weeks that are current or past are refused, so a real player's week can never be closed from here.
+async function leagueClose(env, b) {
+  if (!Number.isInteger(b.week) || b.week >= 0 || -b.week <= Math.abs(weekOf(0))) return fail('week');
+  const { results } = await env.DB.prepare('SELECT id, week, tier FROM league_group WHERE test = 1 AND week = ? AND closed = 0 ORDER BY id').bind(b.week).all();
+  if (!results.length) return fail('nogroup', 404);
+  for (const g of results) await closeGroup(env.DB, g);
+  await logAdmin(env.DB, 'admin', 'leagueclose', null, { week: b.week, groups: results.length });
+  return json({ ok: true, groups: results.length });
+}
+
+// Takes a player out of the groups they are in that have not closed, so the next counted match puts them in a new one. The group's
+// place is given back.
+async function leagueClear(env, b) {
+  const p = await find(env.DB, b.id);
+  if (!p) return fail('nobody', 404);
+  const { results } = await env.DB.prepare('SELECT m.group_id AS id, m.week FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = ? AND g.closed = 0').bind(p.id).all();
+  if (!results.length) return fail('nomember', 404);
+  await env.DB.batch(results.flatMap(g => [
+    env.DB.prepare('DELETE FROM league_member WHERE group_id = ? AND who = ?').bind(g.id, p.id),
+    env.DB.prepare('UPDATE league_group SET humans = humans - 1 WHERE id = ? AND changes() > 0').bind(g.id)
+  ]));
+  await logAdmin(env.DB, 'admin', 'leagueclear', p.id, { groups: results.map(g => g.id) });
+  return json({ ok: true, groups: results.length });
 }
 
 // A stored "under 18" answer from a store stays until support clears it here, with a reason
@@ -334,7 +395,7 @@ export async function admin(request, env) {
   if (path === '/admin/api/player' && request.method === 'GET') return playerInfo(env, new URL(request.url));
   if (path === '/admin/api/overview' && request.method === 'GET') return overview(request, env);
   if (request.method === 'POST') {
-    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), born: b => born(env, b), delete: b => remove(env, b), order: b => order(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), signal: b => clearSignal(env, b), wipe: b => wipeSandbox(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
+    const act = { mute: b => mute(env, b, true), unmute: b => mute(env, b, false), ban: b => ban(env, b), unban: b => unban(env, b), born: b => born(env, b), delete: b => remove(env, b), order: b => order(env, b), unsay: b => unsay(env, b), balance: b => balance(env, b), signal: b => clearSignal(env, b), wipe: b => wipeSandbox(env, b), dshift: b => dshift(env, b), leagueclose: b => leagueClose(env, b), leagueclear: b => leagueClear(env, b), clear: b => clear(env, b), release: b => settle(env, b, false), return: b => settle(env, b, true) }[path.slice(11)];
     if (act) return act(await body(request));
   }
   return fail('nope', 404);
@@ -374,12 +435,19 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <textarea id="odone" rows="2" placeholder="What was done"></textarea>
 <input id="odate" placeholder="Date, YYYY-MM-DD (today if empty)">
 <button id="order">Log it</button> The player id above is written on the entry if it is filled in.
+<h2>Rewards testing</h2>
+<p id="rtwarn" class="err" hidden>The test clock is on: accounts with a day shift keep their missions, wheel, pass and league under negative days, weeks and seasons.</p>
+<input id="days" placeholder="Days ahead for the player above, 0 puts it back" inputmode="numeric">
+<button data-do="dshift">Set day shift</button>
+<button data-do="leagueclear">Clear league place</button>
+<input id="lweek" placeholder="Test league week to close, a negative number" inputmode="numeric">
+<button data-do="leagueclose">Close test league week</button>
 <h2>Sandbox purchases</h2>
 <button data-do="wipe">Wipe this player</button>
 <input id="keep" placeholder="Player ids to keep, separated by commas">
 <button data-do="wipeall">Wipe every sandbox account</button>
 <h2>Settings</h2>
-<p>chipsoff is a comma list of country codes and US states, such as TR,US-WA,US-KY. pass is 0 or 1.</p><div id="settings"></div>
+<p>chipsoff is a comma list of country codes and US states, such as TR,US-WA,US-KY. pass, wheel, missions, ach, leagues, monthly and rewardtest are 0 or 1. leaguefake is 0 to 24 or empty, wheelpick 0 to 7 or empty.</p><div id="settings"></div>
 <h2>Computer players, last 14 days</h2><table id="flow"></table>
 <h2>Rematches by day</h2><table id="days"></table>
 <h2>Held friend-table winnings</h2><table id="held"></table>
@@ -402,6 +470,7 @@ async function show() {
   $('msg').textContent = '';
   const o = await api('overview');
   const s = o.settings;
+  $('rtwarn').hidden = s.rewardtest !== '1';
   $('settings').innerHTML = Object.keys(s).map(k => '<div><b>' + esc(k) + '</b><textarea rows="2" data-k="' + esc(k) + '">' + esc(s[k]) + '</textarea><button data-save="' + esc(k) + '">Save</button></div>').join('');
   const rp = o.reports;
   $('reports').innerHTML = '<tr><th>Report</th><th>Reporter</th><th>Reported</th><th>Where</th><th>Counted</th></tr>' + rp.map(x => '<tr><td>' + x.id + '<br>' + new Date(x.at).toISOString().slice(0, 16).replace('T', ' ') + '<br>' + esc(x.text) + '</td><td data-id="' + esc(x.reporter) + '">' + esc(x.reporter) + '<br>' + (x.games == null ? 'gone' : x.games + ' matches') + '</td><td data-id="' + esc(x.reported) + '">' + esc(x.reported) + (x.fake ? '<br>computer player' : '') + (x.banned ? '<br>banned' : x.mute > Date.now() ? '<br>muted' : '') + '</td><td>' + esc(x.ctx) + '</td><td>' + (x.counts ? 'yes' : 'no') + '</td></tr>').join('');
@@ -464,7 +533,8 @@ $('reports').onclick = $('trades').onclick = e => {
 document.querySelector('[data-do=mute]').parentNode.addEventListener('click', async e => {
   const what = e.target.dataset.do;
   if (!what) return;
-  const body = what === 'unsay' ? { id: Number($('mid').value) } : { id: $('pid').value.trim() };
+  const body = what === 'unsay' ? { id: Number($('mid').value) } : what === 'leagueclose' ? { week: Number($('lweek').value) } : { id: $('pid').value.trim() };
+  if (what === 'dshift') body.days = Number($('days').value);
   if (what === 'balance') Object.assign(body, { delta: Number($('amount').value), ref: $('ref').value.trim() });
   if (what === 'ban') body.why = prompt('Why?') || undefined;
   if (what === 'cleardebt') Object.assign(body, { clearDebt: true, ref: $('ref').value.trim(), reason: prompt('Why?') });
