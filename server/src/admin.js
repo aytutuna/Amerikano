@@ -5,7 +5,7 @@ import { releaseHeld, returnHeld } from './friend.js';
 import { wipe, sandboxers } from './shop.js';
 import { validAges, validBorn, youngOf, agesOf } from './age.js';
 import { clock, weekOf } from './rewards.js';
-import { hasPass } from './pass.js';
+import { hasPass, premiumOf } from './pass.js';
 import { closeGroup } from './league.js';
 
 const KEYS = ['strong', 'chipsoff', 'ages', 'pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'leaguefake', 'rewardtest', 'wheelpick'];
@@ -292,7 +292,7 @@ async function rewardsOf(db, p) {
   return {
     day: c.day, week: c.week, season: c.season, dshift: c.shift,
     missions: missions.results, wheel: wheel.results, passXp: xp.results.length ? xp.results[0].xp : 0, claimed: claims.results.map(r => r.track + r.tier),
-    seats: seats.results, premium: hasPass(p), group: group.results[0] || null, tier: tier.results.length ? tier.results[0].tier : 0, badges: badges.results
+    seats: seats.results, premium: premiumOf(p, seats.results.some(s => s.season === c.season), true), group: group.results[0] || null, tier: tier.results.length ? tier.results[0].tier : 0, badges: badges.results
   };
 }
 
@@ -307,11 +307,12 @@ async function dshift(env, b) {
   return json({ ok: true });
 }
 
-// Closes the test groups of a week that has not started yet, so the gate can see a result without waiting for it. Real groups and
-// weeks that are current or past are refused, so a real player's week can never be closed from here.
+// Closes the test groups of the current or a later week, so the gate can see a result without waiting for it. Real groups and
+// past weeks are refused, and a test close leaves the real league tier alone, so a real player's week can never be closed from here.
 async function leagueClose(env, b) {
-  if (!Number.isInteger(b.week) || b.week >= 0 || -b.week <= Math.abs(weekOf(0))) return fail('week');
-  const { results } = await env.DB.prepare('SELECT id, week, tier FROM league_group WHERE test = 1 AND week = ? AND closed = 0 ORDER BY id').bind(b.week).all();
+  if (!Number.isInteger(b.week) || b.week >= 0 || -b.week < Math.abs(weekOf(0))) return fail('week');
+  if ((await setting(env.DB, 'leagues')) === '0') return fail('off', 409);
+  const { results } = await env.DB.prepare('SELECT id, week, tier, test FROM league_group WHERE test = 1 AND week = ? AND closed = 0 ORDER BY id').bind(b.week).all();
   if (!results.length) return fail('nogroup', 404);
   for (const g of results) await closeGroup(env.DB, g);
   await logAdmin(env.DB, 'admin', 'leagueclose', null, { week: b.week, groups: results.length });
@@ -437,7 +438,7 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <button id="order">Log it</button> The player id above is written on the entry if it is filled in.
 <h2>Rewards testing</h2>
 <p id="rtwarn" class="err" hidden>The test clock is on: accounts with a day shift keep their missions, wheel, pass and league under negative days, weeks and seasons.</p>
-<input id="days" placeholder="Days ahead for the player above, 0 puts it back" inputmode="numeric">
+<input id="dsdays" placeholder="Days ahead for the player above, 0 puts it back" inputmode="numeric">
 <button data-do="dshift">Set day shift</button>
 <button data-do="leagueclear">Clear league place</button>
 <input id="lweek" placeholder="Test league week to close, a negative number" inputmode="numeric">
@@ -534,7 +535,7 @@ document.querySelector('[data-do=mute]').parentNode.addEventListener('click', as
   const what = e.target.dataset.do;
   if (!what) return;
   const body = what === 'unsay' ? { id: Number($('mid').value) } : what === 'leagueclose' ? { week: Number($('lweek').value) } : { id: $('pid').value.trim() };
-  if (what === 'dshift') body.days = Number($('days').value);
+  if (what === 'dshift') body.days = Number($('dsdays').value);
   if (what === 'balance') Object.assign(body, { delta: Number($('amount').value), ref: $('ref').value.trim() });
   if (what === 'ban') body.why = prompt('Why?') || undefined;
   if (what === 'cleardebt') Object.assign(body, { clearDebt: true, ref: $('ref').value.trim(), reason: prompt('Why?') });

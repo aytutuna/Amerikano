@@ -3942,7 +3942,10 @@ async function shop(rc) {
   const a = await guest();
   const b = await guest();
   assert.strictEqual((await call('GET', '/api/shop')).status, 401);
-  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false, vipChips: { open: true, ready: false, amount: drop() }, pass: { offer: false, until: 0, held: false }, monthly: { items: Catalog.monthly(), until: Catalog.monthly().length ? Catalog.monthEnd(Date.now()) : 0 } });
+  // the month is read from the server's own answer, so a run across a month end does not fail
+  const first = await shopOf(a);
+  const mo = first.monthly.until ? first.monthly.until - 1 : Date.now();
+  assert.deepStrictEqual(first, { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false, vipChips: { open: true, ready: false, amount: drop() }, pass: { offer: false, until: 0, held: false }, monthly: { items: Catalog.monthly(mo), until: Catalog.monthly(mo).length ? Catalog.monthEnd(mo) : 0 } });
   link(b);
   assert.strictEqual((await shopOf(b)).signed, true, 'an account with an identity is signed in');
   sql("UPDATE players SET apple = NULL WHERE id = '" + b.id + "'");
@@ -10391,11 +10394,14 @@ async function pushTextSec() {
 async function monthlySec() {
   const { outfit, look } = await import('../src/persona.js');
   const set = v => sql("UPDATE settings SET value = '" + v + "' WHERE key = 'monthly'");
+  // the dev server takes the shop's month from this setting, so the sale and the refusals outside it run in any real month
+  const at = t => sql("INSERT OR REPLACE INTO settings (key, value) VALUES ('monthnow', '" + t + "')");
   const tokens = async n => { const a = await member(); sql('UPDATE players SET tokens = ' + n + ' WHERE id = ' + who(a)); return a; };
   const owned = acc => sql('SELECT item FROM owned WHERE player = ' + who(acc) + ' ORDER BY item').map(r => r.item);
   const buy = (acc, item) => call('POST', '/api/shop/buy', acc, { item: item });
   const MONTHLY = Object.entries(Catalog.MONTHLY).flatMap(([m, ids]) => ids.map(id => [m, id]));
   const dec = Date.UTC(2026, 11, 15);
+  const view = t => ({ items: Catalog.monthly(t), until: Catalog.monthly(t).length ? Catalog.monthEnd(t) : 0 });
 
   // the catalog: two items a month, 500 and 750 tokens, and only the listed month
   assert.deepStrictEqual(Catalog.MONTHLY['2026-12'], ['frame-m1', 'back-m1']);
@@ -10404,49 +10410,87 @@ async function monthlySec() {
   assert.strictEqual(Catalog.monthEnd(dec), Date.UTC(2027, 0, 1));
   console.log('monthly: two items a month, 500 and 750 tokens, on sale only in their own UTC month');
 
-  // each item is bought in its month and refused outside it, with the tokens kept
-  const a = await tokens(5000);
-  const chips = row(a).chips;
-  let left = 5000;
-  for (const [, id] of MONTHLY) {
-    const r = await buy(a, id);
-    if (Catalog.onSale(id)) {
-      left -= Catalog.item(id).price;
-      assert.deepStrictEqual([r.status, row(a).tokens, owned(a).includes(id)], [200, left, true], id + ' bought');
+  try {
+    // each item is bought in its month, and refused the moment before it and the moment it ends, with the tokens kept
+    for (const [m, id] of MONTHLY) {
+      const [y, mo] = m.split('-').map(Number);
+      const start = Date.UTC(y, mo - 1, 1);
+      const end = Catalog.monthEnd(start);
+      const price = Catalog.item(id).price;
+      const a = await tokens(5000);
+      const chips = row(a).chips;
+      for (const t of [start - 1, end]) {
+        at(t);
+        const r = await buy(a, id);
+        assert.deepStrictEqual([r.status, r.body.error, owned(a).includes(id), row(a).tokens], [403, 'month', false, 5000], id + ' refused at ' + t);
+        assert.deepStrictEqual((await shopOf(a)).monthly, view(t), 'the shop view outside the month');
+      }
+      at(start);
+      const r = await buy(a, id);
+      assert.deepStrictEqual([r.status, row(a).tokens, owned(a).includes(id)], [200, 5000 - price, true], id + ' bought');
       assert.strictEqual((await buy(a, id)).status, 409, 'owned twice');
-    } else assert.deepStrictEqual([r.status, r.body.error, owned(a).includes(id), row(a).tokens], [403, 'month', false, left], id + ' refused outside its month');
-  }
-  assert.strictEqual(row(a).chips, chips, 'chips are not touched');
-  const v = (await shopOf(a)).monthly;
-  assert.deepStrictEqual([v.items, v.until], [Catalog.monthly(), Catalog.monthly().length ? Catalog.monthEnd(Date.now()) : 0]);
-  console.log('monthly: bought with tokens in the month, refused outside it, chips untouched');
+      assert.deepStrictEqual((await shopOf(a)).monthly, view(start), 'the shop view in the month');
+      // owned and worn after the month is over
+      at(end + 1000);
+      assert.strictEqual((await call('POST', '/api/shop/wear', a, { slot: Catalog.item(id).slot, item: id })).status, 200, 'worn after its month');
+      assert.strictEqual(row(a).chips, chips, 'chips are not touched');
+    }
+    console.log('monthly: bought with tokens in the month, refused before and after it, worn afterwards, chips untouched');
 
-  // the switch shuts the sale and the section
-  set(0);
-  const b = await tokens(5000);
-  for (const [, id] of MONTHLY) assert.deepStrictEqual([(await buy(b, id)).body.error, row(b).tokens], ['month', 5000]);
-  assert.deepStrictEqual((await shopOf(b)).monthly, { items: [], until: 0 });
-  set(1);
-  assert.strictEqual((await buy(b, 'nothing-here')).status, 400, 'an unknown item');
-  // what is not for sale for tokens stays that way
-  assert.deepStrictEqual([(await buy(b, 'back-s1')).body.error, (await buy(b, 'frame-gold')).body.error, (await buy(b, 'stk-1')).body.error, row(b).tokens], ['pass', 'vip', 'pass', 5000]);
-  // an item bought in its month is still worn and owned afterwards
-  if (Catalog.onSale('frame-m1')) {
-    assert.strictEqual((await call('POST', '/api/shop/wear', a, { slot: 'frame', item: 'frame-m1' })).status, 200);
-    assert.strictEqual((await shopOf(a)).worn.frame, 'frame-m1');
-  }
-  console.log('monthly: the switch refuses every sale; pass, VIP and unknown items are still refused');
+    // the switch shuts the sale and the section
+    at(dec);
+    set(0);
+    const b = await tokens(5000);
+    for (const [, id] of MONTHLY) assert.deepStrictEqual([(await buy(b, id)).body.error, row(b).tokens], ['month', 5000]);
+    assert.deepStrictEqual((await shopOf(b)).monthly, { items: [], until: 0 });
+    // a price already taken is not lost to the month ending or the switch: the retry only adds the item
+    const lost = await tokens(4500);
+    sql('INSERT INTO token_log (player, delta, reason, ref, at) VALUES (' + who(lost) + ", -500, 'buy', 'buy:" + lost.id + ":frame-m1', 1)");
+    assert.deepStrictEqual([(await buy(lost, 'frame-m1')).status, owned(lost), row(lost).tokens], [200, ['frame-m1'], 4500], 'a retry with the switch off');
+    set(1);
+    const lost2 = await tokens(4250);
+    sql('INSERT INTO token_log (player, delta, reason, ref, at) VALUES (' + who(lost2) + ", -750, 'buy', 'buy:" + lost2.id + ":back-m1', 1)");
+    at(Date.UTC(2027, 0, 1, 0, 0, 5));
+    assert.deepStrictEqual([(await buy(lost2, 'back-m1')).status, owned(lost2), row(lost2).tokens], [200, ['back-m1'], 4250], 'a retry after the month ended');
+    assert.strictEqual((await buy(b, 'nothing-here')).status, 400, 'an unknown item');
+    // what is not for sale for tokens stays that way
+    assert.deepStrictEqual([(await buy(b, 'back-s1')).body.error, (await buy(b, 'frame-gold')).body.error, (await buy(b, 'stk-1')).body.error, row(b).tokens], ['pass', 'vip', 'pass', 5000]);
+    // an item without a price is refused, and every other item that is for sale has one
+    for (const i of Catalog.ITEMS.filter(i => !i.vip && !i.pass && !(i.price > 0))) assert.deepStrictEqual([(await buy(b, i.id)).body.error, row(b).tokens], ['item', 5000], i.id + ' has no price');
+    console.log('monthly: the switch refuses every sale; a taken price is never lost; pass, VIP, priceless and unknown items are refused');
 
-  // computer players: nothing limited before its month, and from its month on it is drawn with the others
-  const ids = Catalog.ITEMS.filter(i => i.month).map(i => i.id);
-  const wore = now => { let n = 0; for (let i = 0; i < 800; i++) n += Object.values(JSON.parse(outfit(now).wear)).filter(x => ids.includes(x)).length; return n; };
-  assert.strictEqual(wore(Date.UTC(2026, 10, 15)), 0, 'none before the month');
-  assert(wore(dec) > 0, 'some from the month on');
-  assert.deepStrictEqual(look({ wear: JSON.stringify({ frame: 'frame-m1', back: 'back-m1' }) }).wear, { frame: 'frame-m1', back: 'back-m1' }, 'a persona that wears one keeps it after the month');
-  assert.strictEqual(look({ wear: JSON.stringify({ frame: 'frame-m1' }) }).vip, false);
-  const worn = sql("SELECT wear FROM personas WHERE wear LIKE '%-m1%'").length;
-  assert(Catalog.onSale('frame-m1') || worn === 0, 'no persona made so far wears one outside its month');
-  console.log('monthly: no computer player wears a limited item before its month, and some do after');
+    // a minor and an account in debt buy a limited item as they buy any other: nothing in the shop looks at either
+    at(dec);
+    const plain = Catalog.ITEMS.find(i => !i.month && !i.vip && !i.pass && i.price > 0);
+    const kid = await tokens(5000);
+    sql("UPDATE players SET born = '" + (new Date().getUTCFullYear() - 15) + "-01-01' WHERE id = " + who(kid));
+    const owing = await tokens(5000);
+    sql('UPDATE players SET debt = 1000 WHERE id = ' + who(owing));
+    for (const x of [kid, owing]) {
+      const [m, p] = [await buy(x, 'frame-m1'), await buy(x, plain.id)];
+      assert.deepStrictEqual([m.status, p.status], [200, 200], 'a limited item is bought as a plain one is');
+      assert.deepStrictEqual(owned(x).sort(), ['frame-m1', plain.id].sort());
+    }
+    console.log('monthly: a minor and an account in debt follow the shop rules');
+
+    // computer players: a limited item only in its own month while it is on sale, and kept by those that wear it
+    const ids = Catalog.ITEMS.filter(i => i.month).map(i => i.id);
+    const wore = (now, on) => { let n = 0; for (let i = 0; i < 800; i++) n += Object.values(JSON.parse(outfit(now, on).wear)).filter(x => ids.includes(x)).length; return n; };
+    assert.strictEqual(wore(Date.UTC(2026, 10, 15), true), 0, 'none before the month');
+    assert.strictEqual(wore(Date.UTC(2027, 1, 15), true), 0, 'none made after the month');
+    assert.strictEqual(wore(dec, false), 0, 'none while the switch is off');
+    assert(wore(dec, true) > 0, 'some in the month');
+    const real = Date.now;
+    Date.now = () => Date.UTC(2027, 1, 1);
+    try {
+      assert.deepStrictEqual(look({ wear: JSON.stringify({ frame: 'frame-m1', back: 'back-m1' }) }).wear, { frame: 'frame-m1', back: 'back-m1' }, 'a persona that wears one keeps it after the month');
+    } finally { Date.now = real; }
+    assert.strictEqual(look({ wear: JSON.stringify({ frame: 'frame-m1' }) }).vip, false);
+    console.log('monthly: computer players draw a limited item only in its month while on sale, and keep one they wear');
+  } finally {
+    sql("DELETE FROM settings WHERE key = 'monthnow'");
+    set(1);
+  }
 }
 
 // the admin page's additions: validated switches, the test clock, closing a future test week, clearing a league place, and what it shows of a player
@@ -10485,9 +10529,10 @@ async function p4adminSec() {
   console.log('p4admin: the day shift works only while the test clock is on');
 
   // the player view reads the rows on the player's own clock
-  const dayK = -Math.floor((Date.now() + 14 * DAY) / DAY);
-  const weekK = -Math.floor((Date.now() + 10 * DAY) / (7 * DAY));
-  const seasonK = -(new Date(Date.now() + 14 * DAY).getUTCFullYear() * 100 + new Date(Date.now() + 14 * DAY).getUTCMonth() + 1);
+  // the keys are the server's own, read before the rows go in, so a run across midnight, a Monday or a month end does not fail
+  const k0 = (await info(a)).body.rewards;
+  const [dayK, weekK, seasonK] = [k0.day, k0.week, k0.season];
+  assert(Math.abs(dayK + Math.floor((Date.now() + 14 * DAY) / DAY)) <= 1 && Math.abs(weekK + Math.floor((Date.now() + 10 * DAY) / (7 * DAY))) <= 1, 'a shifted account has negative keys on its own clock');
   const P = who(a);
   sql('INSERT INTO mission (player, day, slot, key, need, have, paid) VALUES (' + P + ', ' + dayK + ", 'easy', 'match', 2, 1, 0), (" + P + ', ' + (dayK + 1) + ", 'easy', 'match', 2, 2, 1)");
   sql('INSERT INTO wheel (player, day, src, slot, kind, prize, at) VALUES (' + P + ', ' + dayK + ", 'free', 3, 'chips', 500, 1)");
@@ -10503,15 +10548,18 @@ async function p4adminSec() {
   assert.deepStrictEqual([r.day, r.week, r.season, r.dshift], [dayK, weekK, seasonK, 14]);
   assert.deepStrictEqual(r.missions, [{ slot: 'easy', key: 'match', need: 2, have: 1, paid: 0 }], 'only the shifted day');
   assert.deepStrictEqual(r.wheel, [{ src: 'free', slot: 3, kind: 'chips', prize: 500 }]);
-  assert.deepStrictEqual([r.passXp, r.claimed, r.seats.length, r.premium], [1200, ['free3'], 1, false]);
+  assert.deepStrictEqual([r.passXp, r.claimed, r.seats.length, r.premium], [1200, ['free3'], 1, true], 'a bought seat is the premium right');
   assert.deepStrictEqual([r.group.id, r.group.tier, r.group.test, r.group.xp, r.tier, r.badges], [G, 2, 1, 340, 2, [{ week: weekK + 1, tier: 1, place: 2 }]]);
   assert.strictEqual((await info(a)).body.player.dshift, 14);
+  // no seat and no pass is no premium right
+  assert.strictEqual((await info(await member())).body.rewards.premium, false);
   console.log('p4admin: the player view shows missions, wheel, pass xp and claims, the premium right, league group and tier, badges and the shift');
 
-  // closing a test week: only a future test week, only test groups
+  // closing a test week: only a current or future test week, only test groups
+  sql("UPDATE settings SET value = '1' WHERE key = 'leagues'");
   const cur = Math.floor((Date.now() - 4 * DAY) / (7 * DAY));
   const close = week => rated('POST', 'leagueclose', ADMIN, { week: week });
-  for (const w of [cur, cur + 1, -cur, -(cur - 1), -(cur + 0.5), 0, '5', null]) assert.strictEqual((await close(w)).status, 400, 'week ' + w);
+  for (const w of [cur, cur + 1, -(cur - 1), -(cur + 0.5), 0, '5', null]) assert.strictEqual((await close(w)).status, 400, 'week ' + w);
   assert.strictEqual((await close(-(cur + 9))).status, 404, 'no group that week');
   const F = -(cur + 3);
   const b = await member();
@@ -10522,15 +10570,28 @@ async function p4adminSec() {
   sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES ' + rows);
   const bal = x => row(x).chips;
   const [a0, b0] = [bal(a), bal(b)];
+  // the leagues switch stops a close too
+  sql("UPDATE settings SET value = '0' WHERE key = 'leagues'");
+  assert.deepStrictEqual([(await close(F)).status, (await close(F)).body.error, sql('SELECT closed FROM league_group WHERE id = ' + tg)[0].closed], [409, 'off', 0]);
+  sql("UPDATE settings SET value = '1' WHERE key = 'leagues'");
   const done = await close(F);
   assert.deepStrictEqual([done.status, done.body.groups], [200, 1]);
   assert.deepStrictEqual(sql('SELECT closed FROM league_group WHERE id IN (' + tg + ', ' + real + ') ORDER BY id').map(x => x.closed), [1, 0], 'the real group is left alone');
   assert.deepStrictEqual([bal(a) - a0, bal(b) - b0], [2000, 1500], 'Bronze pays 2,000 and 1,500');
+  // the move is read from the member row; the account's real league tier is not touched by a test week
+  assert.deepStrictEqual(sql('SELECT move FROM league_member WHERE group_id = ' + tg + ' AND who = ' + P)[0], { move: 1 });
+  assert.deepStrictEqual(sql('SELECT tier, last_week FROM league_player WHERE player = ' + P), [{ tier: 2, last_week: 1 }], 'a test close leaves the real tier alone');
+  assert.strictEqual(sql('SELECT count(*) AS n FROM league_player WHERE player = ' + who(b))[0].n, 0, 'and makes none');
   assert.deepStrictEqual(sql('SELECT who, place FROM league_badge WHERE week = ' + F + ' ORDER BY place').map(x => x.place), [1, 2]);
   assert.strictEqual((await close(F)).status, 404, 'closed once');
   assert.strictEqual(sql("SELECT count(*) AS n FROM admin_log WHERE action = 'leagueclose'")[0].n >= 1, true);
   sql('DELETE FROM league_member WHERE group_id = ' + tg);
-  console.log('p4admin: a future test week closes with prizes and badges, a current, past or real one is refused');
+  // the current test week closes too; a test group is never a real player's
+  sql('INSERT INTO league_group (week, tier, cap, humans, closed, test) VALUES (' + -cur + ', 0, 30, 1, 0, 1)');
+  sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + sql('SELECT max(id) AS id FROM league_group')[0].id + ', ' + -cur + ', ' + who(b) + ', 0, 100, 6, 1)');
+  assert.deepStrictEqual([(await close(-cur)).status, sql('SELECT count(*) AS n FROM league_player WHERE player = ' + who(b))[0].n], [200, 0]);
+  sql('DELETE FROM league_member WHERE week = ' + -cur + ' AND who = ' + who(b));
+  console.log('p4admin: a test week closes with prizes and badges and leaves the real tier, a past or real one is refused, the leagues switch stops it');
 
   // clearing a place gives it back to the group and leaves closed groups alone
   const clear = x => rated('POST', 'leagueclear', ADMIN, { id: x.id });
@@ -10551,6 +10612,7 @@ async function p4adminSec() {
   for (const t of ['mission', 'wheel', 'pass_xp', 'pass_claim', 'pass_seat']) sql('DELETE FROM ' + t + ' WHERE player = ' + P);
   sql('DELETE FROM league_player WHERE player = ' + P);
   sql('DELETE FROM league_badge WHERE week < 0 OR who = ' + P);
+  sql("UPDATE settings SET value = '" + before.leagues + "' WHERE key = 'leagues'");
 }
 
 // deleting an account leaves no row of the phase 4 tables with its id, and leaves the group's head count alone
@@ -10576,13 +10638,17 @@ async function p4goneSec() {
   const left = () => Object.fromEntries(Object.keys(rows).map(t => [t, sql(t === 'ev_done' ? "SELECT count(*) AS n FROM ev_done WHERE ref LIKE '%:" + a.id + "'" : 'SELECT count(*) AS n FROM ' + t + ' WHERE ' + (t === 'league_member' || t === 'league_badge' ? 'who' : 'player') + ' = ' + P)[0].n]));
   for (const q of Object.values(rows)) sql(q);
   sql('INSERT INTO league_member (group_id, week, who, fake, xp, matches, last_at) VALUES (' + G + ', -9999, ' + who(keep) + ', 0, 10, 1, 1)');
-  sql('UPDATE players SET title = ' + "'title-1'" + ' WHERE id = ' + P);
+  sql('UPDATE players SET title = ' + "'title-1'" + ', banned = 1, google = ' + "'g-p4gone-" + a.id + "'" + ' WHERE id = ' + P);
   assert.deepStrictEqual(Object.values(left()), Object.keys(rows).map(() => 1), 'every table has a row to delete');
   assert.strictEqual((await call('DELETE', '/api/me', a)).status, 200);
   assert.deepStrictEqual(left(), Object.fromEntries(Object.keys(rows).map(t => [t, 0])));
   assert.strictEqual(sql('SELECT count(*) AS n FROM players WHERE id = ' + P)[0].n, 0);
   assert.deepStrictEqual([sql('SELECT humans FROM league_group WHERE id = ' + G)[0].humans, sql('SELECT count(*) AS n FROM league_member WHERE group_id = ' + G)[0].n], [2, 1], 'the group is not refilled and another member stays');
-  assert.deepStrictEqual(sql("SELECT count(*) AS n FROM kept_ids WHERE player = " + P)[0].n, 0, 'nothing of it goes to the kept identities');
+  // a banned account keeps its identity hash; that record holds no phase 4 data
+  assert.strictEqual(sql('SELECT count(*) AS n FROM kept_ids WHERE player = ' + P)[0].n, 1, 'the identity is kept');
+  assert.deepStrictEqual(sql("SELECT name FROM pragma_table_info('kept_ids') ORDER BY name").map(c => c.name), ['hash', 'player']);
+  assert.deepStrictEqual(sql('SELECT count(*) AS n FROM kept WHERE player = ' + P)[0].n, 1);
+  assert.deepStrictEqual(sql("SELECT name FROM pragma_table_info('kept') ORDER BY name").map(c => c.name).filter(n => /mission|wheel|pass|league|ach|title/.test(n)), [], 'the kept row has no reward column');
   sql('DELETE FROM league_member WHERE group_id = ' + G);
   sql('DELETE FROM league_group WHERE id = ' + G);
   console.log('p4gone: every phase 4 table is emptied for a deleted account and nothing is kept');

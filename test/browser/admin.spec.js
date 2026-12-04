@@ -109,8 +109,10 @@ test('the admin page warns while the test clock is on and sets a day shift', asy
     await page.click('button[data-do=' + what + ']');
     await refreshed;
   };
+  // a row for the rematch table, which shares the page with the day shift field
+  sql("INSERT OR REPLACE INTO persona_day (day, kind, stake, matches, rm_human, rm_human_yes) VALUES (99999, 'public', 7777, 4, 2, 1)");
   await page.fill('#pid', g.id);
-  await page.fill('#days', '3');
+  await page.fill('#dsdays', '3');
   await save('rewardtest', '1');
   await expect(page.locator('#rtwarn')).toBeVisible();
   await act('dshift');
@@ -118,8 +120,10 @@ test('the admin page warns while the test clock is on and sets a day shift', asy
   await page.click('button[data-do=show]');
   await expect(page.locator('#pinfo')).toContainText('"rewards"');
   await expect(page.locator('#pinfo')).toContainText('"dshift": 3');
-  await page.fill('#days', '0');
+  await page.fill('#dsdays', '0');
   await act('dshift');
   await save('rewardtest', '0');
   await expect(page.locator('#rtwarn')).toBeHidden();
+  await expect(page.locator('#days tr', { hasText: '7777' })).toHaveCount(1);
+  sql('DELETE FROM persona_day WHERE stake = 7777');
 });

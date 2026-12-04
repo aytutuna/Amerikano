@@ -17,6 +17,9 @@ const windowEnd = abs => Date.UTC(Math.floor(abs / 100), abs % 100, 8);
 
 const tierOf = xp => Math.min(TIERS, Math.floor(xp / Catalog.PASS_XP));
 
+// the premium right: a seat row, or for the current season the pass or VIP held right now
+export const premiumOf = (p, seat, cur) => !!seat || (cur && hasPass(p));
+
 // Where a player stands in one season (abs is the plain key; a test account keeps its rows under the negated one). The premium
 // right is a seat row, or for the current season the pass or VIP held right now.
 async function standing(db, p, c, abs) {
@@ -29,7 +32,7 @@ async function standing(db, p, c, abs) {
   for (const r of (await db.prepare('SELECT track, tier FROM pass_claim WHERE player = ? AND season = ?').bind(p.id, key).all()).results) claimed[r.track].push(r.tier);
   const have = xp ? xp.xp : 0;
   return { season: abs, key: key, cur: cur, open: cur || (abs === prevOf(Math.abs(c.season)) && at < windowEnd(abs)), xp: have, tier: tierOf(have),
-    premium: !!seat || (cur && hasPass(p)), seat: !!seat, claimed: claimed, end: windowEnd(abs) };
+    premium: premiumOf(p, seat, cur), seat: !!seat, claimed: claimed, end: windowEnd(abs) };
 }
 
 const rewardAt = (track, tier) => Catalog.PASS_TIERS[track][tier];

@@ -120,7 +120,9 @@ export async function joinLeague(db, p, c, now = Date.now()) {
     const old = await db.prepare('SELECT g.id, g.week, g.tier FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = ? AND g.test = 0 AND g.closed = 0 AND g.week > 0 AND g.week < ?').bind(p.id, c.week).all();
     for (const g of old.results) await closeGroup(db, g);
   }
-  const t = await db.prepare('SELECT tier FROM league_player WHERE player = ?').bind(p.id).first();
+  // a test account follows its own closed test weeks; the real tier is only where it starts
+  const t = (test && await db.prepare('SELECT g.tier + m.move AS tier FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = ? AND g.test = 1 AND g.closed = 1 ORDER BY g.week LIMIT 1').bind(p.id).first())
+    || await db.prepare('SELECT tier FROM league_player WHERE player = ?').bind(p.id).first();
   const tier = t ? t.tier : 0;
   const open = await db.prepare('SELECT id FROM league_group WHERE week = ? AND tier = ? AND closed = 0 AND test = ? AND humans < cap ORDER BY id LIMIT 3').bind(c.week, tier, test).all();
   for (const g of open.results) {
@@ -159,7 +161,7 @@ export async function closeGroup(db, g, budget) {
     }
     if (!r.fake) {
       const to = st.up.has(r.who) ? g.tier + 1 : st.down.has(r.who) ? g.tier - 1 : g.tier;
-      stmts.push(db.prepare('INSERT INTO league_player (player, tier, last_week) VALUES (?1, ?2, ?3) ON CONFLICT (player) DO UPDATE SET tier = ?2, last_week = ?3').bind(r.who, to, g.week));
+      if (!g.test) stmts.push(db.prepare('INSERT INTO league_player (player, tier, last_week) VALUES (?1, ?2, ?3) ON CONFLICT (player) DO UPDATE SET tier = ?2, last_week = ?3').bind(r.who, to, g.week));
       // what the screen and the weekly push say about this week is read back from here, not worked out again
       stmts.push(db.prepare('UPDATE league_member SET rank = ?1, size = ?2, move = ?3 WHERE group_id = ?4 AND who = ?5').bind(r.rank, rows.length, to - g.tier, g.id, r.who));
     }

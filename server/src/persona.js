@@ -35,15 +35,19 @@ function history(level) {
 
 // About a third of the personas wear one or two things, cheaper ones more often; chosen once, so a face looks the same each time.
 // Items for subscribers and the season pass are never worn, and nobody here owns an emote pack: they never speak.
-// A limited item is worn from its month on, so no computer player wears one before it can be bought.
-const worn = (i, now = Date.now()) => !i.vip && !i.pass && (!i.month || i.month <= Catalog.monthOf(now));
+// A limited item is drawn only in its own month while it is on sale, so no computer player wears one that no person could buy;
+// one a persona already wears stays.
+const kept = i => !i.vip && !i.pass;
+const drawn = (i, now, monthly) => kept(i) && (!i.month || (monthly && Catalog.onSale(i.id, now)));
 
-export function outfit(now = Date.now()) {
+const monthlyOn = async db => (await db.prepare("SELECT value FROM settings WHERE key = 'monthly'").first())?.value === '1';
+
+export function outfit(now = Date.now(), monthly = true) {
   const wear = {};
   if (Math.random() < 0.35) {
     const slots = ['frame', 'plate', 'back'].sort(() => Math.random() - 0.5).slice(0, Math.random() < 0.4 ? 2 : 1);
     for (const slot of slots) {
-      const items = Catalog.ITEMS.filter(i => i.slot === slot && worn(i, now));
+      const items = Catalog.ITEMS.filter(i => i.slot === slot && drawn(i, now, monthly));
       let u = Math.random() * items.reduce((n, i) => n + 1 / i.price, 0);
       wear[slot] = (items.find(i => (u -= 1 / i.price) <= 0) || items[0]).id;
     }
@@ -54,7 +58,7 @@ export function outfit(now = Date.now()) {
 // what a persona wears, for the seat; an item for subscribers in an old row is left off
 export function look(p) {
   const wear = JSON.parse(p.wear || '{}');
-  return { wear: Object.fromEntries(Object.entries(wear).filter(([, id]) => Catalog.item(id) && worn(Catalog.item(id)))), vip: false };
+  return { wear: Object.fromEntries(Object.entries(wear).filter(([, id]) => Catalog.item(id) && kept(Catalog.item(id)))), vip: false };
 }
 
 async function make(db, code, level, stake, avoid, now, fee, floor) {
@@ -64,7 +68,7 @@ async function make(db, code, level, stake, avoid, now, fee, floor) {
   const lv = levelAt(h.xp);
   // what a player of that level would plausibly hold, and enough to sit at this stake
   const chips = Math.round(Math.max(rnd(0.4, 1.6) * (4000 + 100 * lv * (lv + 1)), rnd(1.2, 3.5) * (ENTRY * stake + fee)) / 10) * 10;
-  const p = Object.assign({ id: hex(), name_seed: seed, avatar: Avatar.random().join(','), level: lv, xp: h.xp, games: h.games, wins: h.wins, chips: chips, topup: now, busy: code, busy_at: now, created: now, factor: rnd(0.3, 1.5) }, outfit());
+  const p = Object.assign({ id: hex(), name_seed: seed, avatar: Avatar.random().join(','), level: lv, xp: h.xp, games: h.games, wins: h.wins, chips: chips, topup: now, busy: code, busy_at: now, created: now, factor: rnd(0.3, 1.5) }, outfit(now, await monthlyOn(db)));
   await db.prepare('INSERT INTO personas (id, name_seed, avatar, level, xp, games, wins, chips, topup, busy, busy_at, created, wear, owns, vip, factor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(p.id, p.name_seed, p.avatar, p.level, p.xp, p.games, p.wins, p.chips, p.topup, p.busy, p.busy_at, p.created, p.wear, p.owns, p.vip, p.factor).run();
   return p;
@@ -89,7 +93,7 @@ export async function claim(db, code, level, stake, avoid, fee = 0, buy = 0) {
     if (row) {
       // a persona made before the shop gets its outfit now
       if (row.wear === null) {
-        Object.assign(row, outfit());
+        Object.assign(row, outfit(now, await monthlyOn(db)));
         await db.prepare('UPDATE personas SET wear = ?, owns = ?, vip = ? WHERE id = ?').bind(row.wear, row.owns, row.vip, row.id).run();
       }
       return row;

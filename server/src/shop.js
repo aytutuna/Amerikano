@@ -1,5 +1,6 @@
 import Catalog from '../../www/js/catalog.js';
 import { seasonKey } from './rewards.js';
+import { setting } from './admin.js';
 import { agesOf, adultOf } from './age.js';
 import { hasPass, seatStmt, seatsBack, seatsReturn } from './pass.js';
 import { verify, denied, placed, player, grantTokens, credit, takeBack, worn, isVip, rcBase, signedIn, json, fail } from './account.js';
@@ -99,15 +100,22 @@ async function view(env, id) {
     tokens: p.tokens, owned: results.map(r => r.item).concat(vip ? Catalog.ITEMS.filter(i => i.vip).map(i => i.id) : []), worn: worn(p),
     vipUntil: vip ? p.vip_until : 0, signed: signedIn(p),
     earned: p.earn_day === Math.floor(Date.now() / DAY) ? p.earned : 0, cap: Catalog.DAILY, chips: !await chipsOpen(env, p),
-    vipChips: await dropView(env, p, Date.now()), pass: await passView(env, p), monthly: await monthlyView(env.DB)
+    vipChips: await dropView(env, p, Date.now()), pass: await passView(env, p), monthly: await monthlyView(env)
   });
 }
 
 // the month's limited items and when they end, none while the admin setting is 0
-async function monthlyView(db) {
-  const row = await db.prepare("SELECT value FROM settings WHERE key = 'monthly'").first();
-  const items = row && row.value === '1' ? Catalog.monthly() : [];
-  return { items: items, until: items.length ? Catalog.monthEnd(Date.now()) : 0 };
+async function monthlyView(env) {
+  const now = await shopNow(env);
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'monthly'").first();
+  const items = row && row.value === '1' ? Catalog.monthly(now) : [];
+  return { items: items, until: items.length ? Catalog.monthEnd(now) : 0 };
+}
+
+// the dev server can fix the month the shop sells in, so the sale and the refusal outside it are tested in any month
+async function shopNow(env) {
+  const v = env.PACE ? await setting(env.DB, 'monthnow') : null;
+  return v ? Number(v) : Date.now();
 }
 
 // The season pass is not offered while the admin setting is 0
@@ -139,21 +147,24 @@ async function check(env, p, request) {
 
 // The price is taken first under a ref of its own, so a retry after a failure in between only adds the item.
 // a limited item is sold in its own month, and only while the admin setting is on
-async function monthlyOn(db, id) {
-  const row = await db.prepare("SELECT value FROM settings WHERE key = 'monthly'").first();
-  return !!row && row.value === '1' && Catalog.onSale(id);
+async function monthlyOn(env, id) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'monthly'").first();
+  return !!row && row.value === '1' && Catalog.onSale(id, await shopNow(env));
 }
 
-async function buy(db, p, request) {
+async function buy(env, p, request) {
+  const db = env.DB;
   const item = Catalog.item((await body(request)).item);
   if (!item) return fail('item');
   if (item.vip) return fail('vip', 403);
   // the pass's items are only claimed, and an item with no price would cost nothing
   if (item.pass) return fail('pass', 403);
   if (!(item.price > 0)) return fail('item');
-  if (item.month && !await monthlyOn(db, item.id)) return fail('month', 403);
+  const ref = 'buy:' + p.id + ':' + item.id;
+  // a price already taken is not refused for the month or the switch, so the retry can still add the item
+  if (item.month && !await db.prepare('SELECT 1 FROM token_log WHERE ref = ?').bind(ref).first() && !await monthlyOn(env, item.id)) return fail('month', 403);
   if (await owns(db, p.id, item.id)) return fail('owned', 409);
-  if (!await grantTokens(db, p.id, -item.price, 'buy', 'buy:' + p.id + ':' + item.id)) return fail('broke', 409);
+  if (!await grantTokens(db, p.id, -item.price, 'buy', ref)) return fail('broke', 409);
   await db.prepare('INSERT OR IGNORE INTO owned (player, item, at) VALUES (?, ?, ?)').bind(p.id, item.id, Date.now()).run();
 }
 
@@ -623,7 +634,7 @@ export async function shop(request, env) {
     return json({ ok: true });
   }
   let err = null;
-  if (path === '/api/shop/buy') err = await buy(env.DB, p, request);
+  if (path === '/api/shop/buy') err = await buy(env, p, request);
   else if (path === '/api/shop/wear') err = await wear(env.DB, p, request);
   else if (path === '/api/shop/sync') err = await sync(env, p);
   else if (path === '/api/shop/vipchips') err = await drop(env, p);
