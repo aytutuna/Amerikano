@@ -749,7 +749,8 @@
         'back-lattice': '格纹', 'back-emerald': '祖母绿', 'back-amber': '琥珀', 'back-star': '星辰', 'back-sultan': '苏丹',
         'felt-plum': '李紫', 'felt-ink': '午夜', 'felt-copper': '铜色', 'felt-teal': '青绿', 'felt-kilim': '基里姆',
         'emo-cafe': '咖啡馆', 'emo-luck': '好运', 'emo-cheek': '调皮', 'frame-gold': '金色光环', 'plate-vip': '天鹅绒', 'back-vip': '织锦',
-        'back-s1': '赛季牌背', 'frame-s1': '赛季头像框', 'felt-s1': '赛季桌布', 'emo-s1': '赛季表情', 'plate-s1': '赛季名牌', 'gift-s1': '赛季礼物动画'
+        'back-s1': '赛季牌背', 'frame-s1': '赛季头像框', 'felt-s1': '赛季桌布', 'emo-s1': '赛季表情', 'plate-s1': '赛季名牌', 'gift-s1': '赛季礼物动画',
+        'frame-m1': '李紫头像框', 'back-m1': '李紫牌背'
       },
       emo: { tea: '茶', cezve: '咖啡壶', baklava: '果仁蜜饼', lamp: '神灯', eye: '蓝眼睛', clover: '三叶草', shoe: '马蹄铁', dice: '骰子', shades: '酷', flame: '火焰', zzz: '困了', clap: '鼓掌' }
     },
@@ -833,6 +834,11 @@
       lastPrize: v => '你赢得了' + v.n + '金币。',
       moved: ['你升入了上一级联赛。', '你降入了下一级联赛。', '你留在了原来的联赛。'],
       top: '上周前三名'
+    },
+
+    lim: {
+      title: '本月',
+      until: v => v.date + '截止'
     },
 
     how: {

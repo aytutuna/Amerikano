@@ -741,7 +741,8 @@ var I18n = (function () {
         'back-lattice': 'Lattice', 'back-emerald': 'Emerald', 'back-amber': 'Amber', 'back-star': 'Star', 'back-sultan': 'Sultan',
         'felt-plum': 'Plum', 'felt-ink': 'Midnight', 'felt-copper': 'Copper', 'felt-teal': 'Teal', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Coffeehouse', 'emo-luck': 'Good luck', 'emo-cheek': 'Cheeky', 'frame-gold': 'Golden halo', 'plate-vip': 'Velvet', 'back-vip': 'Brocade',
-        'back-s1': 'Season card back', 'frame-s1': 'Season frame', 'felt-s1': 'Season felt', 'emo-s1': 'Season emotes', 'plate-s1': 'Season name plate', 'gift-s1': 'Season gift animation'
+        'back-s1': 'Season card back', 'frame-s1': 'Season frame', 'felt-s1': 'Season felt', 'emo-s1': 'Season emotes', 'plate-s1': 'Season name plate', 'gift-s1': 'Season gift animation',
+        'frame-m1': 'Plum frame', 'back-m1': 'Plum card back'
       },
       emo: { tea: 'Tea', cezve: 'Coffee pot', baklava: 'Baklava', lamp: 'Lamp', eye: 'Evil eye', clover: 'Clover', shoe: 'Horseshoe', dice: 'Dice', shades: 'Cool', flame: 'Fire', zzz: 'Sleepy', clap: 'Applause' }
     },
@@ -825,6 +826,11 @@ var I18n = (function () {
       lastPrize: v => 'You won ' + v.n + ' chips.',
       moved: ['You moved up a league.', 'You moved down a league.', 'You stayed in your league.'],
       top: 'Top three last week'
+    },
+
+    lim: {
+      title: 'This month',
+      until: v => 'Until ' + v.date
     },
 
     how: {
@@ -1600,7 +1606,8 @@ var I18n = (function () {
         'back-lattice': 'Kafes', 'back-emerald': 'Zümrüt', 'back-amber': 'Kehribar', 'back-star': 'Yıldız', 'back-sultan': 'Sultan',
         'felt-plum': 'Erik', 'felt-ink': 'Gece mavisi', 'felt-copper': 'Bakır', 'felt-teal': 'Petrol', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Kahvehane', 'emo-luck': 'Şans', 'emo-cheek': 'Cilveli', 'frame-gold': 'Altın hale', 'plate-vip': 'Kadife', 'back-vip': 'Brokar',
-        'back-s1': 'Sezon kart arkası', 'frame-s1': 'Sezon çerçevesi', 'felt-s1': 'Sezon çuhası', 'emo-s1': 'Sezon ifadeleri', 'plate-s1': 'Sezon isim plakası', 'gift-s1': 'Sezon hediye animasyonu'
+        'back-s1': 'Sezon kart arkası', 'frame-s1': 'Sezon çerçevesi', 'felt-s1': 'Sezon çuhası', 'emo-s1': 'Sezon ifadeleri', 'plate-s1': 'Sezon isim plakası', 'gift-s1': 'Sezon hediye animasyonu',
+        'frame-m1': 'Erik çerçevesi', 'back-m1': 'Erik kart arkası'
       },
       emo: { tea: 'Çay', cezve: 'Cezve', baklava: 'Baklava', lamp: 'Lamba', eye: 'Nazar', clover: 'Yonca', shoe: 'Nal', dice: 'Zar', shades: 'Havalı', flame: 'Ateş', zzz: 'Uykulu', clap: 'Alkış' }
     },
@@ -1684,6 +1691,11 @@ var I18n = (function () {
       lastPrize: v => v.n + ' çip kazandın.',
       moved: ['Bir üst lige çıktın.', 'Bir alt lige düştün.', 'Ligin aynı kaldı.'],
       top: 'Geçen haftanın ilk üçü'
+    },
+
+    lim: {
+      title: 'Bu ay',
+      until: v => v.date + ' tarihine kadar'
     },
 
     how: {

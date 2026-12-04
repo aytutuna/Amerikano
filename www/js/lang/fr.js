@@ -750,7 +750,8 @@
         'back-lattice': 'Treillis', 'back-emerald': 'Émeraude', 'back-amber': 'Ambre', 'back-star': 'Étoile', 'back-sultan': 'Sultan',
         'felt-plum': 'Prune', 'felt-ink': 'Minuit', 'felt-copper': 'Cuivre', 'felt-teal': 'Sarcelle', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Café', 'emo-luck': 'Bonne chance', 'emo-cheek': 'Coquin', 'frame-gold': 'Halo doré', 'plate-vip': 'Velours', 'back-vip': 'Brocart',
-        'back-s1': 'Dos de carte de saison', 'frame-s1': 'Cadre de saison', 'felt-s1': 'Tapis de saison', 'emo-s1': 'Émotes de saison', 'plate-s1': 'Plaque de saison', 'gift-s1': 'Animation de cadeau de saison'
+        'back-s1': 'Dos de carte de saison', 'frame-s1': 'Cadre de saison', 'felt-s1': 'Tapis de saison', 'emo-s1': 'Émotes de saison', 'plate-s1': 'Plaque de saison', 'gift-s1': 'Animation de cadeau de saison',
+        'frame-m1': 'Cadre prune', 'back-m1': 'Dos de carte prune'
       },
       emo: { tea: 'Thé', cezve: 'Cafetière', baklava: 'Baklava', lamp: 'Lampe', eye: 'Mauvais œil', clover: 'Trèfle', shoe: 'Fer à cheval', dice: 'Dé', shades: 'Cool', flame: 'Feu', zzz: 'Sommeil', clap: 'Bravo' }
     },
@@ -834,6 +835,11 @@
       lastPrize: v => 'Tu as gagné ' + v.n + ' jetons.',
       moved: ['Tu es monté d’une ligue.', 'Tu es descendu d’une ligue.', 'Tu restes dans ta ligue.'],
       top: 'Podium de la semaine dernière'
+    },
+
+    lim: {
+      title: 'Ce mois-ci',
+      until: v => 'Jusqu’au ' + v.date
     },
 
     how: {

@@ -751,7 +751,8 @@
         'back-lattice': 'Kratka', 'back-emerald': 'Szmaragd', 'back-amber': 'Bursztyn', 'back-star': 'Gwiazda', 'back-sultan': 'Sułtan',
         'felt-plum': 'Śliwka', 'felt-ink': 'Północ', 'felt-copper': 'Miedź', 'felt-teal': 'Morski', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Kawiarnia', 'emo-luck': 'Powodzenia', 'emo-cheek': 'Filuterny', 'frame-gold': 'Złota aureola', 'plate-vip': 'Aksamit', 'back-vip': 'Brokat',
-        'back-s1': 'Rewers kart sezonu', 'frame-s1': 'Ramka sezonu', 'felt-s1': 'Sukno sezonu', 'emo-s1': 'Emotki sezonu', 'plate-s1': 'Tabliczka sezonu', 'gift-s1': 'Animacja prezentu sezonu'
+        'back-s1': 'Rewers kart sezonu', 'frame-s1': 'Ramka sezonu', 'felt-s1': 'Sukno sezonu', 'emo-s1': 'Emotki sezonu', 'plate-s1': 'Tabliczka sezonu', 'gift-s1': 'Animacja prezentu sezonu',
+        'frame-m1': 'Ramka śliwkowa', 'back-m1': 'Rewers śliwkowy'
       },
       emo: { tea: 'Herbata', cezve: 'Dzbanek', baklava: 'Baklawa', lamp: 'Lampa', eye: 'Złe oko', clover: 'Koniczyna', shoe: 'Podkowa', dice: 'Kostka', shades: 'Cool', flame: 'Ogień', zzz: 'Śpiący', clap: 'Brawa' }
     },
@@ -835,6 +836,11 @@
       lastPrize: v => 'Wygrane żetony: ' + v.n + '.',
       moved: ['Awans do wyższej ligi.', 'Spadek do niższej ligi.', 'Zostajesz w swojej lidze.'],
       top: 'Pierwsza trójka z zeszłego tygodnia'
+    },
+
+    lim: {
+      title: 'W tym miesiącu',
+      until: v => 'Do ' + v.date
     },
 
     how: {

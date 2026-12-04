@@ -424,6 +424,18 @@ var Shop = (function () {
     return card;
   }
 
+  // the month's limited items, with the day the sale ends
+  function limited(items, draw) {
+    const box = node('div', 'lim');
+    box.appendChild(node('h3', '', t('lim.title')));
+    const grid = node('div', 'sgrid');
+    for (const item of items) grid.appendChild(itemTile(item, draw));
+    box.appendChild(grid);
+    const end = new Date(state.monthly.until - 1).toLocaleDateString(I18n.loc(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    box.appendChild(note(t('lim.until', { date: end })));
+    return box;
+  }
+
   function note(text) {
     return node('p', 'note', text);
   }
@@ -491,8 +503,12 @@ var Shop = (function () {
         body.appendChild(note(t('shop.earn', { n: Catalog.MATCH, cap: Catalog.DAILY, got: state.earned })));
         body.appendChild(note(t('shop.rule')));
       } else {
-        // the pass's items are only claimed, so they show once they are owned
-        for (const item of Catalog.ITEMS) if (item.slot === at && (!item.pass || has(item.id))) grid.appendChild(itemTile(item, draw));
+        // the pass's items are only claimed, so they show once they are owned; a limited item sits in its own section while it is on sale and
+        // among the others once it is owned and the month is over
+        const now = Catalog.monthly().filter(id => state.monthly && state.monthly.items.includes(id));
+        const lim = Catalog.ITEMS.filter(i => i.slot === at && now.includes(i.id));
+        if (lim.length) body.appendChild(limited(lim, draw));
+        for (const item of Catalog.ITEMS) if (item.slot === at && (!item.pass || has(item.id)) && (!item.month || (has(item.id) && !now.includes(item.id)))) grid.appendChild(itemTile(item, draw));
         body.appendChild(grid);
         if (at === 'emote') body.appendChild(note(t('shop.emoNote')));
       }

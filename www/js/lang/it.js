@@ -750,7 +750,8 @@
         'back-lattice': 'Traliccio', 'back-emerald': 'Smeraldo', 'back-amber': 'Ambra', 'back-star': 'Stella', 'back-sultan': 'Sultano',
         'felt-plum': 'Prugna', 'felt-ink': 'Mezzanotte', 'felt-copper': 'Rame', 'felt-teal': 'Verde acqua', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Caffè turco', 'emo-luck': 'Buona fortuna', 'emo-cheek': 'Birichino', 'frame-gold': 'Aureola dorata', 'plate-vip': 'Velluto', 'back-vip': 'Broccato',
-        'back-s1': 'Dorso carte di stagione', 'frame-s1': 'Cornice di stagione', 'felt-s1': 'Panno di stagione', 'emo-s1': 'Emote di stagione', 'plate-s1': 'Targhetta di stagione', 'gift-s1': 'Animazione regalo di stagione'
+        'back-s1': 'Dorso carte di stagione', 'frame-s1': 'Cornice di stagione', 'felt-s1': 'Panno di stagione', 'emo-s1': 'Emote di stagione', 'plate-s1': 'Targhetta di stagione', 'gift-s1': 'Animazione regalo di stagione',
+        'frame-m1': 'Cornice prugna', 'back-m1': 'Dorso carte prugna'
       },
       emo: { tea: 'Tè', cezve: 'Caffettiera', baklava: 'Baklava', lamp: 'Lampada', eye: 'Malocchio', clover: 'Quadrifoglio', shoe: 'Ferro di cavallo', dice: 'Dado', shades: 'Cool', flame: 'Fuoco', zzz: 'Sonno', clap: 'Applausi' }
     },
@@ -834,6 +835,11 @@
       lastPrize: v => 'Hai vinto ' + v.n + ' fiches.',
       moved: ['Salita di lega.', 'Discesa di lega.', 'Lega invariata.'],
       top: 'I primi tre della settimana scorsa'
+    },
+
+    lim: {
+      title: 'Questo mese',
+      until: v => 'Fino al ' + v.date
     },
 
     how: {

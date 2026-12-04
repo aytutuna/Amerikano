@@ -751,7 +751,8 @@
         'back-lattice': 'Latwerk', 'back-emerald': 'Smaragd', 'back-amber': 'Amber', 'back-star': 'Ster', 'back-sultan': 'Sultan',
         'felt-plum': 'Pruim', 'felt-ink': 'Middernacht', 'felt-copper': 'Koper', 'felt-teal': 'Blauwgroen', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Koffiehuis', 'emo-luck': 'Veel geluk', 'emo-cheek': 'Brutaal', 'frame-gold': 'Gouden halo', 'plate-vip': 'Fluweel', 'back-vip': 'Brokaat',
-        'back-s1': 'Seizoenskaartrug', 'frame-s1': 'Seizoensframe', 'felt-s1': 'Seizoensvilt', 'emo-s1': 'Seizoensemotes', 'plate-s1': 'Seizoensnaamplaatje', 'gift-s1': 'Seizoenscadeau-animatie'
+        'back-s1': 'Seizoenskaartrug', 'frame-s1': 'Seizoensframe', 'felt-s1': 'Seizoensvilt', 'emo-s1': 'Seizoensemotes', 'plate-s1': 'Seizoensnaamplaatje', 'gift-s1': 'Seizoenscadeau-animatie',
+        'frame-m1': 'Pruimenframe', 'back-m1': 'Pruimenkaartrug'
       },
       emo: { tea: 'Thee', cezve: 'Koffiepot', baklava: 'Baklava', lamp: 'Lamp', eye: 'Boze oog', clover: 'Klaver', shoe: 'Hoefijzer', dice: 'Dobbelsteen', shades: 'Cool', flame: 'Vuur', zzz: 'Slaperig', clap: 'Applaus' }
     },
@@ -835,6 +836,11 @@
       lastPrize: v => 'Je won ' + v.n + ' fiches.',
       moved: ['Je bent een competitie omhoog gegaan.', 'Je bent een competitie omlaag gegaan.', 'Je blijft in dezelfde competitie.'],
       top: 'De top drie van vorige week'
+    },
+
+    lim: {
+      title: 'Deze maand',
+      until: v => 'Tot ' + v.date
     },
 
     how: {

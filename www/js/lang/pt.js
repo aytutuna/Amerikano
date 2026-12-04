@@ -750,7 +750,8 @@
         'back-lattice': 'Treliça', 'back-emerald': 'Esmeralda', 'back-amber': 'Âmbar', 'back-star': 'Estrela', 'back-sultan': 'Sultão',
         'felt-plum': 'Ameixa', 'felt-ink': 'Meia-noite', 'felt-copper': 'Cobre', 'felt-teal': 'Verde-azulado', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Café turco', 'emo-luck': 'Boa sorte', 'emo-cheek': 'Travesso', 'frame-gold': 'Halo dourado', 'plate-vip': 'Veludo', 'back-vip': 'Brocado',
-        'back-s1': 'Verso de temporada', 'frame-s1': 'Moldura de temporada', 'felt-s1': 'Feltro de temporada', 'emo-s1': 'Emotes de temporada', 'plate-s1': 'Placa de temporada', 'gift-s1': 'Animação de presente da temporada'
+        'back-s1': 'Verso de temporada', 'frame-s1': 'Moldura de temporada', 'felt-s1': 'Feltro de temporada', 'emo-s1': 'Emotes de temporada', 'plate-s1': 'Placa de temporada', 'gift-s1': 'Animação de presente da temporada',
+        'frame-m1': 'Moldura ameixa', 'back-m1': 'Verso ameixa'
       },
       emo: { tea: 'Chá', cezve: 'Cafeteira', baklava: 'Baklava', lamp: 'Lâmpada', eye: 'Olho turco', clover: 'Trevo', shoe: 'Ferradura', dice: 'Dado', shades: 'Descolado', flame: 'Fogo', zzz: 'Sono', clap: 'Aplausos' }
     },
@@ -834,6 +835,11 @@
       lastPrize: v => 'Você ganhou ' + v.n + ' fichas.',
       moved: ['Você subiu de liga.', 'Você desceu de liga.', 'Você continua na mesma liga.'],
       top: 'Os três primeiros da semana passada'
+    },
+
+    lim: {
+      title: 'Neste mês',
+      until: v => 'Até ' + v.date
     },
 
     how: {

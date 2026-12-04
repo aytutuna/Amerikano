@@ -1,3 +1,4 @@
+const Catalog = require('../../www/js/catalog.js');
 const { test, expect, guest, signedIn, fakeStore, confirmSale, sql, place } = require('./fixtures');
 
 const idOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
@@ -187,4 +188,39 @@ test('a refused chip pack bought through Apple tells the buyer how to ask for a 
   await page.waitForSelector('[data-k=quick]');
   await page.waitForTimeout(1000);
   await expect(page.locator('.sheet')).toHaveCount(0);
+});
+
+test("this month's limited items sit at the top of the frame and card back tabs and are bought with tokens", async ({ page }) => {
+  test.skip(!Catalog.monthly().length, 'nothing is limited this month');
+  await fakeStore(page);
+  const id = await adult(page);
+  sql("UPDATE players SET tokens = 2000 WHERE id = '" + id + "'");
+  await page.click('[data-k=tokens]');
+  await page.click('[data-k=tabframe]');
+  const lim = page.locator('.sheet .lim');
+  await expect(lim.locator('h3')).toHaveText('This month');
+  await expect(lim.locator('.itile')).toHaveCount(1);
+  const end = await page.evaluate(() => new Date(Catalog.monthEnd(Date.now()) - 1).toLocaleDateString(I18n.loc(), { day: 'numeric', month: 'long', timeZone: 'UTC' }));
+  await expect(lim).toContainText('Until ' + end);
+  await expect(lim).not.toContainText(/last chance|left/i);
+  await expect(page.locator('.sheet .sgrid .itile', { hasText: 'Plum frame' })).toHaveCount(1);
+  await lim.locator('.btn.primary').click();
+  await lim.locator('.ibt .btn.primary').click();
+  await expect(lim.locator('.itile .btn.plain')).toHaveText('Wear');
+  expect((await page.evaluate(() => Account.call('GET', '/api/shop'))).tokens).toBe(1500);
+  await page.click('[data-k=tabback]');
+  await expect(lim.locator('.itile')).toHaveCount(1);
+  await expect(lim.locator('.itile')).toContainText('Plum card back');
+  await expect(lim.locator('.itile .price')).toHaveText('750');
+  // the switch takes the section and the sale away
+  sql("UPDATE settings SET value = '0' WHERE key = 'monthly'");
+  try {
+    await page.evaluate(() => Sheet.closeAll());
+    await page.click('[data-k=tokens]');
+    await page.click('[data-k=tabback]');
+    await expect(page.locator('.sheet .shop .sgrid').first()).toBeVisible();
+    await expect(page.locator('.sheet .lim')).toHaveCount(0);
+  } finally {
+    sql("UPDATE settings SET value = '1' WHERE key = 'monthly'");
+  }
 });

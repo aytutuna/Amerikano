@@ -56,8 +56,25 @@ var Catalog = (function () {
     { id: 'emo-s1', slot: 'emote', pass: 202612, emotes: ['st7', 'st8', 'st9', 'st10'] },
     { id: 'plate-s1', slot: 'plate', pass: 202612 },
     { id: 'gift-s1', slot: 'gift', pass: 202612 },
-    ...[1, 2, 3, 4, 5, 6].map(n => ({ id: 'stk-' + n, slot: 'emote', pass: 1, emotes: ['st' + n] }))
+    ...[1, 2, 3, 4, 5, 6].map(n => ({ id: 'stk-' + n, slot: 'emote', pass: 1, emotes: ['st' + n] })),
+    // the month's limited items, sold for tokens until the month ends
+    { id: 'frame-m1', slot: 'frame', price: 500, month: '2026-12' },
+    { id: 'back-m1', slot: 'back', price: 750, month: '2026-12' }
   ];
+
+  // what is on sale in each UTC month; an item with a month is in the shop in that month only
+  const MONTHLY = { '2026-12': ['frame-m1', 'back-m1'] };
+  const monthOf = t => {
+    const d = new Date(t);
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+  };
+  const monthly = (now = Date.now()) => MONTHLY[monthOf(now)] || [];
+  const onSale = (id, now = Date.now()) => monthly(now).includes(id);
+  // the first moment after the month that holds t
+  const monthEnd = t => {
+    const d = new Date(t);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  };
 
   // The season pass: 30 tiers of 550 xp. A tier gives some of chips, tokens and one thing to keep: item names a role in the month's
   // set (PASS_SEASON) or an item of its own, title a title. A cell not listed gives nothing. The premium track never gives chips.
@@ -104,7 +121,7 @@ var Catalog = (function () {
     return CHIPS.includes(n) ? n : 0;
   };
 
-  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PASS_XP: PASS_XP, PASS_TIERS: PASS_TIERS, TITLES: TITLES, passItem: passItem, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, prizes: prizes, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, MATCH_GAMES: MATCH_GAMES, matchXp: matchXp, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
+  return { SLOTS: SLOTS, WORN: WORN, ITEMS: ITEMS, PASS_XP: PASS_XP, PASS_TIERS: PASS_TIERS, TITLES: TITLES, passItem: passItem, MONTHLY: MONTHLY, monthOf: monthOf, monthly: monthly, onSale: onSale, monthEnd: monthEnd, PACKS: PACKS, CHIPS: CHIPS, CHIPS_USD: CHIPS_USD, PASS: PASS, prizes: prizes, VIP: VIP, VIP_TOKENS: VIP_TOKENS, USD: USD, DAILY: DAILY, MATCH: MATCH, MATCH_GAMES: MATCH_GAMES, matchXp: matchXp, item: id => byId[id], pack: pack, product: product, amount: amount, chipProduct: chipProduct, chipsOf: chipsOf };
 })();
 
 if (typeof module !== 'undefined') module.exports = Catalog;

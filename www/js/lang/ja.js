@@ -747,7 +747,8 @@
         'back-lattice': '格子', 'back-emerald': 'エメラルド', 'back-amber': '琥珀', 'back-star': '星', 'back-sultan': 'スルタン',
         'felt-plum': 'プラム', 'felt-ink': '真夜中', 'felt-copper': '銅', 'felt-teal': 'ティール', 'felt-kilim': 'キリム',
         'emo-cafe': 'カフェ', 'emo-luck': '幸運', 'emo-cheek': 'お茶目', 'frame-gold': '金の光輪', 'plate-vip': 'ベルベット', 'back-vip': '金襴',
-        'back-s1': 'シーズンのカード裏', 'frame-s1': 'シーズンのフレーム', 'felt-s1': 'シーズンのフェルト', 'emo-s1': 'シーズンのエモート', 'plate-s1': 'シーズンのネームプレート', 'gift-s1': 'シーズンのギフト演出'
+        'back-s1': 'シーズンのカード裏', 'frame-s1': 'シーズンのフレーム', 'felt-s1': 'シーズンのフェルト', 'emo-s1': 'シーズンのエモート', 'plate-s1': 'シーズンのネームプレート', 'gift-s1': 'シーズンのギフト演出',
+        'frame-m1': 'プラムのフレーム', 'back-m1': 'プラムのカード裏'
       },
       emo: { tea: 'お茶', cezve: 'コーヒーポット', baklava: 'バクラヴァ', lamp: 'ランプ', eye: '邪視', clover: 'クローバー', shoe: '蹄鉄', dice: 'サイコロ', shades: 'クール', flame: '炎', zzz: '眠い', clap: '拍手' }
     },
@@ -831,6 +832,11 @@
       lastPrize: v => v.n + 'チップを獲得しました。',
       moved: ['上のリーグに上がりました。', '下のリーグに下がりました。', '同じリーグに残りました。'],
       top: '先週の上位3人'
+    },
+
+    lim: {
+      title: '今月',
+      until: v => v.date + 'まで'
     },
 
     how: {

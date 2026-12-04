@@ -10386,6 +10386,68 @@ async function pushTextSec() {
   console.log('pushtext: league text with and without a prize, the chips text kept, once, none for a held account');
 }
 
+// the month's limited items: sold for tokens in their own month, never outside it, and worn by computer players only from then on
+async function monthlySec() {
+  const { outfit, look } = await import('../src/persona.js');
+  const set = v => sql("UPDATE settings SET value = '" + v + "' WHERE key = 'monthly'");
+  const tokens = async n => { const a = await member(); sql('UPDATE players SET tokens = ' + n + ' WHERE id = ' + who(a)); return a; };
+  const owned = acc => sql('SELECT item FROM owned WHERE player = ' + who(acc) + ' ORDER BY item').map(r => r.item);
+  const buy = (acc, item) => call('POST', '/api/shop/buy', acc, { item: item });
+  const MONTHLY = Object.entries(Catalog.MONTHLY).flatMap(([m, ids]) => ids.map(id => [m, id]));
+  const dec = Date.UTC(2026, 11, 15);
+
+  // the catalog: two items a month, 500 and 750 tokens, and only the listed month
+  assert.deepStrictEqual(Catalog.MONTHLY['2026-12'], ['frame-m1', 'back-m1']);
+  assert.deepStrictEqual(['frame-m1', 'back-m1'].map(id => Catalog.item(id).price), [500, 750]);
+  assert.deepStrictEqual([Catalog.onSale('frame-m1', dec), Catalog.onSale('frame-m1', Date.UTC(2026, 10, 30, 23, 59)), Catalog.onSale('frame-m1', Date.UTC(2027, 0, 1)), Catalog.onSale('back-m1', Date.UTC(2026, 11, 1))], [true, false, false, true]);
+  assert.strictEqual(Catalog.monthEnd(dec), Date.UTC(2027, 0, 1));
+  console.log('monthly: two items a month, 500 and 750 tokens, on sale only in their own UTC month');
+
+  // each item is bought in its month and refused outside it, with the tokens kept
+  const a = await tokens(5000);
+  const chips = row(a).chips;
+  let left = 5000;
+  for (const [, id] of MONTHLY) {
+    const r = await buy(a, id);
+    if (Catalog.onSale(id)) {
+      left -= Catalog.item(id).price;
+      assert.deepStrictEqual([r.status, row(a).tokens, owned(a).includes(id)], [200, left, true], id + ' bought');
+      assert.strictEqual((await buy(a, id)).status, 409, 'owned twice');
+    } else assert.deepStrictEqual([r.status, r.body.error, owned(a).includes(id), row(a).tokens], [403, 'month', false, left], id + ' refused outside its month');
+  }
+  assert.strictEqual(row(a).chips, chips, 'chips are not touched');
+  const v = (await shopOf(a)).monthly;
+  assert.deepStrictEqual([v.items, v.until], [Catalog.monthly(), Catalog.monthly().length ? Catalog.monthEnd(Date.now()) : 0]);
+  console.log('monthly: bought with tokens in the month, refused outside it, chips untouched');
+
+  // the switch shuts the sale and the section
+  set(0);
+  const b = await tokens(5000);
+  for (const [, id] of MONTHLY) assert.deepStrictEqual([(await buy(b, id)).body.error, row(b).tokens], ['month', 5000]);
+  assert.deepStrictEqual((await shopOf(b)).monthly, { items: [], until: 0 });
+  set(1);
+  assert.strictEqual((await buy(b, 'nothing-here')).status, 400, 'an unknown item');
+  // what is not for sale for tokens stays that way
+  assert.deepStrictEqual([(await buy(b, 'back-s1')).body.error, (await buy(b, 'frame-gold')).body.error, (await buy(b, 'stk-1')).body.error, row(b).tokens], ['pass', 'vip', 'pass', 5000]);
+  // an item bought in its month is still worn and owned afterwards
+  if (Catalog.onSale('frame-m1')) {
+    assert.strictEqual((await call('POST', '/api/shop/wear', a, { slot: 'frame', item: 'frame-m1' })).status, 200);
+    assert.strictEqual((await shopOf(a)).worn.frame, 'frame-m1');
+  }
+  console.log('monthly: the switch refuses every sale; pass, VIP and unknown items are still refused');
+
+  // computer players: nothing limited before its month, and from its month on it is drawn with the others
+  const ids = Catalog.ITEMS.filter(i => i.month).map(i => i.id);
+  const wore = now => { let n = 0; for (let i = 0; i < 800; i++) n += Object.values(JSON.parse(outfit(now).wear)).filter(x => ids.includes(x)).length; return n; };
+  assert.strictEqual(wore(Date.UTC(2026, 10, 15)), 0, 'none before the month');
+  assert(wore(dec) > 0, 'some from the month on');
+  assert.deepStrictEqual(look({ wear: JSON.stringify({ frame: 'frame-m1', back: 'back-m1' }) }).wear, { frame: 'frame-m1', back: 'back-m1' }, 'a persona that wears one keeps it after the month');
+  assert.strictEqual(look({ wear: JSON.stringify({ frame: 'frame-m1' }) }).vip, false);
+  const worn = sql("SELECT wear FROM personas WHERE wear LIKE '%-m1%'").length;
+  assert(Catalog.onSale('frame-m1') || worn === 0, 'no persona made so far wears one outside its month');
+  console.log('monthly: no computer player wears a limited item before its month, and some do after');
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -10529,6 +10591,7 @@ process.on('unhandledRejection', e => {
   sql("UPDATE settings SET value = '0' WHERE key = 'missions'");
   await sec('league', () => leagueSec());
   await sec('pushtext', () => pushTextSec());
+  await sec('monthly', () => monthlySec());
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
     const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')

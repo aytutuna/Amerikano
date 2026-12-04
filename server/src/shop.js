@@ -99,8 +99,15 @@ async function view(env, id) {
     tokens: p.tokens, owned: results.map(r => r.item).concat(vip ? Catalog.ITEMS.filter(i => i.vip).map(i => i.id) : []), worn: worn(p),
     vipUntil: vip ? p.vip_until : 0, signed: signedIn(p),
     earned: p.earn_day === Math.floor(Date.now() / DAY) ? p.earned : 0, cap: Catalog.DAILY, chips: !await chipsOpen(env, p),
-    vipChips: await dropView(env, p, Date.now()), pass: await passView(env, p)
+    vipChips: await dropView(env, p, Date.now()), pass: await passView(env, p), monthly: await monthlyView(env.DB)
   });
+}
+
+// the month's limited items and when they end, none while the admin setting is 0
+async function monthlyView(db) {
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'monthly'").first();
+  const items = row && row.value === '1' ? Catalog.monthly() : [];
+  return { items: items, until: items.length ? Catalog.monthEnd(Date.now()) : 0 };
 }
 
 // The season pass is not offered while the admin setting is 0
@@ -131,6 +138,12 @@ async function check(env, p, request) {
 }
 
 // The price is taken first under a ref of its own, so a retry after a failure in between only adds the item.
+// a limited item is sold in its own month, and only while the admin setting is on
+async function monthlyOn(db, id) {
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'monthly'").first();
+  return !!row && row.value === '1' && Catalog.onSale(id);
+}
+
 async function buy(db, p, request) {
   const item = Catalog.item((await body(request)).item);
   if (!item) return fail('item');
@@ -138,6 +151,7 @@ async function buy(db, p, request) {
   // the pass's items are only claimed, and an item with no price would cost nothing
   if (item.pass) return fail('pass', 403);
   if (!(item.price > 0)) return fail('item');
+  if (item.month && !await monthlyOn(db, item.id)) return fail('month', 403);
   if (await owns(db, p.id, item.id)) return fail('owned', 409);
   if (!await grantTokens(db, p.id, -item.price, 'buy', 'buy:' + p.id + ':' + item.id)) return fail('broke', 409);
   await db.prepare('INSERT OR IGNORE INTO owned (player, item, at) VALUES (?, ?, ?)').bind(p.id, item.id, Date.now()).run();

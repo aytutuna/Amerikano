@@ -749,7 +749,8 @@
         'back-lattice': 'Gitter', 'back-emerald': 'Smaragd', 'back-amber': 'Bernstein', 'back-star': 'Stern', 'back-sultan': 'Sultan',
         'felt-plum': 'Pflaume', 'felt-ink': 'Mitternacht', 'felt-copper': 'Kupfer', 'felt-teal': 'Petrol', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Kaffeehaus', 'emo-luck': 'Viel Glück', 'emo-cheek': 'Frech', 'frame-gold': 'Goldglanz', 'plate-vip': 'Samt', 'back-vip': 'Brokat',
-        'back-s1': 'Saison-Kartenrücken', 'frame-s1': 'Saison-Rahmen', 'felt-s1': 'Saison-Filz', 'emo-s1': 'Saison-Emotes', 'plate-s1': 'Saison-Namensschild', 'gift-s1': 'Saison-Geschenkanimation'
+        'back-s1': 'Saison-Kartenrücken', 'frame-s1': 'Saison-Rahmen', 'felt-s1': 'Saison-Filz', 'emo-s1': 'Saison-Emotes', 'plate-s1': 'Saison-Namensschild', 'gift-s1': 'Saison-Geschenkanimation',
+        'frame-m1': 'Pflaumen-Rahmen', 'back-m1': 'Pflaumen-Kartenrücken'
       },
       emo: { tea: 'Tee', cezve: 'Kaffeekanne', baklava: 'Baklava', lamp: 'Lampe', eye: 'Böser Blick', clover: 'Kleeblatt', shoe: 'Hufeisen', dice: 'Würfel', shades: 'Cool', flame: 'Feuer', zzz: 'Müde', clap: 'Applaus' }
     },
@@ -833,6 +834,11 @@
       lastPrize: v => 'Du hast ' + v.n + ' Chips gewonnen.',
       moved: ['Du bist aufgestiegen.', 'Du bist abgestiegen.', 'Du bleibst in deiner Liga.'],
       top: 'Die ersten drei der letzten Woche'
+    },
+
+    lim: {
+      title: 'Diesen Monat',
+      until: v => 'Bis ' + v.date
     },
 
     how: {

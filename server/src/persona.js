@@ -35,14 +35,15 @@ function history(level) {
 
 // About a third of the personas wear one or two things, cheaper ones more often; chosen once, so a face looks the same each time.
 // Items for subscribers and the season pass are never worn, and nobody here owns an emote pack: they never speak.
-const worn = i => !i.vip && !i.pass;
+// A limited item is worn from its month on, so no computer player wears one before it can be bought.
+const worn = (i, now = Date.now()) => !i.vip && !i.pass && (!i.month || i.month <= Catalog.monthOf(now));
 
-function outfit() {
+export function outfit(now = Date.now()) {
   const wear = {};
   if (Math.random() < 0.35) {
     const slots = ['frame', 'plate', 'back'].sort(() => Math.random() - 0.5).slice(0, Math.random() < 0.4 ? 2 : 1);
     for (const slot of slots) {
-      const items = Catalog.ITEMS.filter(i => i.slot === slot && worn(i));
+      const items = Catalog.ITEMS.filter(i => i.slot === slot && worn(i, now));
       let u = Math.random() * items.reduce((n, i) => n + 1 / i.price, 0);
       wear[slot] = (items.find(i => (u -= 1 / i.price) <= 0) || items[0]).id;
     }

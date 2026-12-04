@@ -747,7 +747,8 @@
         'back-lattice': 'Kisi-kisi', 'back-emerald': 'Zamrud', 'back-amber': 'Amber', 'back-star': 'Bintang', 'back-sultan': 'Sultan',
         'felt-plum': 'Prem', 'felt-ink': 'Tengah malam', 'felt-copper': 'Tembaga', 'felt-teal': 'Hijau kebiruan', 'felt-kilim': 'Kilim',
         'emo-cafe': 'Kedai kopi', 'emo-luck': 'Semoga beruntung', 'emo-cheek': 'Jail', 'frame-gold': 'Lingkar emas', 'plate-vip': 'Beludru', 'back-vip': 'Brokat',
-        'back-s1': 'Punggung kartu musim', 'frame-s1': 'Bingkai musim', 'felt-s1': 'Alas meja musim', 'emo-s1': 'Emote musim', 'plate-s1': 'Papan nama musim', 'gift-s1': 'Animasi hadiah musim'
+        'back-s1': 'Punggung kartu musim', 'frame-s1': 'Bingkai musim', 'felt-s1': 'Alas meja musim', 'emo-s1': 'Emote musim', 'plate-s1': 'Papan nama musim', 'gift-s1': 'Animasi hadiah musim',
+        'frame-m1': 'Bingkai prem', 'back-m1': 'Punggung kartu prem'
       },
       emo: { tea: 'Teh', cezve: 'Teko kopi', baklava: 'Baklava', lamp: 'Lampu', eye: 'Mata jahat', clover: 'Semanggi', shoe: 'Tapal kuda', dice: 'Dadu', shades: 'Keren', flame: 'Api', zzz: 'Ngantuk', clap: 'Tepuk tangan' }
     },
@@ -831,6 +832,11 @@
       lastPrize: v => 'Kamu mendapat ' + v.n + ' chip.',
       moved: ['Kamu naik liga.', 'Kamu turun liga.', 'Kamu tetap di ligamu.'],
       top: 'Tiga besar minggu lalu'
+    },
+
+    lim: {
+      title: 'Bulan ini',
+      until: v => 'Sampai ' + v.date
     },
 
     how: {
