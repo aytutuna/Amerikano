@@ -11045,6 +11045,19 @@ async function referralSec() {
   accounted(A);
   console.log('invite: 1,000 chips each after 10 matches on 3 days, once');
 
+  // what the account played before the claim does not count
+  const pre = await guest();
+  sql('UPDATE players SET pub_matches = 12, play_days = 4 WHERE id = ' + who(pre));
+  const pc = await cred();
+  assert.strictEqual((await call('POST', '/api/google/link', pre, { token: pc.token, nonce: pc.nonce, ref: first.code })).status, 200);
+  assert.deepStrictEqual(sql("SELECT base_m, base_d FROM referral WHERE invitee = '" + pre.id + "'"), [{ base_m: 12, base_d: 4 }]);
+  for (const [m, d, state] of [[12, 4, 'open'], [21, 7, 'open'], [22, 6, 'open'], [22, 7, 'paid']]) {
+    ready(pre, m, d);
+    await tick(T);
+    assert.strictEqual(refOf(pre.id)[0].state, state, m + ' matches on ' + d + ' days');
+  }
+  console.log('invite: only matches and days after the claim count');
+
   // a 'same' pair is never paid; a minor invitee is paid; a banned inviter is not
   ready(sameInst);
   ready(sameNet);

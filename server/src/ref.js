@@ -81,7 +81,8 @@ async function claim(env, id, code) {
   if (!inv || inv.id === id || inv.banned || await minor(db, inv)) return;
   const since = Date.now() - TRACE;
   const same = await db.prepare('SELECT 1 FROM sign_trace a JOIN sign_trace b ON (a.inst = b.inst OR a.net = b.net) WHERE a.player = ?1 AND b.player = ?2 AND a.at > ?3 AND b.at > ?3 LIMIT 1').bind(inv.id, id, since).first();
-  const r = await db.prepare('INSERT OR IGNORE INTO referral (invitee, inviter, at, state) VALUES (?, ?, ?, ?)').bind(id, inv.id, Date.now(), same ? 'same' : 'open').run();
+  // matches and days of play from before the claim do not count
+  const r = await db.prepare('INSERT OR IGNORE INTO referral (invitee, inviter, at, state, base_m, base_d) SELECT ?1, ?2, ?3, ?4, pub_matches, play_days FROM players WHERE id = ?1').bind(id, inv.id, Date.now(), same ? 'same' : 'open').run();
   if (r.meta.changes !== 1) return;
   await db.prepare("INSERT INTO friends (a, b, state) SELECT ?1, ?2, 'friend' WHERE NOT EXISTS (SELECT 1 FROM friends WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1))").bind(inv.id, id).run();
   await Promise.all([achCheck(db, inv.id, ['friends']), achCheck(db, id, ['friends'])]).catch(() => {});
@@ -97,7 +98,7 @@ export async function arrive(env, request, id, b, fresh) {
 // inviter's share follows while the inviter is under CAP paid invites and past its own wait. Every payment is one credit with its own ref.
 export async function referrals(env, now) {
   const db = env.DB;
-  const due = await db.prepare("SELECT r.invitee FROM referral r JOIN players i ON i.id = r.invitee WHERE r.state = 'open' AND i.banned = 0 AND i.locked IS NULL AND i.pub_matches >= ?1 AND i.play_days >= ?2 LIMIT 100").bind(MATCHES, DAYS).all();
+  const due = await db.prepare("SELECT r.invitee FROM referral r JOIN players i ON i.id = r.invitee WHERE r.state = 'open' AND i.banned = 0 AND i.locked IS NULL AND i.pub_matches - r.base_m >= ?1 AND i.play_days - r.base_d >= ?2 LIMIT 100").bind(MATCHES, DAYS).all();
   for (const r of due.results) {
     const mark = db.prepare("UPDATE referral SET state = 'paid', paid_at = ?1 WHERE invitee = ?2 AND state = 'open'").bind(now, r.invitee);
     await credit(db, r.invitee, PAY, 'referral', 'ref:' + r.invitee + ':in', { set: {}, where: 'changes() > 0', args: [], pre: [mark] });

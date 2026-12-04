@@ -22,7 +22,9 @@ CREATE TABLE referral (
   at INTEGER NOT NULL,
   state TEXT NOT NULL,
   paid_at INTEGER,
-  out_paid INTEGER NOT NULL DEFAULT 0
+  out_paid INTEGER NOT NULL DEFAULT 0,
+  base_m INTEGER NOT NULL DEFAULT 0,
+  base_d INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX referral_inviter ON referral (inviter, state);
 
