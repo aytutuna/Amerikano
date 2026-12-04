@@ -65,6 +65,34 @@ test('an invite page keeps the code, and the next sign-in sends it with the inst
   expect(JSON.parse(sent.inst)).toMatch(/^[0-9a-f]{24}$/);
 });
 
+test('a launch link that arrives during the slow stored read still keeps its code', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Capacitor = { getPlatform: () => 'ios', isNativePlatform: () => true, Plugins: {
+      App: { addListener: () => {}, getLaunchUrl: async () => ({ url: 'https://amerikano.pages.dev/r/ABCDEFGH' }), exitApp: () => {} },
+      SplashScreen: { hide: async () => {} },
+      Preferences: { get: async () => { await new Promise(r => setTimeout(r, 600)); return { value: null }; }, set: async () => {}, remove: async () => {} },
+    } };
+  });
+  await page.goto(process.env.AMK_WEB + '/');
+  await page.waitForFunction(() => Account.loaded());
+  await expect.poll(() => page.evaluate(() => Account.ref())).toBe('ABCDEFGH');
+});
+
+test('the sign-in sends the invite code and install id, and the code is cleared once it worked', async ({ page }) => {
+  await guest(page);
+  const acct = await page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')));
+  let body = null;
+  await page.route('**/api/apple', route => {
+    body = route.request().postDataJSON();
+    return route.fulfill({ json: acct, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await page.evaluate(() => Account.setRef('ABCDEFGH'));
+  await page.evaluate(() => Account.signIn({ token: 't', nonce: 'n', code: 'c' }, 'apple', '1990-01-15'));
+  expect(body.ref).toBe('ABCDEFGH');
+  expect(body.inst).toMatch(/^[0-9a-f]{24}$/);
+  expect(await page.evaluate(() => [Account.ref(), localStorage.getItem('amerikano.ref')])).toEqual([null, null]);
+});
+
 const seats = [{ name: 'Ayla', score: 41 }, { name: 'Bora', score: 87 }, { name: 'Cem', score: 90 }, { name: 'Deniz', score: 144 }];
 
 test('the share card is drawn without chips, stakes or amounts', async ({ page }) => {

@@ -142,7 +142,8 @@ var Account = (function () {
   A.id = () => acc && acc.id;
   A.call = call;
   A.ref = () => ref;
-  A.setRef = code => { if (!ref && code) setRef(code); };
+  // the stored code is read first, or a launch link that came in during the read would be overwritten
+  A.setRef = code => ready.then(() => { if (!ref && code) setRef(code); });
 
   A.refresh = async () => {
     const a = acc;
