@@ -3942,7 +3942,7 @@ async function shop(rc) {
   const a = await guest();
   const b = await guest();
   assert.strictEqual((await call('GET', '/api/shop')).status, 401);
-  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false, vipChips: { open: true, ready: false, amount: drop() }, pass: { offer: false, until: 0, held: false } });
+  assert.deepStrictEqual(await shopOf(a), { tokens: 0, owned: [], worn: {}, vipUntil: 0, signed: false, earned: 0, cap: 20, chips: false, vipChips: { open: true, ready: false, amount: drop() }, pass: { offer: false, until: 0, held: false }, monthly: { items: Catalog.monthly(), until: Catalog.monthly().length ? Catalog.monthEnd(Date.now()) : 0 } });
   link(b);
   assert.strictEqual((await shopOf(b)).signed, true, 'an account with an identity is signed in');
   sql("UPDATE players SET apple = NULL WHERE id = '" + b.id + "'");
