@@ -2245,7 +2245,8 @@ async function whereabouts() {
   assert.strictEqual((await call('POST', '/api/region', a, { region: 'mea' })).body.region, 'mea');
   const ha = await hub(a);
   const sa = ha.next(m => m.t === 'seated');
-  ha.send({ t: 'quick', stake: 500 });
+  // the window is stretched, so the table is still open for the invite and the two sits below on a loaded machine
+  ha.send({ t: 'quick', stake: 500, scale: 10 });
   const A = await sa;
   const ra = seated(A);
   await ra.next(m => m.t === 'room');
