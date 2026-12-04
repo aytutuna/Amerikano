@@ -27,7 +27,10 @@ test('the wheel shows its odds before the spin, spins once and pays', async ({ p
   const id = await idOf(page);
   sql("UPDATE settings SET value = '1' WHERE key = 'wheelpick'");
   await page.click('[data-k=today]');
+  // the sheet loaded first: a tap on the tab while it was still loading was once lost on a busy machine
+  await expect(page.locator('.sheet .ms')).toHaveCount(3);
   await page.click('[data-k=today_wheel]');
+  await expect(page.locator('[data-k=today_wheel]')).toHaveAttribute('aria-selected', 'true');
   const odds = page.locator('.sheet .odds li');
   await expect(odds).toHaveCount(8);
   await expect(page.locator('.sheet .odds')).toContainText('31.4%');

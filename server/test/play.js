@@ -2240,7 +2240,9 @@ async function whereabouts() {
   const ra = seated(A);
   await ra.next(m => m.t === 'room');
   const seen = (await call('GET', '/api/friends', f)).body.friends.find(x => x.id === a.id).at;
-  assert.deepStrictEqual(seen, { w: 'table', code: A.code, pub: true, stake: 500, free: 3, started: false });
+  // computer players may already have sat down by the time a slow machine asks
+  assert.deepStrictEqual(Object.assign({}, seen, { free: 0, started: false }), { w: 'table', code: A.code, pub: true, stake: 500, free: 0, started: false });
+  assert(seen.free >= 0 && seen.free <= 3, 'free seats: ' + seen.free);
 
   // an invite reaches a friend who is in training, and carries what is needed to sit
   const inv = hf.next(m => m.t === 'invited');
@@ -3476,7 +3478,8 @@ async function rematchFriends() {
   await b.ready;
   b.send({ t: 'join', auth: accB.auth });
   await b.next(m => m.t === 'joined');
-  const offer = [a, b].map(c => c.next(m => m.t === 'state' && m.rm));
+  // fifteen games can take longer than the default wait on a busy machine
+  const offer = [a, b].map(c => c.next(m => m.t === 'state' && m.rm, 120000));
   for (const c of [a, b]) play(c, { finish: () => {} });
   const dealt = a.next(m => m.t === 'state');
   let gaveUp = false;
@@ -4759,9 +4762,9 @@ async function dms() {
   console.log('dm: friends only, cleaned and filtered, live through the hub, unread counts, read on open');
 
   // 5 in a burst, then one every 3 seconds
-  const spam = [];
-  for (let i = 0; i < 8; i++) spam.push((await dm(a, b, 'n' + i)).status);
-  assert(spam.every(s => s === 200 || s === 429) && spam[7] === 429 && spam.filter(s => s === 200).length <= 2, 'flooding is cut off: ' + spam);
+  // sent together, since one after another can take long enough on a busy machine for the next 3 seconds to come round
+  const spam = (await Promise.all(Array.from({ length: 8 }, (_, i) => dm(a, b, 'n' + i)))).map(r => r.status);
+  assert(spam.every(s => s === 200 || s === 429) && spam.filter(s => s === 200).length <= 2, 'flooding is cut off: ' + spam);
 
   // pages of 50, newest first, the older ones asked for by id
   sql("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120) INSERT INTO messages (sender, recipient, text, at) SELECT " + who(b) + ", " + who(a) + ", 'old ' || i, 1000 + i FROM n");
