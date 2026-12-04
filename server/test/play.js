@@ -10762,9 +10762,15 @@ async function adsSec(am) {
   accounted(a);
   console.log('ads: a signed callback pays 100 chips once');
 
+  // a key published later is found by one more fetch
+  const k2 = am.add();
+  const c2 = await watch(a);
+  const h0 = am.hits;
+  assert.strictEqual((await call('GET', adUrl(k2, c2))).status, 200);
+  assert.strictEqual(am.hits, h0 + 1, 'one fetch for the new key id');
+
   // what is refused: nothing is paid and the nonce stays unused
   const c1 = await watch(a);
-  const hits = am.hits;
   const rogue = { id: k1.id, key: crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey };
   const good = adUrl(k1, c1);
   const refused = [
@@ -10778,27 +10784,27 @@ async function adsSec(am) {
     ['a nonce that is not a nonce', adUrl(k1, Object.assign({}, c1, { nonce: "x' OR 1=1" }))]
   ];
   for (const [what, u] of refused) assert.strictEqual((await call('GET', u)).status, 403, what);
-  assert.strictEqual(used(c1.nonce), 0);
-  assert.strictEqual(paid(a).length, 1);
-  assert(am.hits > hits, 'an id nobody has seen made the Worker ask for the keys again');
-  sql('UPDATE ad_nonce SET exp = 1 WHERE nonce = ' + "'" + c1.nonce + "'");
-  assert.strictEqual((await call('GET', adUrl(k1, c1))).status, 403, 'an expired nonce');
-  assert.deepStrictEqual([used(c1.nonce), paid(a).length], [0, 1]);
+  assert.deepStrictEqual([used(c1.nonce), paid(a).length], [0, 2]);
+  assert.strictEqual(am.hits, h0 + 1, 'an id nobody published is not fetched for again within the minute');
+  const k3 = am.add();
+  assert.strictEqual((await call('GET', adUrl(k3, c1))).status, 403, 'nor is a key published a moment later');
+  assert.deepStrictEqual([used(c1.nonce), am.hits], [0, h0 + 1]);
   console.log('ads: a bad signature, user, nonce or key id pays nothing');
 
-  // a key added later is found by one more fetch, and the keys are kept in between
-  const k2 = am.add();
-  const c2 = await watch(a);
-  const h0 = am.hits;
-  assert.strictEqual((await call('GET', adUrl(k2, c2))).status, 200);
-  assert.strictEqual(am.hits, h0 + 1, 'one fetch for the new key id');
+  // a nonce pays for a day after it was made, whatever its own expiry says; later the callback is answered and pays nothing
+  sql('UPDATE ad_nonce SET at = ' + (Date.now() - 25 * 3600000) + " WHERE nonce = '" + c1.nonce + "'");
+  assert.strictEqual((await call('GET', adUrl(k1, c1))).status, 200);
+  assert.deepStrictEqual([used(c1.nonce), paid(a).length], [0, 2], 'after 24 hours');
+  sql('UPDATE ad_nonce SET exp = 1, at = ' + (Date.now() - 3 * 3600000) + " WHERE nonce = '" + c1.nonce + "'");
+  assert.strictEqual((await call('GET', adUrl(k1, c1))).status, 200);
+  assert.deepStrictEqual([used(c1.nonce), paid(a).length], [1, 3], 'after 3 hours');
   const c3 = await watch(a);
   const c4 = await watch(a);
   assert.strictEqual((await call('GET', adUrl(k1, c3))).status, 200);
   assert.strictEqual((await call('GET', adUrl(k2, c4))).status, 200);
   assert.strictEqual(am.hits, h0 + 1, 'known keys are not fetched again');
-  assert.strictEqual(paid(a).length, 4);
-  console.log('ads: a new key id refetches the list once');
+  assert.strictEqual(paid(a).length, 5);
+  console.log('ads: late callbacks and new key ids');
 
   // the same store transaction on another nonce pays nothing
   const dup = await watch(a);
@@ -10842,9 +10848,12 @@ async function adsSec(am) {
   // the extra wheel spin
   const s = await member();
   const sp = await watch(s, 'spin');
+  // asked just before midnight: the reward lands on the day the callback arrives
+  sql('UPDATE ad_nonce SET day = day - 1 WHERE nonce = ' + "'" + sp.nonce + "'");
   assert.strictEqual((await call('POST', '/api/wheel/spin', s, { src: 'ad' })).body.error, 'noad');
   assert.strictEqual((await call('GET', adUrl(k1, sp))).status, 200);
   assert.strictEqual((await call('GET', adUrl(k1, Object.assign({}, sp, { tx: txn() })))).status, 200);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM ad_nonce WHERE nonce = '" + sp.nonce + "' AND day = " + Math.floor(Date.now() / DAY))[0].n, 1, 'the nonce is booked on the day it paid');
   const day = Math.floor(Date.now() / DAY);
   assert.deepStrictEqual(sql('SELECT day, used FROM wheel_ad WHERE player = ' + who(s)), [{ day: day, used: 0 }]);
   assert.strictEqual(paid(s).length, 0, 'a spin pays no chips');

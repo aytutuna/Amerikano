@@ -1,11 +1,15 @@
 import { setting } from './admin.js';
-import { verify, denied, signedIn, fail, json, credit } from './account.js';
+import { verify, denied, signedIn, fail, json, credit, player } from './account.js';
 import { clock } from './rewards.js';
 import { agesOf, adultOf } from './age.js';
 
 const KEYS = 'https://www.gstatic.com/admob/reward/verifier-keys.json';
 const DAY = 86400000;
+// a nonce is handed out for 30 minutes and still pays a callback that comes up to a day after it was made
 const LIFE = 30 * 60000;
+const LATE = DAY;
+// an id that is not in the list fetches it again, at most this often
+const GAP = 60000;
 export const PAY = 100;
 // ads a day, by what they pay: chips, or the wheel's extra spin
 export const CAP = { chips: 5, spin: 1 };
@@ -13,6 +17,7 @@ const NONCE = /^[0-9a-f]{32}$/;
 
 // Google's verifier keys by key id, kept a day
 let keys = { at: 0, list: {} };
+let missed = 0;
 
 const bytes = (s, std) => Uint8Array.from(atob(std ? s : s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
@@ -22,11 +27,14 @@ async function load(env) {
   keys = { at: Date.now(), list: Object.fromEntries((await r.json()).keys.map(k => [String(k.keyId), k.base64])) };
 }
 
+// a fetch that fails leaves the old list in place
 async function keyOf(env, id) {
-  const stale = Date.now() - keys.at > DAY;
-  if (stale) await load(env);
-  // an id nobody has seen may be a newer key; the list is fetched again once for it
-  if (!keys.list[id] && !stale) await load(env);
+  if (Date.now() - keys.at > DAY) await load(env).catch(() => {});
+  // an id nobody has seen may be a newer key
+  if (!keys.list[id] && Date.now() - missed > GAP) {
+    missed = Date.now();
+    await load(env).catch(() => {});
+  }
   return keys.list[id];
 }
 
@@ -67,14 +75,16 @@ async function ssv(env, request) {
   const nonce = a.get('custom_data') || '';
   const tx = a.get('transaction_id');
   const row = NONCE.test(nonce) && tx ? await db.prepare('SELECT * FROM ad_nonce WHERE nonce = ?').bind(nonce).first() : null;
-  if (!row || row.player !== a.get('user_id') || row.exp < Date.now()) return fail('nonce', 403);
-  if (row.used) return json({ ok: true });
-  // the nonce is taken only while the day's count is under the cap, in the same batch as the reward
-  const take = db.prepare('UPDATE ad_nonce SET used = 1, tx = ?1, at = ?2 WHERE nonce = ?3 AND used = 0 AND (SELECT count(*) FROM ad_nonce WHERE player = ?4 AND kind = ?5 AND day = ?6 AND used = 1) < ?7')
-    .bind(tx, Date.now(), nonce, row.player, row.kind, row.day, CAP[row.kind]);
+  if (!row || row.player !== a.get('user_id')) return fail('nonce', 403);
+  if (row.used || Date.now() - row.at > LATE) return json({ ok: true });
+  // The reward belongs to the day the callback arrives, on the player's own clock. The nonce is taken only while that day's count is
+  // under the cap, in the same batch as the reward.
+  const day = (await clock(db, await player(db, row.player))).day;
+  const take = db.prepare('UPDATE ad_nonce SET used = 1, tx = ?1, at = ?2, day = ?6 WHERE nonce = ?3 AND used = 0 AND (SELECT count(*) FROM ad_nonce WHERE player = ?4 AND kind = ?5 AND day = ?6 AND used = 1) < ?7')
+    .bind(tx, Date.now(), nonce, row.player, row.kind, day, CAP[row.kind]);
   if (row.kind === 'chips') await credit(db, row.player, PAY, 'ad', 'ad:' + tx, { set: {}, where: 'changes() > 0', args: [], pre: [take] });
   else {
-    await db.batch([take, db.prepare('INSERT INTO wheel_ad (player, day, at) SELECT ?, ?, ? WHERE changes() > 0 ON CONFLICT DO NOTHING').bind(row.player, row.day, Date.now())])
+    await db.batch([take, db.prepare('INSERT INTO wheel_ad (player, day, at) SELECT ?, ?, ? WHERE changes() > 0 ON CONFLICT DO NOTHING').bind(row.player, day, Date.now())])
       .catch(e => { if (!/UNIQUE/.test(e.message)) throw e; });
   }
   return json({ ok: true });
@@ -92,7 +102,7 @@ async function nonce(env, p, request) {
   const made = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   const now = Date.now();
   await db.batch([
-    db.prepare('DELETE FROM ad_nonce WHERE player = ? AND used = 0 AND exp < ?').bind(p.id, now),
+    db.prepare('DELETE FROM ad_nonce WHERE player = ? AND used = 0 AND at < ?').bind(p.id, now - LATE),
     db.prepare('INSERT INTO ad_nonce (nonce, player, kind, day, exp, at) VALUES (?, ?, ?, ?, ?, ?)').bind(made, p.id, kind, c.day, now + LIFE, now)
   ]);
   // the store's answer can only make an account a minor, as for the chip packs
