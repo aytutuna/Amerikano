@@ -45,11 +45,12 @@ var Account = (function () {
       return r && r.value ? JSON.parse(r.value) : null;
     };
     try {
-      acc = await got(KEY);
-      me = profile(await got(ME));
-      inst = fresh(await got(INST));
-      p.set({ key: INST, value: JSON.stringify(inst) });
-      ref = await got(REF);
+      const r = await Promise.all([got(KEY), got(ME), got(INST), got(REF)]);
+      acc = r[0];
+      me = profile(r[1]);
+      inst = fresh(r[2]);
+      ref = r[3];
+      p.set({ key: INST, value: JSON.stringify(inst) }).catch(() => {});
       const old = load(KEY);
       if (!acc && old) {
         const oldMe = profile(load(ME));
@@ -64,6 +65,7 @@ var Account = (function () {
       acc = acc || load(KEY);
       me = me || profile(load(ME));
       inst = inst || fresh(load(INST));
+      ref = ref || load(REF);
     }
     loaded = true;
   })();
