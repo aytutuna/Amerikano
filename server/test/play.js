@@ -2229,7 +2229,8 @@ async function whereabouts() {
   await sleep(100);
   assert.deepStrictEqual(await at(f.id), { w: 'training' });
 
-  // a public table
+  // a public table, in a region no other test plays quick play in, so a seat left waiting elsewhere can't take a place
+  assert.strictEqual((await call('POST', '/api/region', a, { region: 'mea' })).body.region, 'mea');
   const ha = await hub(a);
   const sa = ha.next(m => m.t === 'seated');
   ha.send({ t: 'quick', stake: 500 });
