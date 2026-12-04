@@ -142,28 +142,30 @@ export function personaXp(db, id, gain, w, now, idle) {
 }
 
 // Pays and closes one group in a single batch: the prizes, the badges, the humans' new tiers and the mark go together or not at all.
-// The credit's own ref also keeps a prize from being paid twice if a run is repeated.
+// Two closers can read the rows at different moments (a join and the hourly run, with a flag or a ban in between) and rank them
+// differently, so every statement runs only while the group is still open and the mark comes last: the second batch does nothing.
 export async function closeGroup(db, g, budget) {
   const rows = await groupRows(db, g.id, 0);
   if (budget) budget();
   const st = standings(rows, g.tier);
+  const open = 'EXISTS (SELECT 1 FROM league_group WHERE id = ' + Number(g.id) + ' AND closed = 0)';
   const stmts = [];
   st.ranked.forEach((r, i) => {
     if (i < 3) {
       const prize = PRIZE[g.tier][i];
       const have = 'NOT EXISTS (SELECT 1 FROM league_badge WHERE who = ?1 AND week = ?2)';
-      if (r.fake) stmts.push(db.prepare('UPDATE personas SET chips = chips + ?3 WHERE id = ?1 AND ' + have).bind(r.who, g.week, prize));
+      if (r.fake) stmts.push(db.prepare('UPDATE personas SET chips = chips + ?3 WHERE id = ?1 AND ' + have + ' AND ' + open).bind(r.who, g.week, prize));
       else {
         const ref = 'lg:' + g.week + ':' + r.who;
-        stmts.push(...creditStmts(db, r.who, prize, 'league', ref, { set: {}, where: 'NOT EXISTS (SELECT 1 FROM chip_log WHERE player = ? AND ref = ?)', args: [r.who, ref] }));
+        stmts.push(...creditStmts(db, r.who, prize, 'league', ref, { set: {}, where: 'NOT EXISTS (SELECT 1 FROM chip_log WHERE player = ? AND ref = ?) AND ' + open, args: [r.who, ref] }));
       }
-      stmts.push(db.prepare('INSERT OR IGNORE INTO league_badge (who, week, tier, place) VALUES (?, ?, ?, ?)').bind(r.who, g.week, g.tier, i + 1));
+      stmts.push(db.prepare('INSERT OR IGNORE INTO league_badge (who, week, tier, place) SELECT ?, ?, ?, ? WHERE ' + open).bind(r.who, g.week, g.tier, i + 1));
     }
     if (!r.fake) {
       const to = st.up.has(r.who) ? g.tier + 1 : st.down.has(r.who) ? g.tier - 1 : g.tier;
-      if (!g.test) stmts.push(db.prepare('INSERT INTO league_player (player, tier, last_week) VALUES (?1, ?2, ?3) ON CONFLICT (player) DO UPDATE SET tier = ?2, last_week = ?3').bind(r.who, to, g.week));
+      if (!g.test) stmts.push(db.prepare('INSERT INTO league_player (player, tier, last_week) SELECT ?1, ?2, ?3 WHERE ' + open + ' ON CONFLICT (player) DO UPDATE SET tier = ?2, last_week = ?3').bind(r.who, to, g.week));
       // what the screen and the weekly push say about this week is read back from here, not worked out again
-      stmts.push(db.prepare('UPDATE league_member SET rank = ?1, size = ?2, move = ?3 WHERE group_id = ?4 AND who = ?5').bind(r.rank, rows.length, to - g.tier, g.id, r.who));
+      stmts.push(db.prepare('UPDATE league_member SET rank = ?1, size = ?2, move = ?3 WHERE group_id = ?4 AND who = ?5 AND ' + open).bind(r.rank, rows.length, to - g.tier, g.id, r.who));
     }
   });
   stmts.push(db.prepare('UPDATE league_group SET closed = 1 WHERE id = ?').bind(g.id));
