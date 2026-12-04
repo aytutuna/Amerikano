@@ -100,7 +100,6 @@ function devVars(p) {
     'RESEND_KEY=test-resend-key',
     'RESEND_BASE=' + host('RESEND'),
     'ADMOB_KEYS=' + host('ADMOB') + '/keys',
-    'NET_KEY=test-net-key',
     'ADMIN_KEY=' + adminKey,
     'HUB_SILENT=30',
     'HUB_KNOWN=5',

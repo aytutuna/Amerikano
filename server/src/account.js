@@ -8,7 +8,7 @@ import { LANGS } from './text.js';
 import * as google from './google.js';
 import { dots } from './rewards.js';
 import { achCheck } from './ach.js';
-import { arrive } from './ref.js';
+import { arrive, touch } from './ref.js';
 
 const DAY = 86400000;
 // what the daily rewards, the pass and the league keep for a player; all of it goes with the account
@@ -820,7 +820,10 @@ export async function api(request, env, ctx) {
     // an old client that did not warn can still tell the player the subscription is theirs to stop
     return json({ ok: true, vip: isVip(p) });
   }
-  if (path === '/api/me' && method === 'GET') return json(Object.assign(profile(p, await agesOf(db), await asked(db, p.id)), { today: await dots(db, p) }));
+  if (path === '/api/me' && method === 'GET') {
+    await touch(env, request, p.id);
+    return json(Object.assign(profile(p, await agesOf(db), await asked(db, p.id)), { today: await dots(db, p) }));
+  }
   if (path === '/api/me/code' && method === 'GET') return json({ code: await deleteCode(p.session) });
   if (path === '/api/signout' && method === 'POST') return signout(env, p, request);
   if (path === '/api/device' && method === 'DELETE') {
