@@ -40,7 +40,7 @@ test('the profile of a signed-in adult has the invite link, a guest and a minor 
   await page.click('[data-k=me]');
   const link = page.locator('.sheet [data-k=invlink]');
   await expect(link).toHaveText(/^https:\/\/amerikano\.pages\.dev\/r\/[A-HJKM-NP-Z2-9]{8}$/);
-  await expect(page.locator('.sheet .invite')).toContainText('0 of 5 invites paid out.');
+  await expect(page.locator('.sheet .invite')).toContainText('0 of 5 invites completed.');
   await expect(page.locator('.sheet [data-k=invshare]')).toBeVisible();
   const id = await idOf(page);
   const born = new Date(Date.now() - 15 * 365.25 * 86400000).toISOString().slice(0, 10);
@@ -95,17 +95,31 @@ test('the sign-in sends the invite code and install id, and the code is cleared 
 
 const seats = [{ name: 'Ayla', score: 41 }, { name: 'Bora', score: 87 }, { name: 'Cem', score: 90 }, { name: 'Deniz', score: 144 }];
 
+const link = 'https://amerikano.pages.dev/r/ABCDEFGH';
+const draw = (page, s) => page.evaluate(async seats => {
+  const d = await Card.draw({ name: 'Ayla', avatar: [1, 1, 1, 0], seats: seats, link: 'https://amerikano.pages.dev/r/ABCDEFGH' });
+  return { w: d.canvas.width, h: d.canvas.height, texts: d.texts, filled: d.canvas.getContext('2d').getImageData(540, 700, 1, 1).data[3] };
+}, s);
+const isolated = n => '\u2066' + n + '\u2069';
+const scored = [{ name: 'Ayla', score: -50 }, ...seats.slice(1)];
+
 test('the share card is drawn without chips, stakes or amounts', async ({ page }) => {
   await guest(page);
-  const r = await page.evaluate(async s => {
-    const d = await Card.draw({ name: 'Ayla', avatar: [1, 1, 1, 0], seats: s, link: 'https://amerikano.pages.dev/r/ABCDEFGH' });
-    return { w: d.canvas.width, h: d.canvas.height, texts: d.texts, filled: d.canvas.getContext('2d').getImageData(540, 700, 1, 1).data[3] };
-  }, seats);
+  const r = await draw(page, scored);
   expect(r.w).toBe(1080);
   expect(r.h).toBe(1350);
   expect(r.filled).toBe(255);
-  expect(r.texts).toEqual(['Amerikano', 'Won a match', 'Ayla', 'Ayla', '41', 'Bora', '87', 'Cem', '90', 'Deniz', '144', 'https://amerikano.pages.dev/r/ABCDEFGH']);
+  expect(r.texts).toEqual(['Amerikano', 'Won a match', 'Ayla', 'Ayla', isolated(-50), 'Bora', isolated(87), 'Cem', isolated(90), 'Deniz', isolated(144), link]);
   expect(r.texts.join(' ')).not.toMatch(/chip|stake|pot/i);
+});
+
+test('the Turkish card has no digits except the scores and the link', async ({ page }) => {
+  await guest(page, 'tr');
+  const r = await draw(page, seats);
+  const scores = seats.map(s => isolated(s.score));
+  expect(r.texts.slice(0, 2)).toEqual(['Amerikano', 'Bir maç kazandı']);
+  expect(r.texts.filter(x => /\d/.test(x) && x !== link && !scores.includes(x))).toEqual([]);
+  expect(r.texts.join(' ')).not.toMatch(/çip|chip|bahis|kumar/i);
 });
 
 test('a won match offers the card, which is saved when the browser cannot share it', async ({ page }) => {

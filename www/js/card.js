@@ -93,7 +93,8 @@ var Card = (function () {
       const y = 870 + i * 82;
       const color = i === 0 ? '#F2CF63' : '#F6ECD2';
       say(s.name, 200, y, 46, color, 'sans', 'left', 560);
-      say(String(s.score), W - 200, y, 46, color, 'sans', 'right');
+      // isolated, so a negative score keeps its sign on the left in right-to-left text
+      say('\u2066' + s.score + '\u2069', W - 200, y, 46, color, 'sans', 'right');
     });
 
     if (info.link) say(info.link, cx, 1230, 40, '#F6ECD2', 'sans', 'center', W - 160);
