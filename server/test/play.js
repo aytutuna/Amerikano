@@ -10677,6 +10677,451 @@ async function p4goneSec() {
   console.log('p4gone: every phase 4 table is emptied for a deleted account and nothing is kept');
 }
 
+// ---- phase 5: rewarded ads ----
+
+// Google's verifier keys as AdMob serves them; each key added gets the next id
+function fakeAdmob() {
+  const f = { hits: 0, keys: [], next: 3335741209 };
+  f.add = () => {
+    const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const k = { id: f.next++, key: pair.privateKey, spki: pair.publicKey.export({ type: 'spki', format: 'der' }) };
+    f.keys.push(k);
+    return k;
+  };
+  f.server = fake('admob', port('ADMOB', 8799), (q, r) => {
+    f.hits++;
+    r.writeHead(200, { 'content-type': 'application/json' });
+    r.end(JSON.stringify({ keys: f.keys.map(k => ({ keyId: k.id, pem: '', base64: k.spki.toString('base64') })) }));
+  });
+  return f;
+}
+
+// the callback address AdMob calls after a watched ad, signed over everything before &signature=
+function adUrl(key, o) {
+  const q = 'ad_network=5450213213286189855&ad_unit=7&custom_data=' + o.nonce + '&reward_amount=1&reward_item=Chips&timestamp=' + Date.now() + '&transaction_id=' + o.tx + '&user_id=' + o.user;
+  return '/api/ad/ssv?' + q + '&signature=' + crypto.sign('sha256', Buffer.from(q), key.key).toString('base64url') + '&key_id=' + key.id;
+}
+
+async function adsSec(am) {
+  const setting = (k, v) => sql("UPDATE settings SET value = '" + v + "' WHERE key = '" + k + "'");
+  const ask = (acc, kind) => call('POST', '/api/ad/nonce', acc, { kind: kind || 'chips' });
+  const txn = () => 'tx-' + crypto.randomBytes(6).toString('hex');
+  // a nonce for the account and what the callback for it carries
+  const watch = async (acc, kind) => {
+    const r = await ask(acc, kind);
+    assert.strictEqual(r.status, 200, 'nonce ' + JSON.stringify(r.body));
+    return { nonce: r.body.nonce, user: acc.id, tx: txn() };
+  };
+  const paid = acc => sql("SELECT delta, ref FROM chip_log WHERE player = " + who(acc) + " AND reason = 'ad'");
+  const used = n => sql("SELECT used FROM ad_nonce WHERE nonce = '" + n + "'")[0].used;
+
+  assert.strictEqual(sql("SELECT value FROM settings WHERE key = 'ads'")[0].value, '0', 'the switch is off until the gate');
+  const a = await member();
+  const off = await ask(a);
+  assert.deepStrictEqual([off.status, off.body.error], [503, 'off']);
+  assert.strictEqual((await call('GET', '/api/ad', a)).body.on, false);
+  console.log('ads: no nonce while the switch is off');
+
+  setting('ads', 1);
+  setting('wheel', 1);
+  const g = await guest();
+  const gr = await ask(g);
+  assert.deepStrictEqual([gr.status, gr.body.error], [403, 'guest']);
+  const bn = await member();
+  sql('UPDATE players SET banned = 1 WHERE id = ' + who(bn));
+  const br = await ask(bn);
+  assert.deepStrictEqual([br.status, br.body.error], [403, 'banned']);
+  assert.strictEqual((await call('POST', '/api/ad/nonce', null, { kind: 'chips' })).status, 401);
+  assert.strictEqual((await ask(a, 'gold')).status, 400);
+  assert.strictEqual((await call('GET', '/api/ad/nonce', a)).status, 404);
+  console.log('ads: a guest, a banned account and a bad kind get no nonce');
+
+  const n0 = (await ask(a)).body;
+  assert.deepStrictEqual([n0.npa, n0.left, /^[0-9a-f]{32}$/.test(n0.nonce), n0.exp > Date.now() + 29 * 60000 && n0.exp <= Date.now() + 30 * 60000], [false, 4, true, true]);
+  const kid = await member();
+  sql("UPDATE players SET born = '2015-06-01' WHERE id = " + who(kid));
+  assert.strictEqual((await ask(kid)).body.npa, true, 'a minor by the date of birth');
+  const sig = await member();
+  sql("UPDATE players SET signal = 'minor' WHERE id = " + who(sig));
+  assert.strictEqual((await ask(sig)).body.npa, true, 'a minor by the store answer');
+  console.log('ads: the nonce says whether the ad must be non-personalised');
+
+  // a good callback pays 100 once
+  const k1 = am.add();
+  const c0 = { nonce: n0.nonce, user: a.id, tx: txn() };
+  const before = row(a).chips;
+  const first = await call('GET', adUrl(k1, c0));
+  assert.deepStrictEqual([first.status, first.body.ok], [200, true]);
+  assert.strictEqual(row(a).chips, before + 100);
+  assert.deepStrictEqual(paid(a), [{ delta: 100, ref: 'ad:' + c0.tx }]);
+  assert.strictEqual(used(n0.nonce), 1);
+  const replay = await call('GET', adUrl(k1, c0));
+  assert.deepStrictEqual([replay.status, row(a).chips, paid(a).length], [200, before + 100, 1], 'a repeat is answered and pays nothing');
+  const v = (await call('GET', '/api/ad', a)).body;
+  assert.deepStrictEqual([v.on, v.pay, v.chips, v.spin, v.got], [true, 100, { n: 1, cap: 5 }, { n: 0, cap: 1 }, true]);
+  accounted(a);
+  console.log('ads: a signed callback pays 100 chips once');
+
+  // what is refused: nothing is paid and the nonce stays unused
+  const c1 = await watch(a);
+  const hits = am.hits;
+  const rogue = { id: k1.id, key: crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey };
+  const good = adUrl(k1, c1);
+  const refused = [
+    ['a changed query', good.replace('reward_amount=1', 'reward_amount=9')],
+    ['a signature from another key', adUrl(rogue, c1)],
+    ['no signature', good.slice(0, good.indexOf('&signature='))],
+    ['a garbage signature', good.replace(/signature=[^&]*/, 'signature=AAAA')],
+    ['a key id nobody published', adUrl({ id: 42, key: k1.key }, c1)],
+    ['a user that is not the nonce owner', adUrl(k1, Object.assign({}, c1, { user: (await member()).id }))],
+    ['an unknown nonce', adUrl(k1, Object.assign({}, c1, { nonce: crypto.randomBytes(16).toString('hex') }))],
+    ['a nonce that is not a nonce', adUrl(k1, Object.assign({}, c1, { nonce: "x' OR 1=1" }))]
+  ];
+  for (const [what, u] of refused) assert.strictEqual((await call('GET', u)).status, 403, what);
+  assert.strictEqual(used(c1.nonce), 0);
+  assert.strictEqual(paid(a).length, 1);
+  assert(am.hits > hits, 'an id nobody has seen made the Worker ask for the keys again');
+  sql('UPDATE ad_nonce SET exp = 1 WHERE nonce = ' + "'" + c1.nonce + "'");
+  assert.strictEqual((await call('GET', adUrl(k1, c1))).status, 403, 'an expired nonce');
+  assert.deepStrictEqual([used(c1.nonce), paid(a).length], [0, 1]);
+  console.log('ads: a bad signature, user, nonce or key id pays nothing');
+
+  // a key added later is found by one more fetch, and the keys are kept in between
+  const k2 = am.add();
+  const c2 = await watch(a);
+  const h0 = am.hits;
+  assert.strictEqual((await call('GET', adUrl(k2, c2))).status, 200);
+  assert.strictEqual(am.hits, h0 + 1, 'one fetch for the new key id');
+  const c3 = await watch(a);
+  const c4 = await watch(a);
+  assert.strictEqual((await call('GET', adUrl(k1, c3))).status, 200);
+  assert.strictEqual((await call('GET', adUrl(k2, c4))).status, 200);
+  assert.strictEqual(am.hits, h0 + 1, 'known keys are not fetched again');
+  assert.strictEqual(paid(a).length, 4);
+  console.log('ads: a new key id refetches the list once');
+
+  // the same store transaction on another nonce pays nothing
+  const dup = await watch(a);
+  const dupTx = Object.assign({}, dup, { tx: c3.tx });
+  const chipsNow = row(a).chips;
+  assert.strictEqual((await call('GET', adUrl(k1, dupTx))).status, 200);
+  assert.deepStrictEqual([row(a).chips, used(dup.nonce)], [chipsNow, 0], 'the transaction id pays once');
+  console.log('ads: one transaction id pays once');
+
+  // five a day: nonces asked for before any is used all come, the callbacks past the cap are answered and pay nothing
+  const b = await member();
+  const many = [];
+  for (let i = 0; i < 6; i++) many.push(await watch(b));
+  const base = row(b).chips;
+  for (const c of many) assert.strictEqual((await call('GET', adUrl(k1, c))).status, 200);
+  assert.deepStrictEqual([row(b).chips, paid(b).length], [base + 500, 5], 'the sixth callback pays nothing');
+  assert.deepStrictEqual(many.map(c => used(c.nonce)), [1, 1, 1, 1, 1, 0]);
+  const capped = await ask(b);
+  assert.deepStrictEqual([capped.status, capped.body.error], [409, 'cap']);
+  const spun = await ask(b, 'spin');
+  assert.strictEqual(spun.status, 200, 'the spin has its own count');
+  const vb = (await call('GET', '/api/ad', b)).body;
+  assert.deepStrictEqual([vb.chips, vb.spin], [{ n: 5, cap: 5 }, { n: 0, cap: 1 }]);
+  accounted(b);
+  console.log('ads: five chip ads a day');
+
+  // the callback can come after the app has stopped looking, and after the switch went off
+  const l = await member();
+  const late = await watch(l);
+  assert.strictEqual((await call('GET', '/api/ad?nonce=' + late.nonce, l)).body.got, false);
+  setting('ads', 0);
+  assert.strictEqual((await ask(l)).status, 503);
+  assert.strictEqual((await call('GET', '/api/ad', l)).body.on, false);
+  assert.strictEqual((await call('GET', adUrl(k1, late))).status, 200);
+  const lv = (await call('GET', '/api/ad?nonce=' + late.nonce, l)).body;
+  assert.deepStrictEqual([lv.got, paid(l).length], [true, 1], 'a nonce already given still pays');
+  assert.strictEqual((await call('GET', '/api/ad?nonce=' + late.nonce, a)).body.got, false, 'and is only seen by its owner');
+  setting('ads', 1);
+  console.log('ads: a late callback pays, also with the switch off');
+
+  // the extra wheel spin
+  const s = await member();
+  const sp = await watch(s, 'spin');
+  assert.strictEqual((await call('POST', '/api/wheel/spin', s, { src: 'ad' })).body.error, 'noad');
+  assert.strictEqual((await call('GET', adUrl(k1, sp))).status, 200);
+  assert.strictEqual((await call('GET', adUrl(k1, Object.assign({}, sp, { tx: txn() })))).status, 200);
+  const day = Math.floor(Date.now() / DAY);
+  assert.deepStrictEqual(sql('SELECT day, used FROM wheel_ad WHERE player = ' + who(s)), [{ day: day, used: 0 }]);
+  assert.strictEqual(paid(s).length, 0, 'a spin pays no chips');
+  const cap2 = await ask(s, 'spin');
+  assert.deepStrictEqual([cap2.status, cap2.body.error], [409, 'cap']);
+  const turn = await call('POST', '/api/wheel/spin', s, { src: 'ad' });
+  assert.deepStrictEqual([turn.status, turn.body.src], [200, 'ad']);
+  assert.strictEqual(sql('SELECT used FROM wheel_ad WHERE player = ' + who(s))[0].used, 1);
+  accounted(s);
+  console.log('ads: the extra spin opens once a day and the wheel takes it');
+
+  // a debt takes the chips first; Washington State is paid as free chips are
+  const d = await member();
+  sql('UPDATE players SET chips = 0, debt = 250 WHERE id = ' + who(d));
+  assert.strictEqual((await call('GET', adUrl(k1, await watch(d)))).status, 200);
+  assert.deepStrictEqual([row(d).chips, row(d).debt], [0, 150]);
+  const w = await member();
+  sql("UPDATE players SET country = 'US', state = 'US-WA' WHERE id = " + who(w));
+  const wb = row(w).chips;
+  assert.strictEqual((await call('GET', adUrl(k1, await watch(w)))).status, 200);
+  assert.strictEqual(row(w).chips, wb + 100);
+  accounted(w);
+  console.log('ads: a debt is repaid first and Washington State is paid');
+
+  setting('ads', 0);
+}
+
+// ---- phase 5: invites ----
+
+async function referralSec() {
+  const good = signer('google').key;
+  const kid = signer('google').kid;
+  const jwk = Object.assign(good.publicKey.export({ format: 'jwk' }), { kid: kid, alg: 'RS256', use: 'sig' });
+  const stub = fake('google', port('GOOGLE', 8795), (q, r) => r.end(JSON.stringify({ keys: q.url === '/oauth2/v3/certs' ? [jwk] : [] })));
+  await stub.listening$;
+  const cred = async s => {
+    const sub = s || '1' + crypto.randomBytes(8).toString('hex');
+    const n = (await call('POST', '/api/google/nonce')).body.nonce;
+    const head = b64u(JSON.stringify({ alg: 'RS256', kid: kid })) + '.' + b64u(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'web.apps.googleusercontent.com', exp: Math.floor(Date.now() / 1000) + 600, sub: sub, nonce: crypto.createHash('sha256').update(n).digest('hex') }));
+    return { token: head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), good.privateKey).toString('base64url'), nonce: n, sub: sub };
+  };
+  // a new account by Google sign-in; more is the invite code and install id, addr the address the call comes from
+  const signup = async (more, addr, c) => {
+    c = c || await cred();
+    const r = await call('POST', '/api/google', null, Object.assign({ token: c.token, nonce: c.nonce, born: BORN }, more), undefined, addr ? { 'X-Addr': addr } : undefined);
+    assert.strictEqual(r.status, 200, 'signup ' + JSON.stringify(r.body));
+    return Object.assign(r.body, { auth: r.body.id + '.' + r.body.secret, sub: c.sub });
+  };
+  // an account that already has an identity and has been seen from this install and address
+  const inviter = async (inst, addr) => {
+    const r = await call('POST', '/api/guest', null, { born: BORN, inst: inst }, undefined, { 'X-Test-Signed': '1', 'X-Addr': addr });
+    assert.strictEqual(r.status, 200);
+    return Object.assign(r.body, { auth: r.body.id + '.' + r.body.secret });
+  };
+  const codeOf = async acc => (await call('GET', '/api/invite', acc)).body.code;
+  const inst = () => 'inst-' + crypto.randomBytes(8).toString('hex');
+  const refOf = id => sql("SELECT inviter, state, paid_at, out_paid FROM referral WHERE invitee = '" + id + "'");
+  const T = Math.floor(Date.now() / 3600000) * 3600000 + 120000;
+  const ready = (acc, m, d) => sql('UPDATE players SET pub_matches = ' + (m === undefined ? 10 : m) + ', play_days = ' + (d === undefined ? 3 : d) + ' WHERE id = ' + who(acc));
+  const refs = acc => sql("SELECT delta, ref FROM chip_log WHERE player = " + who(acc) + " AND reason = 'referral' ORDER BY ref");
+
+  // the link: signed in adults only, made once, 8 letters and digits without look-alikes
+  const g = await guest();
+  const gr = await call('GET', '/api/invite', g);
+  assert.deepStrictEqual([gr.status, gr.body.error], [403, 'guest']);
+  const minor = await member();
+  sql("UPDATE players SET born = '2015-06-01' WHERE id = " + who(minor));
+  const mr = await call('GET', '/api/invite', minor);
+  assert.deepStrictEqual([mr.status, mr.body.error], [403, 'minor']);
+  assert.strictEqual((await call('GET', '/api/invite')).status, 401);
+  const A = await inviter(inst(), '10.5.1.10');
+  const first = (await call('GET', '/api/invite', A)).body;
+  assert(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/.test(first.code), first.code);
+  assert.deepStrictEqual([first.link, first.paid, first.open, first.cap, first.frame], ['https://amerikano.pages.dev/r/' + first.code, 0, 0, 5, 3]);
+  assert.strictEqual(await codeOf(A), first.code, 'the same code every time');
+  assert.notStrictEqual(await codeOf(await member()), first.code);
+  console.log('invite: the link is made on the first request, for signed-in adults');
+
+  // a new Google identity with the code records the pair, makes the two friends and leaves traces without the address
+  const i1 = inst();
+  const X = await signup({ ref: first.code, inst: i1 }, '10.6.1.5');
+  assert.deepStrictEqual(refOf(X.id), [{ inviter: A.id, state: 'open', paid_at: null, out_paid: 0 }]);
+  assert.deepStrictEqual(sql("SELECT state FROM friends WHERE (a = '" + A.id + "' AND b = '" + X.id + "') OR (a = '" + X.id + "' AND b = '" + A.id + "')"), [{ state: 'friend' }]);
+  assert.strictEqual((await call('GET', '/api/invite', A)).body.open, 1);
+  const traces = sql("SELECT inst, net FROM sign_trace WHERE player = '" + X.id + "'");
+  assert.deepStrictEqual([traces.length, traces[0].inst, /^[0-9a-f]{32}$/.test(traces[0].net)], [1, i1, true]);
+  assert(!JSON.stringify(sql('SELECT * FROM sign_trace')).includes('10.6.1'), 'no address is stored');
+  console.log('invite: a claim records the pair, makes friends and stores no address');
+
+  // codes that cannot count record nothing
+  const none = async (more, what) => {
+    const x = await signup(more);
+    assert.deepStrictEqual(refOf(x.id), [], what);
+    return x;
+  };
+  await none({ ref: 'ZZZZZZZZ' }, 'an unknown code');
+  await none({ ref: 'abc' }, 'a code of the wrong shape');
+  await none({ ref: 12345678 }, 'a code that is not text');
+  const banned = await inviter(inst(), '10.5.2.1');
+  const bcode = await codeOf(banned);
+  sql('UPDATE players SET banned = 1 WHERE id = ' + who(banned));
+  await none({ ref: bcode }, 'a banned inviter');
+  const young = await inviter(inst(), '10.5.3.1');
+  const ycode = await codeOf(young);
+  sql("UPDATE players SET born = '2015-06-01' WHERE id = " + who(young));
+  await none({ ref: ycode }, 'a minor inviter');
+  // an account that signs in again with a code is not new, and neither is an identity that was used before, even by a deleted account
+  const c0 = await cred();
+  const early = await signup({}, undefined, c0);
+  const c0b = await cred(c0.sub);
+  const next = await call('POST', '/api/google', null, { token: c0b.token, nonce: c0b.nonce, born: BORN, ref: first.code });
+  assert.deepStrictEqual([next.status, next.body.id, refOf(early.id)], [200, early.id, []]);
+  const gone = await signup({});
+  assert.strictEqual((await call('DELETE', '/api/me', gone)).status, 200);
+  const reborn = await signup({ ref: first.code }, undefined, await cred(gone.sub));
+  assert.notStrictEqual(reborn.id, gone.id);
+  assert.deepStrictEqual(refOf(reborn.id), [], 'an identity that was linked before');
+  console.log('invite: codes that cannot count record nothing');
+
+  // linking an identity to a guest counts, linking a second one to an account that has one does not
+  const gu = await guest();
+  const lc = await cred();
+  const lk = await call('POST', '/api/google/link', gu, { token: lc.token, nonce: lc.nonce, ref: first.code });
+  assert.strictEqual(lk.status, 200, JSON.stringify(lk.body));
+  assert.deepStrictEqual(refOf(gu.id).map(r => [r.inviter, r.state]), [[A.id, 'open']]);
+  const mem = await member();
+  const mc = await cred();
+  assert.strictEqual((await call('POST', '/api/google/link', mem, { token: mc.token, nonce: mc.nonce, ref: first.code })).status, 200);
+  assert.deepStrictEqual(refOf(mem.id), [], 'an account with an identity already');
+  console.log('invite: a guest that links an identity claims, an account that has one does not');
+
+  // the same install or the same network as the inviter in the last 30 days is recorded and never paid
+  const iA = inst();
+  const B = await inviter(iA, '10.7.1.5');
+  const bc = await codeOf(B);
+  const sameInst = await signup({ ref: bc, inst: iA }, '10.9.9.1');
+  const sameNet = await signup({ ref: bc, inst: inst() }, '10.7.1.200');
+  const other = await signup({ ref: bc, inst: inst() }, '10.7.2.5');
+  assert.deepStrictEqual([sameInst, sameNet, other].map(x => refOf(x.id)[0].state), ['same', 'same', 'open']);
+  const V = await inviter(inst(), '2001:db8:aa:1::1');
+  const vc = await codeOf(V);
+  const v6same = await signup({ ref: vc }, '2001:db8:aa:2::9');
+  const v6other = await signup({ ref: vc }, '2001:db8:ab::9');
+  assert.deepStrictEqual([v6same, v6other].map(x => refOf(x.id)[0].state), ['same', 'open'], 'the first 48 bits of an IPv6 address');
+  assert.strictEqual(sql("SELECT count(*) AS n FROM friends WHERE state = 'friend' AND a = '" + B.id + "' AND b = '" + sameInst.id + "'")[0].n, 1, 'friends all the same');
+  assert.strictEqual((await call('GET', '/api/invite', B)).body.open, 1, 'a same-network pair is not counted');
+  const W = await inviter(inst(), '10.8.1.1');
+  const wc = await codeOf(W);
+  sql('UPDATE sign_trace SET at = ' + (Date.now() - 31 * DAY) + " WHERE player = '" + W.id + "'");
+  const stale = await signup({ ref: wc }, '10.8.1.9');
+  assert.strictEqual(refOf(stale.id)[0].state, 'open', 'a trace older than 30 days does not count');
+  console.log('invite: the same install or network is recorded as same');
+
+  // paid by the hourly run once the invitee has 10 matches on 3 days
+  await tick(T);
+  assert.strictEqual(refOf(X.id)[0].state, 'open');
+  ready(X, 9, 5);
+  await tick(T);
+  ready(X, 10, 2);
+  await tick(T);
+  assert.deepStrictEqual([refOf(X.id)[0].state, refs(X), refs(A)], ['open', [], []], '9 matches or 2 days is not enough');
+  ready(X, 10, 3);
+  const xb = row(X).chips;
+  const ab = row(A).chips;
+  await tick(T);
+  assert.deepStrictEqual(refOf(X.id), [{ inviter: A.id, state: 'paid', paid_at: T, out_paid: 1 }]);
+  assert.deepStrictEqual([refs(X), refs(A)], [[{ delta: 1000, ref: 'ref:' + X.id + ':in' }], [{ delta: 1000, ref: 'ref:' + X.id + ':out' }]]);
+  assert.deepStrictEqual([row(X).chips - xb, row(A).chips - ab], [1000, 1000]);
+  await tick(T + 3600000);
+  assert.deepStrictEqual([refs(X).length, refs(A).length], [1, 1], 'paid once');
+  const inv = (await call('GET', '/api/invite', A)).body;
+  assert.deepStrictEqual([inv.paid, inv.open], [1, 1], 'the guest that linked later is still waiting');
+  accounted(X);
+  accounted(A);
+  console.log('invite: 1,000 chips each after 10 matches on 3 days, once');
+
+  // a 'same' pair is never paid; a minor invitee is paid; a banned inviter is not
+  ready(sameInst);
+  ready(sameNet);
+  const mn = await signup({ ref: await codeOf(await inviter(inst(), '10.8.2.1')) });
+  sql("UPDATE players SET born = '2015-06-01' WHERE id = " + who(mn));
+  ready(mn);
+  const bi = await inviter(inst(), '10.8.3.1');
+  const bv = await signup({ ref: await codeOf(bi) });
+  ready(bv);
+  sql('UPDATE players SET banned = 1 WHERE id = ' + who(bi));
+  await tick(T);
+  assert.deepStrictEqual([refs(sameInst), refs(sameNet), refOf(sameInst.id)[0].state], [[], [], 'same']);
+  assert.deepStrictEqual([refs(mn).length, refOf(mn.id)[0].out_paid], [1, 1], 'a minor can be invited');
+  assert.deepStrictEqual([refs(bv).length, refOf(bv.id)[0].out_paid, refs(bi)], [1, 0, []], 'the invitee is paid, a banned inviter is not');
+  console.log('invite: same is never paid, a minor is paid, a banned inviter is not');
+
+  // the cap: five paid invites an inviter, the rest of the invitees are still paid
+  const invite = async (acc, state, at) => {
+    const x = await member();
+    sql("INSERT INTO referral (invitee, inviter, at, state) VALUES ('" + x.id + "', '" + acc.id + "', " + (at || Date.now()) + ", '" + (state || 'open') + "')");
+    ready(x);
+    return x;
+  };
+  const C = await member();
+  const mine = [];
+  for (let i = 0; i < 7; i++) mine.push(await invite(C));
+  const odd = await invite(C, 'same');
+  const cb = row(C).chips;
+  await tick(T);
+  assert.deepStrictEqual(mine.map(x => refOf(x.id)[0].state), Array(7).fill('paid'));
+  assert.deepStrictEqual([mine.filter(x => refs(x).length === 1).length, sql("SELECT count(*) AS n FROM chip_log WHERE player = '" + C.id + "' AND reason = 'referral'")[0].n, row(C).chips - cb], [7, 5, 5000]);
+  assert.deepStrictEqual([refOf(odd.id)[0].state, refs(odd)], ['same', []]);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM referral WHERE inviter = '" + C.id + "' AND out_paid = 1")[0].n, 5);
+  accounted(C);
+  console.log('invite: at most 5 paid invites an inviter');
+
+  // the frame at 3 paid invites, never sold
+  assert.strictEqual(sql("SELECT count(*) AS n FROM owned WHERE player = '" + C.id + "' AND item = 'frame-ref'")[0].n, 1);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM owned WHERE player = '" + A.id + "' AND item = 'frame-ref'")[0].n, 0, 'one paid invite is not enough');
+  const E = await member();
+  await invite(E);
+  await invite(E);
+  await tick(T);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM owned WHERE player = '" + E.id + "' AND item = 'frame-ref'")[0].n, 0, 'two');
+  await invite(E);
+  await tick(T);
+  assert.strictEqual(sql("SELECT count(*) AS n FROM owned WHERE player = '" + E.id + "' AND item = 'frame-ref'")[0].n, 1, 'three');
+  assert((await call('GET', '/api/shop', E)).body.owned.includes('frame-ref'));
+  const sold = await call('POST', '/api/shop/buy', await member(), { item: 'frame-ref' });
+  assert.deepStrictEqual([sold.status, sold.body.error], [403, 'pass']);
+  console.log('invite: the frame comes with the third paid invite and is not for sale');
+
+  // an invited account earns from its own invites only 30 days after its own claim
+  const F = await member();
+  sql("INSERT INTO referral (invitee, inviter, at, state) VALUES ('" + F.id + "', '" + A.id + "', " + Date.now() + ", 'open')");
+  const fx = await invite(F);
+  const fb = row(F).chips;
+  await tick(T);
+  assert.deepStrictEqual([refs(fx).length, refs(F), row(F).chips - fb, refOf(fx.id)[0].out_paid], [1, [], 0, 0], 'the invitee is paid, the share waits');
+  sql('UPDATE referral SET at = ' + (Date.now() - 31 * DAY) + " WHERE invitee = '" + F.id + "'");
+  await tick(T);
+  assert.deepStrictEqual([refs(F), refOf(fx.id)[0].out_paid, row(F).chips - fb], [[{ delta: 1000, ref: 'ref:' + fx.id + ':out' }], 1, 1000]);
+  accounted(F);
+  console.log('invite: an invited account waits 30 days for its own share');
+
+  // old traces go with the 03:00 run
+  const old = Date.now() - 31 * DAY;
+  sql("INSERT INTO sign_trace (player, inst, net, at) VALUES ('old-p5', 'old-inst-00001', NULL, " + old + "), ('new-p5', 'new-inst-00001', NULL, " + Date.now() + ')');
+  await tick(Math.floor(Date.now() / DAY) * DAY + 3 * 3600000 + 5 * 60000);
+  assert.deepStrictEqual(sql("SELECT player FROM sign_trace WHERE player IN ('old-p5', 'new-p5')"), [{ player: 'new-p5' }]);
+  sql("DELETE FROM sign_trace WHERE player = 'new-p5'");
+  console.log('invite: traces are kept 30 days');
+  stub.close();
+}
+
+// deleting an account takes the rows of ads and invites with it, and a ban keeps only what it kept before
+async function p5goneSec() {
+  const mk = async ban => {
+    const acc = await member();
+    const other = await member();
+    sql("INSERT INTO ad_nonce (nonce, player, kind, day, exp, used, tx, at) VALUES ('" + crypto.randomBytes(16).toString('hex') + "', '" + acc.id + "', 'chips', 5, 1, 1, 'gone-" + acc.id + "', 1)");
+    sql("INSERT INTO sign_trace (player, inst, net, at) VALUES ('" + acc.id + "', 'gone-inst-0001', NULL, 1)");
+    sql("INSERT INTO referral (invitee, inviter, at, state) VALUES ('" + acc.id + "', '" + other.id + "', 1, 'open')");
+    sql("INSERT INTO referral (invitee, inviter, at, state) VALUES ('" + other.id + "', '" + acc.id + "', 1, 'paid')");
+    await call('GET', '/api/invite', acc);
+    if (ban) sql("UPDATE players SET banned = 1, google = 'g-p5-" + acc.id + "' WHERE id = " + who(acc));
+    return acc;
+  };
+  const left = acc => ['ad_nonce', 'sign_trace'].map(t => sql('SELECT count(*) AS n FROM ' + t + ' WHERE player = ' + who(acc))[0].n)
+    .concat(sql('SELECT count(*) AS n FROM referral WHERE inviter = ' + who(acc) + ' OR invitee = ' + who(acc))[0].n);
+  for (const ban of [false, true]) {
+    const acc = await mk(ban);
+    assert.deepStrictEqual(left(acc), [1, 1, 2]);
+    assert.strictEqual((await call('DELETE', '/api/me', acc)).status, 200);
+    assert.deepStrictEqual(left(acc), [0, 0, 0], ban ? 'a ban keeps none of it' : 'nothing is left');
+    assert.strictEqual(sql('SELECT count(*) AS n FROM players WHERE id = ' + who(acc))[0].n, 0);
+    assert.strictEqual(sql('SELECT count(*) AS n FROM chip_log WHERE player = ' + who(acc))[0].n > 0, ban, ban ? 'the chip log stays' : 'the chip log goes');
+  }
+  console.log('p5gone: ads and invites go with the account, a ban keeps the chip log only');
+}
+
 const sec = async (name, fn) => {
   names.add(name);
   if (only.length && !only.includes(name)) return;
@@ -10823,6 +11268,12 @@ process.on('unhandledRejection', e => {
   await sec('monthly', () => monthlySec());
   await sec('p4admin', () => p4adminSec());
   await sec('p4gone', () => p4goneSec());
+  const am = fakeAdmob();
+  await am.server.listening$;
+  await sec('ads', () => adsSec(am));
+  am.server.close();
+  await sec('referral', () => referralSec());
+  await sec('p5gone', () => p5goneSec());
   // every balance the server moved is in the log; only the ones a test wrote by hand are left out
   if (!raw.has('*')) {
     const off = sql('SELECT id, chips - debt AS bal, (SELECT coalesce(sum(delta), 0) FROM chip_log WHERE player = players.id) AS logged FROM players')
