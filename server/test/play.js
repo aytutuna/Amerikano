@@ -10800,6 +10800,7 @@ async function adsSec(am) {
   assert.deepStrictEqual([used(c1.nonce), paid(a).length], [1, 3], 'after 3 hours');
   const c3 = await watch(a);
   const c4 = await watch(a);
+  const dup = await watch(a);
   assert.strictEqual((await call('GET', adUrl(k1, c3))).status, 200);
   assert.strictEqual((await call('GET', adUrl(k2, c4))).status, 200);
   assert.strictEqual(am.hits, h0 + 1, 'known keys are not fetched again');
@@ -10807,7 +10808,6 @@ async function adsSec(am) {
   console.log('ads: late callbacks and new key ids');
 
   // the same store transaction on another nonce pays nothing
-  const dup = await watch(a);
   const dupTx = Object.assign({}, dup, { tx: c3.tx });
   const chipsNow = row(a).chips;
   assert.strictEqual((await call('GET', adUrl(k1, dupTx))).status, 200);
