@@ -122,7 +122,9 @@ function sql(q) {
 // extra is for headers only the dev server honours: X-Addr is the address a limit counts, X-Hello how long a silent socket may stay
 function client(path, origin, extra) {
   const c = { handlers: [], log: [], errors: [], seen: 0, recent: [] };
-  c.ws = new WebSocket(base + path, { headers: Object.assign(origin ? { Origin: origin } : {}, extra) });
+  // a table socket gets a long hello window: the test pace gives it under a second, which a run blocked in sql() misses
+  const hello = path === '/ws/hub' ? {} : { 'X-Hello': '15000' };
+  c.ws = new WebSocket(base + path, { headers: Object.assign(hello, origin ? { Origin: origin } : {}, extra) });
   c.ready = new Promise((res, rej) => {
     c.ws.on('open', res);
     c.ws.on('unexpected-response', (q, r) => rej(new Error('http ' + r.statusCode)));
@@ -595,7 +597,8 @@ async function busy() {
 
   const a = await hub(acc);
   const s = a.next(m => m.t === 'seated');
-  a.send({ t: 'quick', stake: 100 });
+  // a stretched window keeps the table from starting, and holding the stake, before the second ask on a loaded machine
+  a.send({ t: 'quick', stake: 100, scale: 10 });
   const r = seated(await s);
   await r.next(m => m.t === 'room');
   const again = a.next(m => m.t === 'error');
@@ -6508,7 +6511,8 @@ async function limits() {
   console.log('limits: signed-in sockets per address are capped');
 
   // at a table: a socket that never joins is closed, even where no table exists; a room takes 8 of them
-  const lost = client('/ws/' + unknownCode(), null, { 'X-Addr': addr() });
+  // an empty X-Hello leaves the room its own short window
+  const lost = client('/ws/' + unknownCode(), null, { 'X-Addr': addr(), 'X-Hello': '' });
   await lost.ready;
   await gone(lost, 4000);
   const code = unknownCode();
@@ -7162,6 +7166,9 @@ async function fee() {
   const sa = ha.next(m => m.t === 'state');
   ha.send({ t: 'start' });
   const first = await sa;
+  // chips spent mid-match (gifts, say) do not matter: what was held pays the loss, so the payout lands in full.
+  // Emptied first, since each sql() call below blocks the players and a loaded machine can let the match end meanwhile
+  sql('UPDATE players SET chips = 0 WHERE id = ' + who(a));
   assert.deepStrictEqual([first.stake, first.fee, first.hold], [100, 5, 220]);
   const match = matchOf(ja.code);
   for (const acc of [a, b]) {
@@ -7169,8 +7176,6 @@ async function fee() {
   }
   const bots = first.players.filter(p => personaIds([p.pid]) === 1);
   assert.deepStrictEqual(bots.map(p => p.bank), [100000 - 225], 'the computer player pays the same');
-  // chips spent mid-match (gifts, say) do not matter: what was held pays the loss, so the payout lands in full
-  sql('UPDATE players SET chips = 0 WHERE id = ' + who(a));
   await within(Promise.all(fins), 120000, 'match end');
   await sleep(800);
   const rows = seatsOf(ja.code);
