@@ -45,11 +45,8 @@ async function invite(env, p, request) {
   if (await minor(db, p)) return fail('minor', 403);
   await touch(env, request, p.id);
   const code = await codeOf(db, p);
-  const [paid, open] = await Promise.all([
-    db.prepare('SELECT count(*) AS n FROM referral WHERE inviter = ? AND out_paid = 1').bind(p.id).first(),
-    db.prepare("SELECT count(*) AS n FROM referral WHERE inviter = ? AND (state = 'open' OR out_paid = 0 AND state = 'paid')").bind(p.id).first()
-  ]);
-  return json({ code: code, link: LINK + code, paid: paid.n, open: open.n, cap: CAP, frame: FRAME });
+  const open = await db.prepare("SELECT count(*) AS n FROM referral WHERE inviter = ? AND (state = 'open' OR out_paid = 0 AND state = 'paid')").bind(p.id).first();
+  return json({ code: code, link: LINK + code, paid: p.ref_paid, open: open.n, cap: CAP, frame: FRAME });
 }
 
 // the address a sign-in came from, cut to its first 24 bits (IPv4) or 48 (IPv6) and keyed, so the stored value cannot be looked up from an address
@@ -105,12 +102,13 @@ export async function referrals(env, now) {
     const mark = db.prepare("UPDATE referral SET state = 'paid', paid_at = ?1 WHERE invitee = ?2 AND state = 'open'").bind(now, r.invitee);
     await credit(db, r.invitee, PAY, 'referral', 'ref:' + r.invitee + ':in', { set: {}, where: 'changes() > 0', args: [], pre: [mark] });
   }
-  const owed = await db.prepare("SELECT r.invitee, r.inviter FROM referral r JOIN players q ON q.id = r.inviter WHERE r.state = 'paid' AND r.out_paid = 0 AND q.banned = 0 AND NOT EXISTS (SELECT 1 FROM referral own WHERE own.invitee = r.inviter AND own.at > ?1) ORDER BY r.paid_at LIMIT 100").bind(now - WAIT).all();
+  const owed = await db.prepare("SELECT r.invitee, r.inviter FROM referral r JOIN players q ON q.id = r.inviter WHERE r.state = 'paid' AND r.out_paid = 0 AND q.banned = 0 AND q.ref_paid < ?2 AND NOT EXISTS (SELECT 1 FROM referral own WHERE own.invitee = r.inviter AND own.at > ?1) ORDER BY r.paid_at LIMIT 100").bind(now - WAIT, CAP).all();
   for (const r of owed.results) {
-    const mark = db.prepare('UPDATE referral SET out_paid = 1 WHERE invitee = ?1 AND out_paid = 0 AND (SELECT count(*) FROM referral WHERE inviter = ?2 AND out_paid = 1) < ?3').bind(r.invitee, r.inviter, CAP);
-    await credit(db, r.inviter, PAY, 'referral', 'ref:' + r.invitee + ':out', { set: {}, where: 'changes() > 0', args: [], pre: [mark] });
+    const mark = db.prepare('UPDATE referral SET out_paid = 1 WHERE invitee = ?1 AND out_paid = 0 AND (SELECT ref_paid FROM players WHERE id = ?2) < ?3').bind(r.invitee, r.inviter, CAP);
+    const count = db.prepare('UPDATE players SET ref_paid = ref_paid + 1 WHERE id = ?1 AND changes() > 0').bind(r.inviter);
+    await credit(db, r.inviter, PAY, 'referral', 'ref:' + r.invitee + ':out', { set: {}, where: 'changes() > 0', args: [], pre: [mark], also: [count] });
   }
-  await db.prepare("INSERT OR IGNORE INTO owned (player, item, at) SELECT inviter, 'frame-ref', ?1 FROM referral WHERE out_paid = 1 GROUP BY inviter HAVING count(*) >= ?2").bind(now, FRAME).run();
+  await db.prepare("INSERT OR IGNORE INTO owned (player, item, at) SELECT id, 'frame-ref', ?1 FROM players WHERE ref_paid >= ?2 AND banned = 0").bind(now, FRAME).run();
 }
 
 export async function ref(request, env) {

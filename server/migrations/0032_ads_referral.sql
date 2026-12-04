@@ -12,6 +12,9 @@ CREATE INDEX ad_nonce_player ON ad_nonce (player, day, kind);
 
 ALTER TABLE players ADD COLUMN invite TEXT;
 CREATE UNIQUE INDEX players_invite ON players (invite);
+-- invites that paid their inviter; a deleted invitee leaves it standing, so the cap cannot be reopened
+ALTER TABLE players ADD COLUMN ref_paid INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX players_ref ON players (ref_paid) WHERE ref_paid > 0;
 
 CREATE TABLE referral (
   invitee TEXT PRIMARY KEY,

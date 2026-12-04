@@ -11070,6 +11070,13 @@ async function referralSec() {
   assert.deepStrictEqual([refOf(odd.id)[0].state, refs(odd)], ['same', []]);
   assert.strictEqual(sql("SELECT count(*) AS n FROM referral WHERE inviter = '" + C.id + "' AND out_paid = 1")[0].n, 5);
   accounted(C);
+  assert.strictEqual(row(C).ref_paid, 5);
+  // an invitee that deletes its account does not open a place
+  assert.strictEqual((await call('DELETE', '/api/me', mine[0])).status, 200);
+  const sixth = await invite(C);
+  const cb2 = row(C).chips;
+  await tick(T);
+  assert.deepStrictEqual([refs(sixth).length, row(C).chips - cb2, row(C).ref_paid], [1, 0, 5], 'the sixth is paid and its inviter is not');
   console.log('invite: at most 5 paid invites an inviter');
 
   // the frame at 3 paid invites, never sold
