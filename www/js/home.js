@@ -948,6 +948,7 @@ var UI = (function () {
       }
       if (offer) ap.appendChild(node('p', 'note', t('pf.appleNote')));
       if (ap.firstChild) left.appendChild(ap);
+      left.appendChild(Invite.section());
 
       const del = node('div', 'danger');
       if (!sure) {

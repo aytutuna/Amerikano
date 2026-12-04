@@ -1,20 +1,32 @@
 var Account = (function () {
   const KEY = 'amerikano.account';
   const ME = 'amerikano.me';
+  const INST = 'amerikano.inst';
+  const REF = 'amerikano.ref';
   // the apps keep the key in the system's own store; the web keeps it in localStorage
   const pref = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
   let acc = pref() ? null : load(KEY);
   let me = pref() ? null : profile(load(ME));
   let loaded = !pref();
+  // the random install id the invite rules count devices by, and the invite code kept until the first sign-in
+  let inst = pref() ? null : fresh(load(INST));
+  let ref = pref() ? null : load(REF);
   let making = null;
 
   function load(k) {
     try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; }
   }
 
+  if (!pref()) local(INST, inst);
+
   // a profile kept from a reply that was cut off is not one, and drawing it would stop the start
   function profile(p) {
     return p && Array.isArray(p.avatar) ? p : null;
+  }
+
+  function fresh(v) {
+    if (typeof v === 'string' && /^[\w-]{8,64}$/.test(v)) return v;
+    return Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
   }
 
   function local(k, v) {
@@ -35,6 +47,9 @@ var Account = (function () {
     try {
       acc = await got(KEY);
       me = profile(await got(ME));
+      inst = fresh(await got(INST));
+      p.set({ key: INST, value: JSON.stringify(inst) });
+      ref = await got(REF);
       const old = load(KEY);
       if (!acc && old) {
         const oldMe = profile(load(ME));
@@ -48,6 +63,7 @@ var Account = (function () {
     } catch (e) {
       acc = acc || load(KEY);
       me = me || profile(load(ME));
+      inst = inst || fresh(load(INST));
     }
     loaded = true;
   })();
@@ -74,6 +90,8 @@ var Account = (function () {
     if (body) h['Content-Type'] = 'application/json';
     if (as) h.Authorization = 'Bearer ' + as.id + '.' + as.secret;
     else if (acc && path !== '/api/guest' && path !== '/api/apple' && path !== '/api/google') h.Authorization = 'Bearer ' + acc.id + '.' + acc.secret;
+    // the app's calls carry the install id, which the browser's cross-origin rules would turn into a preflight on the web
+    if (inst && pref()) h['X-Inst'] = inst;
     const sent = as ? null : acc;
     const r = await fetch(base() + path, { method: method, headers: h, body: body && JSON.stringify(body) });
     const d = await r.json().catch(() => null);
@@ -105,6 +123,12 @@ var Account = (function () {
     return p;
   }
 
+  // the code of an invite link, kept until an account signs in with it; the first one is kept
+  function setRef(code) {
+    ref = code;
+    keep(REF, code);
+  }
+
   const A = {};
 
   A.ready = ready;
@@ -116,6 +140,8 @@ var Account = (function () {
   A.signed = p => !!(p && (p.apple || p.google));
   A.id = () => acc && acc.id;
   A.call = call;
+  A.ref = () => ref;
+  A.setRef = code => { if (!ref && code) setRef(code); };
 
   A.refresh = async () => {
     const a = acc;
@@ -141,7 +167,8 @@ var Account = (function () {
   // c is {token, nonce, code} from Apple, or {token, nonce} from Google when via is 'google'; the account linked
   // to that ID replaces the stored one. born is the date of birth, which only a new account uses.
   A.signIn = async (c, via, born) => {
-    const g = await call('POST', '/api/' + (via || 'apple'), Object.assign({}, c, { born: born }));
+    const g = await call('POST', '/api/' + (via || 'apple'), Object.assign({}, c, { born: born, ref: ref || undefined, inst: inst }));
+    setRef(null);
     acc = g;
     me = null;
     keep(KEY, g);
@@ -149,7 +176,11 @@ var Account = (function () {
     return A.refresh();
   };
 
-  A.link = async (c, via) => set(await call('POST', '/api/' + (via || 'apple') + '/link', c));
+  A.link = async (c, via) => {
+    const p = set(await call('POST', '/api/' + (via || 'apple') + '/link', Object.assign({}, c, { ref: ref || undefined, inst: inst })));
+    setRef(null);
+    return p;
+  };
 
   // the one-time answer of an account made before the date was asked for
   A.born = async iso => set(await call('POST', '/api/born', { born: iso }));
