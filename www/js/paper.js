@@ -363,6 +363,33 @@
     paint();
   }
 
+  // the card of a won match: names and points only, never chips
+  function shareButton(st, f) {
+    const me = Account.me();
+    const b = node('button', 'btn plain', t('card.share'));
+    b.type = 'button';
+    b.dataset.k = 'sharecard';
+    const say = node('p', 'note');
+    say.setAttribute('role', 'status');
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      say.textContent = '';
+      try {
+        await Card.share({
+          name: Names.text(me.seed, I18n.lang()), avatar: me.avatar, link: await Invite.link(),
+          seats: f.order.map(p => ({ name: mine(st, p) ? Names.text(me.seed, I18n.lang()) : st.players[p].name, score: st.players[p].score }))
+        });
+      } catch (e) {
+        if (!e || e.name !== 'AbortError') say.textContent = t('card.failed');
+      }
+      b.disabled = false;
+    });
+    const wrap = node('div', 'cardshare');
+    wrap.appendChild(b);
+    wrap.appendChild(say);
+    return wrap;
+  }
+
   function matchEnd(st) {
     const f = st.final;
     const won = mine(st, f.low);
@@ -417,6 +444,7 @@
     sheet.type = 'button';
     sheet.addEventListener('click', score);
     body.appendChild(sheet);
+    if (won && Account.me() && !st.cup) body.appendChild(shareButton(st, f));
 
     const again = { label: t('end.again'), kind: 'primary', fn: () => App.newMatch({ players: st.n, games: st.games, level: st.level }) };
     const home = { label: t(cup && cup.through ? 'cup.giveUp' : 'end.lobby'), kind: App.online() && !(cup && cup.through) ? 'primary' : 'plain', fn: () => App.leave(true) };

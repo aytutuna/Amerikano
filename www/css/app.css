@@ -496,6 +496,8 @@ body[data-back=blue] .cv.bk, body[data-back=blue] .fc, body[data-back=blue] .pil
 .invite { display: grid; gap: calc(6 * var(--u)); }
 .invite h3 { margin: 0; }
 .inv-link { margin: 0; padding: calc(6 * var(--u)) calc(8 * var(--u)); border-radius: calc(6 * var(--u)); background: rgba(0, 0, 0, .25); font-size: calc(15 * var(--r)); overflow-wrap: anywhere; text-align: center; user-select: all; }
+.cardshare { display: grid; margin-top: calc(6 * var(--u)); }
+.cardshare .note { text-align: center; }
 .inv-row { display: flex; gap: calc(8 * var(--u)); }
 .inv-row .btn { flex: 1; }
 .frc { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
