@@ -129,7 +129,8 @@ async function up(url, limit) {
   const mig = spawnSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'amerikano', '--local', '--persist-to', persist], { cwd: server, stdio: ['ignore', log, log], timeout: 180000 });
   if (mig.status !== 0) throw new Error('migrations failed (' + (mig.status === null ? 'timeout' : mig.status) + ')');
 
-  const opts = { cwd: server, stdio: ['ignore', log, log], detached: process.platform !== 'win32' };
+  // a registry of its own: copies running side by side on Windows fail writing the shared one (EPERM) and wrangler exits
+  const opts = { cwd: server, stdio: ['ignore', log, log], detached: process.platform !== 'win32', env: Object.assign({}, process.env, { WRANGLER_REGISTRY_PATH: path.join(tmp, 'registry') }) };
   dev = spawn(process.execPath, [wrangler, 'dev', '--port', ports.WORKER, '--inspector-port', ports.INSPECTOR, '--env-file', vars, '--test-scheduled', '--persist-to', persist], opts);
   await up('http://localhost:' + ports.WORKER + '/api/me', 120000);
 
