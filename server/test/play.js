@@ -10423,6 +10423,14 @@ async function monthlySec() {
   assert.deepStrictEqual(['frame-m1', 'back-m1'].map(id => Catalog.item(id).price), [500, 750]);
   assert.deepStrictEqual([Catalog.onSale('frame-m1', dec), Catalog.onSale('frame-m1', Date.UTC(2026, 10, 30, 23, 59)), Catalog.onSale('frame-m1', Date.UTC(2027, 0, 1)), Catalog.onSale('back-m1', Date.UTC(2026, 11, 1))], [true, false, false, true]);
   assert.strictEqual(Catalog.monthEnd(dec), Date.UTC(2027, 0, 1));
+  assert.deepStrictEqual(Catalog.MONTHLY['2027-01'], ['frame-m2', 'back-m2']);
+  assert.deepStrictEqual(['frame-m2', 'back-m2'].map(id => Catalog.item(id).price), [500, 750]);
+  // each season has its own six items, and a month without a set yet repeats the last one
+  const set = season => ['back', 'frame', 'felt', 'pack', 'plate', 'gift'].map(k => Catalog.passItem(season, k));
+  assert.deepStrictEqual(set(202612), ['back-s1', 'frame-s1', 'felt-s1', 'emo-s1', 'plate-s1', 'gift-s1']);
+  assert.deepStrictEqual(set(202701), ['back-s2', 'frame-s2', 'felt-s2', 'emo-s2', 'plate-s2', 'gift-s2']);
+  assert.deepStrictEqual(set(202702), set(202701));
+  assert(set(202701).every(id => Catalog.item(id) && Catalog.item(id).pass === 202701));
   console.log('monthly: two items a month, 500 and 750 tokens, on sale only in their own UTC month');
 
   try {
