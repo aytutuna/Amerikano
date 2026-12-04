@@ -3,6 +3,9 @@ var Account = (function () {
   const ME = 'amerikano.me';
   const INST = 'amerikano.inst';
   const REF = 'amerikano.ref';
+  // The Worker reads the install id from this header on /api/me and /api/invite. Its Access-Control-Allow-Headers does not list X-Inst yet,
+  // and a browser or app webview refuses every call that carries a header the server does not allow, so this stays off until it does.
+  const SEND_INST = false;
   // the apps keep the key in the system's own store; the web keeps it in localStorage
   const pref = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
   let acc = pref() ? null : load(KEY);
@@ -92,8 +95,7 @@ var Account = (function () {
     if (body) h['Content-Type'] = 'application/json';
     if (as) h.Authorization = 'Bearer ' + as.id + '.' + as.secret;
     else if (acc && path !== '/api/guest' && path !== '/api/apple' && path !== '/api/google') h.Authorization = 'Bearer ' + acc.id + '.' + acc.secret;
-    // the app's calls carry the install id, which the browser's cross-origin rules would turn into a preflight on the web
-    if (inst && pref()) h['X-Inst'] = inst;
+    if (SEND_INST && inst) h['X-Inst'] = inst;
     const sent = as ? null : acc;
     const r = await fetch(base() + path, { method: method, headers: h, body: body && JSON.stringify(body) });
     const d = await r.json().catch(() => null);
