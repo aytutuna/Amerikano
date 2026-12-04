@@ -8,7 +8,7 @@ import { clock, weekOf } from './rewards.js';
 import { hasPass, premiumOf } from './pass.js';
 import { closeGroup } from './league.js';
 
-const KEYS = ['strong', 'chipsoff', 'ages', 'pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'leaguefake', 'rewardtest', 'wheelpick'];
+const KEYS = ['strong', 'chipsoff', 'ages', 'pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'leaguefake', 'rewardtest', 'wheelpick', 'ads'];
 const STRONG = ['100', '500', '2500', '10000', '50000', 'cup1000', 'cup5000', 'cup25000'];
 const ID = /^[0-9a-f]{32}$/;
 const DAY = 86400000;
@@ -28,7 +28,7 @@ export function logAdmin(db, who, action, target, detail) {
 function valid(key, value) {
   if (typeof value !== 'string') return false;
   if (key === 'chipsoff') return /^([A-Z]{2}(-[A-Z0-9]{1,3})?(,[A-Z]{2}(-[A-Z0-9]{1,3})?)*)?$/.test(value);
-  if (['pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'rewardtest'].includes(key)) return /^[01]$/.test(value);
+  if (['pass', 'wheel', 'missions', 'ach', 'leagues', 'monthly', 'rewardtest', 'ads'].includes(key)) return /^[01]$/.test(value);
   if (key === 'leaguefake') return /^(\d|1\d|2[0-4])?$/.test(value);
   if (key === 'wheelpick') return /^[0-7]?$/.test(value);
   try {
@@ -279,7 +279,7 @@ async function playerInfo(env, url) {
 // premium right, the league tier and group, and the badges
 async function rewardsOf(db, p) {
   const c = await clock(db, p);
-  const [missions, wheel, xp, claims, seats, group, tier, badges] = await db.batch([
+  const [missions, wheel, xp, claims, seats, group, tier, badges, ads, refs] = await db.batch([
     db.prepare('SELECT slot, key, need, have, paid FROM mission WHERE player = ? AND day = ? ORDER BY slot').bind(p.id, c.day),
     db.prepare('SELECT src, slot, kind, prize FROM wheel WHERE player = ? AND day = ? ORDER BY src').bind(p.id, c.day),
     db.prepare('SELECT xp FROM pass_xp WHERE player = ? AND season = ?').bind(p.id, c.season),
@@ -287,12 +287,14 @@ async function rewardsOf(db, p) {
     db.prepare('SELECT season, src FROM pass_seat WHERE player = ? ORDER BY season').bind(p.id),
     db.prepare('SELECT g.id, g.week, g.tier, g.test, g.closed, m.xp, m.matches FROM league_member m JOIN league_group g ON g.id = m.group_id WHERE m.who = ? AND m.week = ?').bind(p.id, c.week),
     db.prepare('SELECT tier FROM league_player WHERE player = ?').bind(p.id),
-    db.prepare('SELECT week, tier, place FROM league_badge WHERE who = ? ORDER BY week DESC').bind(p.id)
+    db.prepare('SELECT week, tier, place FROM league_badge WHERE who = ? ORDER BY week DESC').bind(p.id),
+    db.prepare('SELECT kind, count(*) AS n FROM ad_nonce WHERE player = ? AND day = ? AND used = 1 GROUP BY kind').bind(p.id, c.day),
+    db.prepare('SELECT invitee, inviter, state, out_paid FROM referral WHERE inviter = ?1 OR invitee = ?1 ORDER BY at').bind(p.id)
   ]);
   return {
     day: c.day, week: c.week, season: c.season, dshift: c.shift,
     missions: missions.results, wheel: wheel.results, passXp: xp.results.length ? xp.results[0].xp : 0, claimed: claims.results.map(r => r.track + r.tier),
-    seats: seats.results, premium: premiumOf(p, seats.results.some(s => s.season === c.season), true), group: group.results[0] || null, tier: tier.results.length ? tier.results[0].tier : 0, badges: badges.results
+    seats: seats.results, premium: premiumOf(p, seats.results.some(s => s.season === c.season), true), group: group.results[0] || null, tier: tier.results.length ? tier.results[0].tier : 0, badges: badges.results, ads: ads.results, referrals: refs.results
   };
 }
 
@@ -448,7 +450,7 @@ td,th{border-bottom:1px solid #ccc;padding:4px;text-align:left;vertical-align:to
 <input id="keep" placeholder="Player ids to keep, separated by commas">
 <button data-do="wipeall">Wipe every sandbox account</button>
 <h2>Settings</h2>
-<p>chipsoff is a comma list of country codes and US states, such as TR,US-WA,US-KY. pass, wheel, missions, ach, leagues, monthly and rewardtest are 0 or 1. leaguefake is 0 to 24 or empty, wheelpick 0 to 7 or empty.</p><div id="settings"></div>
+<p>chipsoff is a comma list of country codes and US states, such as TR,US-WA,US-KY. pass, wheel, missions, ach, leagues, monthly, rewardtest and ads are 0 or 1. leaguefake is 0 to 24 or empty, wheelpick 0 to 7 or empty.</p><div id="settings"></div>
 <h2>Computer players, last 14 days</h2><table id="flow"></table>
 <h2>Rematches by day</h2><table id="days"></table>
 <h2>Held friend-table winnings</h2><table id="held"></table>
