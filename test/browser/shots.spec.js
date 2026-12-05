@@ -427,8 +427,8 @@ test('melds of two opened players stay readable on an iPhone 17 and at 844 x 390
   await page.evaluate(() => { const id = App.state().players[0].hand[0].id; App.tapCard(id); App.tapCard(id); });
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('#flights > *')).toHaveCount(0);
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(tableProblems, { row: true })).toEqual([]);
+  // the plate watcher moves the melds a frame later, which a loaded runner can delay past a fixed wait
+  await expect.poll(() => page.evaluate(tableProblems, { row: true }), { timeout: 8000 }).toEqual([]);
 });
 
 test('melds move down when a top plate grows after they are laid', async ({ page }) => {

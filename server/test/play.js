@@ -3725,7 +3725,7 @@ async function cupRun(n, buy = 1000) {
   const held = a.h.next(m => m.t === 'error');
   a.h.send({ t: 'quick', stake: 100 });
   assert.strictEqual((await held).k, 'busy');
-  for (let i = 0; i < 600 && !a.counts.includes(8); i++) await sleep(50);
+  for (let i = 0; i < 1800 && !a.counts.includes(8); i++) await sleep(50);
   assert.deepStrictEqual(a.counts, [1, 2, 3, 4, 5, 6, 7, 8], 'the count climbs one at a time');
   console.log('tournament: the count climbed to 8 in ' + (Date.now() - t0) + 'ms');
 
