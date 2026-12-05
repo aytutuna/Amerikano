@@ -10710,7 +10710,10 @@ function fakeAdmob() {
 
 // the callback address AdMob calls after a watched ad, signed over everything before &signature=
 function adUrl(key, o) {
-  const q = 'ad_network=5450213213286189855&ad_unit=7&custom_data=' + o.nonce + '&reward_amount=1&reward_item=Chips&timestamp=' + Date.now() + '&transaction_id=' + o.tx + '&user_id=' + o.user;
+  return signedAd(key, 'ad_network=5450213213286189855&ad_unit=7&custom_data=' + o.nonce + '&reward_amount=1&reward_item=Chips&timestamp=' + Date.now() + '&transaction_id=' + o.tx + '&user_id=' + o.user);
+}
+
+function signedAd(key, q) {
   return '/api/ad/ssv?' + q + '&signature=' + crypto.sign('sha256', Buffer.from(q), key.key).toString('base64url') + '&key_id=' + key.id;
 }
 
@@ -10798,7 +10801,9 @@ async function adsSec(am) {
     ['a user that is not the nonce owner', adUrl(k1, Object.assign({}, c1, { user: (await member()).id }))],
     ['an unknown nonce', adUrl(k1, Object.assign({}, c1, { nonce: crypto.randomBytes(16).toString('hex') }))],
     // sent encoded, as AdMob would, so the signature still covers it
-    ['a nonce that is not a nonce', adUrl(k1, Object.assign({}, c1, { nonce: 'x%27%20OR%201%3D1' }))]
+    ['a nonce that is not a nonce', adUrl(k1, Object.assign({}, c1, { nonce: 'x%27%20OR%201%3D1' }))],
+    ['the Verify button, with no user, nonce or transaction', signedAd(k1, 'ad_network=5450213213286189855&ad_unit=1234567890&reward_amount=500&reward_item=chips&timestamp=' + Date.now())],
+    ['the real nonce and user with no transaction', signedAd(k1, 'ad_network=5450213213286189855&ad_unit=7&custom_data=' + c1.nonce + '&reward_amount=1&reward_item=Chips&timestamp=' + Date.now() + '&user_id=' + c1.user)]
   ];
   for (const [what, u] of strays) assert.strictEqual((await call('GET', u)).status, 200, what);
   assert.deepStrictEqual([used(c1.nonce), paid(a).length], [0, 2]);
