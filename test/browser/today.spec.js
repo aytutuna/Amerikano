@@ -3,6 +3,13 @@ const { test, expect, season, guest, signedIn, fakeStore, confirmSale, sql, plac
 const idOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('amerikano.account')).id);
 const day = () => Math.floor(Date.now() / 86400000);
 
+// the sheet is centred and grows once its day has loaded, which can move the tabs out from under a click
+async function openToday(page, k) {
+  await page.click('[data-k=today]');
+  await expect(page.locator('.sheet .ms-box')).toBeVisible();
+  await page.click('[data-k=today_' + k + ']');
+}
+
 test('a guest has the Today button with a spin ready, the missions and the wheel', async ({ page }) => {
   await guest(page);
   const button = page.locator('[data-k=today]');
@@ -71,8 +78,7 @@ test('a finished mission is paid when Today opens, with its season xp', async ({
 test('a big wheel prize is written with its separator', async ({ page }) => {
   await guest(page);
   sql("UPDATE settings SET value = '6' WHERE key = 'wheelpick'");
-  await page.click('[data-k=today]');
-  await page.click('[data-k=today_wheel]');
+  await openToday(page, 'wheel');
   await page.locator('[data-k=spin]').click();
   await expect(page.locator('.sheet [data-k=msg]')).toContainText('You got 5,000 chips.');
 });
@@ -94,8 +100,7 @@ const xpTo = (id, xp, key) => sql("INSERT INTO pass_xp (player, season, xp) VALU
 
 test('a guest sees the Season tab locked, with the sign-in wording', async ({ page }) => {
   await guest(page);
-  await page.click('[data-k=today]');
-  await page.click('[data-k=today_pass]');
+  await openToday(page, 'pass');
   await expect(page.locator('.sheet .ps-c')).toHaveCount(0);
   await expect(page.locator('.sheet .ps-box')).toContainText('Sign in to keep your progress.');
   await expect(page.locator('[data-k=ps-sign]')).toBeVisible();
@@ -105,8 +110,7 @@ test('the Season tab at tier 0 shows both tracks, the bar at 0 and nothing to cl
   await guest(page);
   await signedIn(page, 1);
   await expect(page.locator('[data-k=today] .td.pass')).toHaveCount(0);
-  await page.click('[data-k=today]');
-  await page.click('[data-k=today_pass]');
+  await openToday(page, 'pass');
   await expect(page.locator('.sheet .ps-row[data-track=free] .ps-c')).toHaveCount(30);
   await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c')).toHaveCount(30);
   await expect(page.locator('.sheet .ps-xp')).toContainText('0 / 16,500');
@@ -127,8 +131,7 @@ test('at tier 12 the free cells are ready, a tap claims one and Claim all takes 
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
   await expect(page.locator('[data-k=today] .td.pass')).toHaveCount(1);
-  await page.click('[data-k=today]');
-  await page.click('[data-k=today_pass]');
+  await openToday(page, 'pass');
   await expect(page.locator('.sheet .ps-xp')).toContainText('6,600 / 16,500');
   const ready = page.locator('.sheet .ps-row[data-track=free] .ps-c.ready');
   await expect(ready).toHaveCount(6);
@@ -159,8 +162,7 @@ test('VIP unlocks the premium cells and Claim all takes both tracks', async ({ p
   place(page, 'CA');
   await page.reload();
   await page.waitForSelector('[data-k=quick]');
-  await page.click('[data-k=today]');
-  await page.click('[data-k=today_pass]');
+  await openToday(page, 'pass');
   await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.shut')).toHaveCount(0);
   await expect(page.locator('.sheet .ps-row[data-track=prem] .ps-c.ready')).toHaveCount(7);
   await expect(page.locator('.sheet .ps-card')).toContainText('Included with VIP');
@@ -181,8 +183,7 @@ test('the pass is offered only while the setting is on, and the sheet comes befo
   try {
     await page.reload();
     await page.waitForSelector('[data-k=quick]');
-    await page.click('[data-k=today]');
-    await page.click('[data-k=today_pass]');
+    await openToday(page, 'pass');
     const buy = page.locator('[data-k=ps-buy]');
     await expect(buy).toHaveText('Buy for $4.99');
     await buy.click();
@@ -207,8 +208,7 @@ test('a pass bought in the last 7 days of the month says when it ends, on the ca
   try {
     await page.reload();
     await page.waitForSelector('[data-k=quick]');
-    await page.click('[data-k=today]');
-    await page.click('[data-k=today_pass]');
+    await openToday(page, 'pass');
     const buy = page.locator('[data-k=ps-buy]');
     await expect(buy).toBeVisible();
     await expect(page.locator('.sheet .ps-card')).toContainText('It ends with this month, on December 31.');
@@ -236,8 +236,7 @@ test('last month stays open to the 7th, and a test clock puts the account there'
     await page.reload();
     await page.waitForSelector('[data-k=quick]');
     await expect(page.locator('[data-k=today] .td.pass')).toHaveCount(1);
-    await page.click('[data-k=today]');
-    await page.click('[data-k=today_pass]');
+    await openToday(page, 'pass');
     await expect(page.locator('.sheet .ps-xp')).toContainText('0 / 16,500');
     const sw = page.locator('[data-k=ps-switch]');
     await expect(sw).toContainText('Last month: 1 waiting');
@@ -251,8 +250,7 @@ test('last month stays open to the 7th, and a test clock puts the account there'
     sql('UPDATE players SET dshift = ' + onDay(1, 8) + " WHERE id = '" + id + "'");
     await page.reload();
     await page.waitForSelector('[data-k=quick]');
-    await page.click('[data-k=today]');
-    await page.click('[data-k=today_pass]');
+    await openToday(page, 'pass');
     await expect(page.locator('.sheet .ps-xp')).toContainText('0 / 16,500');
     await expect(page.locator('[data-k=ps-switch]')).toHaveCount(0);
   } finally {

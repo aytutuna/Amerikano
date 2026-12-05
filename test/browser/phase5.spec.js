@@ -25,6 +25,7 @@ test('the web has no ad buttons', async ({ page }) => {
   await expect(page.locator('[data-k^=ad-]')).toHaveCount(0);
   await page.evaluate(() => Sheet.closeAll());
   await page.click('[data-k=today]');
+  await expect(page.locator('.sheet .ms-box')).toBeVisible();
   await page.click('[data-k=today_wheel]');
   await expect(page.locator('.sheet [data-k=spin]')).toBeVisible();
   await expect(page.locator('[data-k^=ad-]')).toHaveCount(0);

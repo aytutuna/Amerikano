@@ -88,6 +88,7 @@ for (const v of variants) {
     sql("INSERT INTO pass_xp (player, season, xp) VALUES ('" + id + "', " + season() + ', 6600)');
     await page.evaluate(() => Account.refresh().then(() => UI.redraw()));
     await page.locator('[data-k=today]').dispatchEvent('click');
+    await expect(page.locator('.sheet .ms')).toHaveCount(3);
     await page.locator('[data-k=today_pass]').click();
     await expect(page.locator('.sheet .ps-c.ready').first()).toBeVisible();
     await shot('today-season');
