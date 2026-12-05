@@ -68,8 +68,13 @@ test('after two missed turns the seat shows away with a button to take it back',
   // the clock runs fast on the test server: the first missed turn is played for the person, the second sets the seat away
   await expect(idle).toBeVisible({ timeout: 90000 });
   await expect(idle).toContainText('Your time ran out');
+  // two missed turns can pass in about a second on the test server, so the note can be back before a poll sees it gone
+  await page.evaluate(() => {
+    const e = document.getElementById('idle');
+    new MutationObserver((_, o) => { if (e.hidden) { window.backSeen = true; o.disconnect(); } }).observe(e, { attributes: true });
+  });
   await page.click('#here');
-  await expect(idle).toBeHidden();
+  await page.waitForFunction(() => window.backSeen, null, { timeout: 15000 });
   // the count starts over, so it takes two more missed turns to show again
   await expect(idle).toBeVisible({ timeout: 90000 });
 });
