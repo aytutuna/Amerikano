@@ -65,7 +65,8 @@ async function signed(env, text, sig, id) {
 
 const seen = (db, id, kind, day) => db.prepare('SELECT count(*) AS n FROM ad_nonce WHERE player = ? AND kind = ? AND day = ? AND used = 1').bind(id, kind, day).first().then(r => r.n);
 
-// AdMob's callback after a watched ad. Everything but a bad signature or a nonce that is not ours is answered 200, so AdMob stops retrying.
+// AdMob's callback after a watched ad. Everything but a bad signature is answered 200, so AdMob stops retrying; a signed callback whose
+// nonce is not ours pays nothing, which is also what AdMob's Verify button sends.
 async function ssv(env, request) {
   const db = env.DB;
   const query = new URL(request.url).search.slice(1);
@@ -75,7 +76,7 @@ async function ssv(env, request) {
   const nonce = a.get('custom_data') || '';
   const tx = a.get('transaction_id');
   const row = NONCE.test(nonce) && tx ? await db.prepare('SELECT * FROM ad_nonce WHERE nonce = ?').bind(nonce).first() : null;
-  if (!row || row.player !== a.get('user_id')) return fail('nonce', 403);
+  if (!row || row.player !== a.get('user_id')) return json({ ok: true });
   if (row.used || Date.now() - row.at > LATE) return json({ ok: true });
   // The reward belongs to the day the callback arrives, on the player's own clock. The nonce is taken only while that day's count is
   // under the cap, in the same batch as the reward.

@@ -10790,18 +10790,23 @@ async function adsSec(am) {
     ['a signature from another key', adUrl(rogue, c1)],
     ['no signature', good.slice(0, good.indexOf('&signature='))],
     ['a garbage signature', good.replace(/signature=[^&]*/, 'signature=AAAA')],
-    ['a key id nobody published', adUrl({ id: 42, key: k1.key }, c1)],
-    ['a user that is not the nonce owner', adUrl(k1, Object.assign({}, c1, { user: (await member()).id }))],
-    ['an unknown nonce', adUrl(k1, Object.assign({}, c1, { nonce: crypto.randomBytes(16).toString('hex') }))],
-    ['a nonce that is not a nonce', adUrl(k1, Object.assign({}, c1, { nonce: "x' OR 1=1" }))]
+    ['a key id nobody published', adUrl({ id: 42, key: k1.key }, c1)]
   ];
   for (const [what, u] of refused) assert.strictEqual((await call('GET', u)).status, 403, what);
+  // signed by AdMob but not for this nonce's owner, or for no nonce at all (the Verify button): answered so AdMob stops, nothing paid
+  const strays = [
+    ['a user that is not the nonce owner', adUrl(k1, Object.assign({}, c1, { user: (await member()).id }))],
+    ['an unknown nonce', adUrl(k1, Object.assign({}, c1, { nonce: crypto.randomBytes(16).toString('hex') }))],
+    // sent encoded, as AdMob would, so the signature still covers it
+    ['a nonce that is not a nonce', adUrl(k1, Object.assign({}, c1, { nonce: 'x%27%20OR%201%3D1' }))]
+  ];
+  for (const [what, u] of strays) assert.strictEqual((await call('GET', u)).status, 200, what);
   assert.deepStrictEqual([used(c1.nonce), paid(a).length], [0, 2]);
   assert.strictEqual(am.hits, h0 + 1, 'an id nobody published is not fetched for again within the minute');
   const k3 = am.add();
   assert.strictEqual((await call('GET', adUrl(k3, c1))).status, 403, 'nor is a key published a moment later');
   assert.deepStrictEqual([used(c1.nonce), am.hits], [0, h0 + 1]);
-  console.log('ads: a bad signature, user, nonce or key id pays nothing');
+  console.log('ads: a bad signature, user, nonce or key id pays nothing, and only a bad signature is refused');
 
   // a nonce pays for a day after it was made, whatever its own expiry says; later the callback is answered and pays nothing
   sql('UPDATE ad_nonce SET at = ' + (Date.now() - 25 * 3600000) + " WHERE nonce = '" + c1.nonce + "'");
