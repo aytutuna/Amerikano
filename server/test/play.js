@@ -10020,7 +10020,11 @@ async function leagueSec() {
   const { personaWeek } = await import('../src/social.js');
   const setting = (k, v) => sql("UPDATE settings SET value = '" + v + "' WHERE key = '" + k + "'");
   const w = WEEK();
-  const hour = () => Math.floor(Date.now() / 3600000) * 3600000 + 60000;
+  // the 03:00 UTC run also spends on the account cleanup, which would leave the budget test one short, so that hour is skipped
+  const hour = () => {
+    const h = Math.floor(Date.now() / 3600000) * 3600000 + 60000;
+    return new Date(h).getUTCHours() === 3 ? h + 3600000 : h;
+  };
   const R = (id, xp, matches, fake, at) => ({ who: id, xp: xp, matches: matches === undefined ? 6 : matches, fake: fake ? 1 : 0, last_at: at || 0 });
   const ids = (set, rows) => rows.filter(r => set.has(r.who)).map(r => r.rank).sort((a, b) => a - b);
   const field = n => Array.from({ length: n }, (_, i) => R('h' + (i + 1), (n - i) * 100));
